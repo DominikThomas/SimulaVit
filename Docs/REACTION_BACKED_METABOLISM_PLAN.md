@@ -1,7 +1,4 @@
-Status: Partially implemented / Future
-Last reviewed: 2026-06-28
-Current summary: Reaction-backed metabolism has scaffold/registry/runtime-binding support, and the metabolism hot loop consumes those bindings for resource identities, but execution is still branch-driven and stoichiometry/effects are not yet authoritative. Full reaction execution remains future work.
-See also: Docs/PROJECT_STATUS_AND_NEXT_STEPS.md
+> **Future executor design / existing legacy bindings, reviewed 2026-11-20.** The registry supplies resource identities to legacy `ReplicatorMetabolismSystem`; its stoichiometries remain provisional. Geodesic executes a separate switch/transaction path and normally reaches only hydrogenotrophy, sulfur and fermentation. This plan is not proof of an operational generic executor or eight-type geodesic evolution. See [roadmap C3/E4](GEODESIC_MIGRATION_ROADMAP.md) and the [legacy evolution reference](CURRENT_MODEL_EVOLUTION_WEB_AUDIT.md); their roles are distinct from this detailed design.
 
 # Reaction-Backed Metabolism Migration Plan
 
@@ -60,7 +57,7 @@ Each branch in `ReplicatorMetabolismSystem` directly performs:
 
 - O2 pressure is currently represented by runtime inhibition plus legacy optional direct-damage fields (`DeathCause.O2_Toxicity`, `o2ToxicSeconds` / `O2ToxicSeconds[]`), but those effects are still metabolism-branch specific and not generalized as reaction effects.
 - Photosynthesis has dedicated helper flow (`ProcessPhotosynthesisMetabolism`, dark aerobic respiration, dark anoxic fallback) and debug counters, showing the current pattern of “feature = special branch code”.
-- Anoxygenic-like behavior currently exists as a photosynth dark fallback path, but it is encoded procedurally, not as explicit reactions.
+- The existing photosynth dark fallback is anoxic stored-carbon metabolism, not anoxygenic photosynthesis. Light-driven sulfur/hydrogen phototrophy remains a placeholder/future pathway, not an operational consequence of that fallback.
 
 ---
 
@@ -131,12 +128,12 @@ Phase 1 does not implement mutable reaction ownership or capacity limits.
 
 ### Likely file/class touch points when implementation begins
 
-- `Assets/Scripts/ReplicatorMetabolismSystem.cs` (execution engine insertion point)
-- `Assets/Scripts/ReplicatorPopulationState.cs` (timer/state fields consumed by reactions)
-- `Assets/Scripts/ReplicatorData.cs` (metabolism enum + death causes)
-- `Assets/Scripts/PlanetResourceMap.cs` (resource access/write paths + telemetry compatibility)
-- `Assets/Scripts/ReplicatorManager.cs` (settings assembly, tick cadence, debug outputs)
-- `Assets/Scripts/ReplicatorHudPresenter.cs` (still enum-facing in early phases)
+- `Assets/Scripts/Biology/Replicators/ReplicatorMetabolismSystem.cs` (execution engine insertion point)
+- `Assets/Scripts/Biology/Replicators/ReplicatorPopulationState.cs` (timer/state fields consumed by reactions)
+- `Assets/Scripts/Biology/Replicators/ReplicatorData.cs` (metabolism enum + death causes)
+- `Assets/Scripts/Planet/Environment/ResourceSimulation/PlanetResourceMap.cs` (resource access/write paths + telemetry compatibility)
+- `Assets/Scripts/Biology/Replicators/ReplicatorManager.cs` (settings assembly, tick cadence, debug outputs)
+- `Assets/Scripts/UI/ReplicatorHudPresenter.cs` (still enum-facing in early phases)
 
 ---
 
@@ -295,10 +292,10 @@ Long-term ecological goals:
 
 ## Appendix: Current code anchors for migration planning
 
-- Metabolism enum and death causes: `Assets/Scripts/ReplicatorData.cs`
-- Hot-loop metabolism execution and specialized paths: `Assets/Scripts/ReplicatorMetabolismSystem.cs`
-- SoA agent-state fields/timers used by metabolism: `Assets/Scripts/ReplicatorPopulationState.cs`
-- Resource types, layered-ocean write/fallback telemetry: `Assets/Scripts/PlanetResourceMap.cs`
-- Tick cadence/settings assembly and debug handoff: `Assets/Scripts/ReplicatorManager.cs`
-- HUD still presenting enum categories: `Assets/Scripts/ReplicatorHudPresenter.cs`
+- Metabolism enum and death causes: `Assets/Scripts/Biology/Replicators/ReplicatorData.cs`
+- Hot-loop metabolism execution and specialized paths: `Assets/Scripts/Biology/Replicators/ReplicatorMetabolismSystem.cs`
+- SoA agent-state fields/timers used by metabolism: `Assets/Scripts/Biology/Replicators/ReplicatorPopulationState.cs`
+- Resource types, layered-ocean write/fallback telemetry: `Assets/Scripts/Planet/Environment/ResourceSimulation/PlanetResourceMap.cs`
+- Tick cadence/settings assembly and debug handoff: `Assets/Scripts/Biology/Replicators/ReplicatorManager.cs`
+- HUD still presenting enum categories: `Assets/Scripts/UI/ReplicatorHudPresenter.cs`
 
