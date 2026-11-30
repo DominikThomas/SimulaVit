@@ -28,10 +28,10 @@ internal sealed class SimulationStartupProfiles
         public bool detailedGeodesicProfiling;
         public string lifecycleThermalSamplingMode;
 
-        public ExperimentSettings(bool detailed, LifecycleThermalSamplingMode thermalMode)
+        public ExperimentSettings(bool detailed, LifecycleThermalSamplingMode? thermalMode)
         {
             detailedGeodesicProfiling = detailed;
-            lifecycleThermalSamplingMode = thermalMode.ToString();
+            lifecycleThermalSamplingMode = thermalMode?.ToString() ?? "n/a";
         }
 
         public LifecycleThermalSamplingMode ThermalMode =>

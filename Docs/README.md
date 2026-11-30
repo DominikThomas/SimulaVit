@@ -129,8 +129,8 @@ The former implementation plan is about 207 KB and mixes architectural contracts
 
 | Document | Role / disposition |
 | --- | --- |
-| [Geodesic performance roadmap](GEODESIC_PERFORMANCE_ROADMAP.md) | Authoritative sequence, acceptance gates, and evidence for P0–P6 on the performance branch. |
-| [Geodesic P0 manual benchmarks](GEODESIC_PERFORMANCE_BENCHMARKS.md) | Fixed-seed A–D profiles, matched measurement windows, timing scope definitions, and observer overhead checks. |
+| [Geodesic performance roadmap](GEODESIC_PERFORMANCE_ROADMAP.md) | Production baseline status, upcoming phases including P1b, and formal acceptance gates. |
+| [Geodesic performance baselines and manual benchmarks](GEODESIC_PERFORMANCE_BENCHMARKS.md) | Active Ryzen 5700X and historical Ryzen 2700 results, capture provenance, fixed-seed profiles, and measurement procedures. |
 | [Geodesic P1 lifecycle thermal sampling](GeodesicLifecycleThermalOptimization.md) | Reference and optimized paths, cache and numerical equivalence, and user-run acceptance procedure. |
 | [Geodesic test-suite maintenance](GeodesicTestSuiteMaintenance.md) | 813-case EditMode baseline, failure dispositions, retired legacy coverage, and manual rerun instructions. |
 | [Geodesic scalability architecture assessment](GEODESIC_SCALABILITY_ARCHITECTURE_ASSESSMENT.md) | Starting architecture assessment for milestone A7. Covers execution dependencies and historical projections through 100,000 organisms. |

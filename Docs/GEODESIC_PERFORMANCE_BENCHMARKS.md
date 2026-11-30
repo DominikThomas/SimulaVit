@@ -1,8 +1,161 @@
-# Geodesic P0 manual benchmarks
+# Geodesic performance baselines and manual benchmarks
 
-These reference configurations are for user-run measurements on the merged B2 performance branch. Population targets and observation windows are proposed from source. [Performance roadmap and branch point](GEODESIC_PERFORMANCE_ROADMAP.md)
+The November 27–29, 2026 campaign establishes the Ryzen 7 5700X and Optimized lifecycle thermal sampling as the active baseline for future software comparisons. Keep the Ryzen 7 2700 results as historical hardware and P0/P1 evidence. Formal repeated-run acceptance remains open. [Performance roadmap](GEODESIC_PERFORMANCE_ROADMAP.md) · [Earlier P0 measurements](GEODESIC_PERFORMANCE_ROADMAP.md#preliminary-user-run-p0-measurements)
 
-For P1, use the saved A, D2 and C configurations and follow the matched Reference and Optimized procedure below. The setup in this guide records how the P0 cases were defined. [P1 manual acceptance](GeodesicLifecycleThermalOptimization.md#manual-acceptance)
+## Hardware and project configuration
+
+| Item | Previous Ryzen 7 2700 | Active Ryzen 7 5700X |
+| --- | --- | --- |
+| CPU | AMD Ryzen 7 2700, 8 cores / 16 threads | AMD Ryzen 7 5700X, 8 cores / 16 threads |
+| Cooling | Original AMD boxed cooler | SilentiumPC/Endorfy Fera 5 tower cooler |
+| Board and CPU settings | | ASUS Prime X470-Pro, BIOS 6251, stock CPU, 76 W PPT, no intentional PBO or Curve Optimizer tuning |
+| Memory | 32 GB dual-channel DDR4-3466, 18-24-24-56, tRC 80, 1T | 32 GB dual-channel DDR4-3600 via DOCP, 16-20-20-39, tRC 83, 1T, memory controller approximately 1800 MHz |
+| GPU | Radeon R9 380 | Radeon R9 380 |
+| Cinebench R23 Single Core | 860 | 1514 (+76.0%) |
+| Cinebench R23 Multi Core | 8022 | 12925 (+61.1%) |
+| Maximum observed CPU package temperature | 84.3 °C | 70.5 °C |
+| Maximum observed CPU package power | 84.35 W | 78.01 W |
+
+This campaign measures the combined CPU, memory configuration, and cooling upgrade. Temperatures and powers are observed maxima. Long-term memory stability remains untested by this benchmark campaign.
+
+- Unity **6.3 LTS, 6000.3.29f1 (96d2fe17529c)**. Graphics Settings and the current/Standalone quality level select the **Universal Render Pipeline** via `PC_RPAsset`. The mobile quality level points to `Mobile_RPAsset`. [Project version](../ProjectSettings/ProjectVersion.txt) · [Graphics Settings](../ProjectSettings/GraphicsSettings.asset) · [Quality Settings](../ProjectSettings/QualitySettings.asset)
+- Resolved relevant packages are URP, Render Pipelines Core, and Shader Graph **17.3.0**, URP Config **17.0.3**, Profiling Core **1.0.3**, Profile Analyzer **1.4.2**, Burst **1.8.31**, Collections **2.7.1**, Test Framework **1.6.0**, and Performance Testing **3.7.0**. [Manifest](../Packages/manifest.json) · [Package lock](../Packages/packages-lock.json)
+- Consolidation started from a clean working tree on `codex/geodesic-performance` at `fcd1abb39a52bc17dd38b2861a3c259d6d426fe5`. The consolidation adds uncommitted startup/default, profile and capture metadata, test-source, and documentation changes. The capture snapshots record effective setup and profile provenance but carry no source SHA or local diff. The precise measurement revisions, including any local changes at capture time, could not be reconstructed.
+
+## Active simulation baseline
+
+All rows use simulation subdivision **6**, render subdivision **7**, fixed seed **283**, and **Optimized**. Values are user-measured, externally analysed results from selected steady-state windows. Basic and Detailed are separate runs.
+
+| Benchmark | Profiling | Requested speed | Population | CPU ms/step | FPS | Actual speed |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| A1000 | Basic | 10× | 1,000 | 0.808 | 90.57 | 9.607× |
+| A10000 | Basic | 10× | 10,000 | 9.083 | 10.01 | 3.337× |
+| A10000 | Detailed | 10× | 10,000 | 9.092 | 9.89 | 3.288× |
+| C10000 Active | Detailed | 10× | 10,000 | 10.921 | 8.34 | 2.769× |
+| D2 Mixed | Basic | 10× | 11,000 | 9.189 | 9.58 | 3.195× |
+| D2 Mixed | Detailed | 10× | 11,000 | 9.185 | 9.58 | 3.193× |
+| D2 Mixed | Basic | 1× | 11,000 | 7.110 | 57.91 | 0.982× |
+| D2 Mixed Stress | Detailed | 1× | 33,000 | 27.071 | 19.80 | 0.660× |
+
+| Benchmark | Ryzen 2700 CPU ms/step | Ryzen 5700X CPU ms/step | Approximate actual-speed improvement |
+| --- | ---: | ---: | ---: |
+| A10000 Basic | 14.343 | 9.083 | +58.6% |
+| A10000 Detailed | 14.324 | 9.092 | +55.9% |
+| C10000 Active | 17.472 | 10.921 | +59.3% |
+| D2 11000 Basic 10× | 14.751 | 9.189 | +60.4% |
+| D2 11000 Detailed | 14.992 | 9.185 | +65.4% |
+| D2 33000 Detailed | 42.365 | 27.071 | +62.3% |
+
+These are individual runs. C10000 used Basic on the 2700 and Detailed on the 5700X. The new C10000 comparison excludes one anomalous 95.058 real-second CSV window (end frame 65829, approximately 138.388–147.054 simulated seconds). The D2 Basic switch to 1× occurred at approximately 365 simulated seconds on the 2700 and 770 seconds on the 5700X. Population composition and spatial distribution can diverge even with the same seed. Compare CPU ms/step alongside mean simulation-step duration and CPU ms per simulated second.
+
+### Local capture provenance
+
+The files are in `%USERPROFILE%\AppData\LocalLow\DominikThomas\SimulaVit`. Each named stem below identifies both the exact CSV (`.csv`) and its configuration snapshot (`.config.json`). Profile names, fixed seed, sampling mode, profiling state, and speed segments identify the matching recordings. The CSVs do not store the externally selected row ranges. Only identifiable selected windows and the observed speed transitions are given below.
+
+| Case | Ryzen 2700 capture stem | Ryzen 5700X capture stem | Window evidence |
+| --- | --- | --- | --- |
+| A1000 Basic 10× | `simulation_performance_20261127_161656_786` | `simulation_performance_20261129_081404_983` | New capture matches the supplied summary over ≈80.141–465.071 sim s (rows ending at frames 11794–14999). Old selection unavailable. |
+| A10000 Basic 10× | `simulation_performance_20261127_161446_571` | `simulation_performance_20261129_081514_653` | Selected bounds unavailable. |
+| A10000 Detailed 10× | `simulation_performance_20261127_191631_032` | `simulation_performance_20261128_075907_374` | Selected bounds unavailable. |
+| C10000 Active 10× | `simulation_performance_20261127_190537_974` | `simulation_performance_20261128_091242_767` | Old Basic and new Detailed. Excluded new row identified above. Other selected bounds unavailable. |
+| D2 11000 Basic 10× and 1× | `simulation_performance_20261127_190911_433` | `simulation_performance_20261129_081802_914` | Same capture per CPU for both speeds. Switch ages given above. Selected bounds unavailable. |
+| D2 11000 Detailed 10× | `simulation_performance_20261127_191959_728` | `simulation_performance_20261128_082839_567` | Selected bounds unavailable. |
+| D2 33000 Detailed 1× | `simulation_performance_20261127_192348_774` | `simulation_performance_20261128_084342_221` | New early ≈56–338 sim s and mature ≈895–988 sim s. Old selected bounds unavailable. |
+
+### Adaptive timestep at A1000 Basic 10×
+
+| Metric | Ryzen 2700 | Ryzen 5700X |
+| --- | ---: | ---: |
+| FPS | 45.95 | 90.57 |
+| Actual simulation speed | 9.015× | 9.607× |
+| Average simulation-step duration | 19.62 ms | 10.61 ms |
+| CPU time per step | 1.511 ms | 0.808 ms |
+| CPU time per simulated second | 77.01 ms | 76.13 ms |
+
+The 5700X executes more, shorter steps. FPS nearly doubles and CPU time per step falls by about 47%, while CPU work per simulated second falls by about 1%. P4 should investigate the frame/step coupling. Any future decoupling must preserve numerical stability, biological event timing, resource conservation, and acceptable ecological behaviour.
+
+## Detailed profiling budgets
+
+All values are milliseconds per simulation step.
+
+| Stage | A10000 Detailed | D2 11000 Detailed | D2 33000 Detailed |
+| --- | ---: | ---: | ---: |
+| Total simulation | 9.092 | 9.185 | 27.071 |
+| Lifecycle total | 4.876 | 4.053 | 12.519 |
+| Passive movement | 2.742 | 2.407 | 7.522 |
+| Temperature sampling | 2.515 | 1.570 | 3.985 |
+| Thermal exposure and eligibility | 1.558 | 1.538 | 4.530 |
+| Active movement | — | 1.072 | 3.475 |
+| Biological reactions | 1.066 | 0.891 | 2.189 |
+| Growth/division eligibility | 0.684 | 0.754 | 2.277 |
+| Maintenance | 0.648 | 0.705 | 2.105 |
+| Environmental transport | 0.229 | 0.479 | 0.481 |
+
+C10000 Active Detailed measured **10.921 ms/step** for total simulation, **4.844** for lifecycle, and **3.915** for active movement. Active movement includes sampled integration (**1.269**) and spatial mapping (**0.371**) estimates and directly timed sensing (**0.918**) and vertical movement (**0.407**) subscopes. Approximately **78.2%** of organisms were actively moving, with **15,708** neighbouring-cell evaluations per step.
+
+Static profiler inspection establishes the following timing boundaries.
+
+- Simulation is the inclusive sum of the biology/pipeline, ocean resource and surface-temperature roots. Lifecycle is an inclusive pass. Its temperature, exposure, growth/division eligibility, and maintenance columns estimate child scopes from one packed slot in 64. Active movement is inclusive. Its sensing and vertical timings are observed children, while integration and mapping are sampled children. Passive movement is the nonnegative Movement minus ActiveMovement residual, which also includes shared movement work.
+- The dissolved-reaction aggregate includes competition and per-agent commits. Predation contributes through its separate pass to the simulation total. The direct ocean-transport marker is an inclusive transport scope within resource Update. The broader `ocean_transport_and_environment` CSV aggregate subtracts chemistry and designated diagnostics from the resource and temperature roots and covers more than transport alone. The supplied transport row does not identify which source column was used.
+- Direct scopes include their children. Treat parent/child overlaps and sampled estimates accordingly, especially where sampled children together exceed an observed parent. [Profiler aggregation](../Assets/Scripts/Debugging/SimulationPerformanceAnalyzer.cs) · [Timing scopes](#reading-attribution)
+
+### D2 33000 Detailed frame-time budget
+
+| Category | User-reported ms/frame |
+| --- | ---: |
+| Simulation | 27.071 |
+| Rendering and visual synchronization | 16.001 |
+| Telemetry and diagnostics | 3.707 |
+| Remaining frame time | 3.722 |
+| Total | 50.501 |
+
+The table preserves the supplied frame-budget breakdown. The recorder's simulation root includes embedded diagnostics, and its standalone telemetry aggregate includes embedded and outside scopes. Use disjoint categories when recomputing a budget. The render/visual aggregate measures instrumented CPU work. FPS reflects elapsed rendered frame time, including GPU/engine work or waits that may sit outside the instrumented scopes.
+
+At 30 FPS the mean frame budget is **33.33 ms**, requiring approximately **34%** less total frame time or **1.52×** overall throughput. Independently, target **at least 0.95× actual simulation speed at requested 1×** and **P95 frame time at or below 50 ms**. Mean FPS, simulation throughput, and frame-time consistency each need their own evidence.
+
+### D2 33000 ecosystem age
+
+| Workload | Early (≈56–338 sim s) | Mature (≈895–988 sim s) |
+| --- | ---: | ---: |
+| Active locomotion | ≈22% | 53.2% |
+| Methanotroph share | | ≈73%, dominant |
+| Active movement | 3.475 ms/step | ≈8.15 ms/step |
+| Passive movement | 7.522 ms/step | ≈4.87 ms/step |
+| Total simulation | ≈27–28 ms/step | ≈27–28 ms/step |
+
+Use both early and mature windows for future stress benchmarks. Similar total simulation cost can cover substantially different movement and metabolic workloads.
+
+## Planet initialization and cache
+
+| Measurement | Ryzen 2700 | Ryzen 5700X |
+| --- | ---: | ---: |
+| Seed 283, partial cache miss | 153.344 s | |
+| Seed 283, median cached initialization | 10.025 s | |
+| Seed 283, first cached initialization | | 11.147 s |
+| Seed 283, subsequent warm cached initialization | | 6.231 s |
+| Seed 284, new-world generation | | 82.784 s |
+| Seed 284, subsequent cached initialization | | 6.730 s |
+| River presentation geometry generation | 112.350 s (seed 283) | 56.651 s (seed 284) |
+| Meander containment | 69.874 s (seed 283) | 33.425 s (seed 284) |
+| Meander collision checks | 28.446 s (seed 283) | 16.432 s (seed 284) |
+
+The seed 284 cached startup was approximately **12.3× faster**. Containment and collision checks together used approximately **60.2%** of initial startup. These stages motivate a separate planet-generation optimization workstream. Seed 283 and seed 284 have different generated workloads and cache states.
+
+Ryzen 2700 initialization values are user-provided. The 5700X seed 283 startup-ready timings appear in `%USERPROFILE%\AppData\Local\Unity\Editor\Editor-prev.log`, and the seed 284 timings appear in `Editor.log` in the same directory. For seed 284 the generated and cache-hit lines record the same river presentation geometry hash, `e20365935d44b7a5c0d13a3eb2fbfec0f18924bcc9ed02f3e921a8001c0fcc7c`, with the hit reporting `recordedUncachedGeometryMatch=true` and `liveRegenerationCompared=false`. This verifies restoration of the recorded geometry. Independent regeneration determinism remains outside this evidence.
+
+## Historical EditMode suite
+
+| Metric | Ryzen 2700 | Ryzen 5700X |
+| --- | ---: | ---: |
+| Total / passed / failed / skipped | 824 / 814 / 1 / 9 | 824 / 814 / 1 / 9 |
+| Approximate elapsed time from individual test timestamps | 192 s | 132 s |
+| Sum of individual test durations | 190.04 s | 130.53 s |
+
+The one known failure is `GeodesicRiverVisibleGradeAuditTests.AuditFindsInteriorRiseWhenBothEndpointsHaveEqualRadius`. The local November 28 `TestResults.xml` in the capture directory corroborates the counts and failing test. Use individual test timestamps for elapsed time because the root XML duration covers only part of execution. The timing comparison and older suite result are user-provided historical verification. The consolidation changes have had static review only.
+
+## Manual benchmark procedure
+
+The saved A, B, C, and D2 profiles and matched procedure below support both formal P1 acceptance and future Optimized comparisons. Local `StartupProfiles` contains A1000/A10000 Basic, A30000 Growth, B1000/B10000 Passive Photosynthesis, C1000/C10000 Active Chemotaxis, and D2 1000/10000/30000 Mixed. The files use fixed seed 283, simulation subdivision 6, and Hydrogen → Fermentation probability 0.02. The profile files omit experiment settings. D2 caps are 1,100, 11,000 and 33,000, respectively. [P1 manual acceptance](GeodesicLifecycleThermalOptimization.md#manual-acceptance)
 
 ## Keep benchmark settings separate
 
@@ -16,7 +169,7 @@ The historical Inspector alternative is available in Unity Play Mode. On **Simul
 
 1. Save a single profile for the case with **Use Random Seed** off and the intended fixed seed. Leave **Include session-only experiment settings when saving** off when setting up a case used by both modes.
 2. Load that profile with **Apply saved session-only experiment settings on Load** off. In **Advanced → Performance recording**, select **Reference**, set the detailed-profiling toggle for the intended comparison and start a fresh world.
-3. From the main menu, open **New Game**, load the same profile again and select **Optimized** in Advanced. Use the same detailed-profiling setting, start mode and measurement conditions.
+3. From the main menu, open **New Game**, load the same profile again and confirm **Optimized** in Advanced. Set the same detailed-profiling setting after loading, then use the same start mode and measurement conditions. Profiles without experiment settings restore the experiment defaults on Load.
 4. Compare the companion JSON files for the effective settings and resolved seed. The source profile and modified flag provide context, and the experiment section records the active detailed mode and thermal sampler. [Matched windows and repeat procedure](#capture-matrix-and-comparable-windows)
 
 ## Common reference setup
@@ -59,7 +212,7 @@ A and C use extra vent H₂ to help establish their controlled cohorts. C uses a
 3. Use windows within **±10% of N** for a named target. For a paired comparison, aim for means within **5%** of one another and comparable dominant metabolism and active/passive shares within **5 percentage points**. Match simulated age, light regime, vent locality where relevant, birth/death intensity, and the ecology’s growth stage. Record a steady population and a turnover burst separately. Compare the number of due environment ticks and simulated seconds advanced per step, since real-time frame pacing can change the step sequence and operator workload even with the same seed.
 4. Save the raw CSV, companion configuration snapshot and named profile with the case, case overrides, startup and measurement speeds, simulated interval, repetition number, camera/build/hardware conditions, and toggles. Include population and all metabolism and locomotion shares, births/deaths, movement and predation work, active nodes, environment tick counts or backlog when available, GC, FPS/frame time, and relevant markers. Record unattained targets and absent pathways as observed.
 
-Use `sum(simulated_seconds) / sum(real_seconds)` for actual throughput and `sum(frames) / sum(real_seconds)` for FPS across selected windows. Aggregate CPU ms per step by dividing the sum of covered stage milliseconds by the sum of actual steps. For `_avg_ms` columns, multiply by frame count before summing. Report per-window p95 ranges or compute a pooled p95 from frame-level timings. `simulation_cpu_ms_per_step` includes the existing biology/pipeline, resource Update and surface-temperature Update roots, averaged over biology steps. Main-thread frame timing also contains engine work and waits.
+Use `sum(simulated_seconds) / sum(real_seconds)` for actual throughput and `sum(frames) / sum(real_seconds)` for FPS across selected windows. Divide total stage CPU milliseconds by total executed steps for CPU ms/step, and by total simulated seconds for CPU ms per simulated second. Report mean simulation-step duration as simulated seconds divided by total steps. For `_avg_ms` columns, multiply by frame count before summing. Report mean frame time and per-window p95 ranges or compute a pooled p95 from frame-level timings. `simulation_cpu_ms_per_step` includes the existing biology/pipeline, resource Update and surface-temperature Update roots, averaged over biology steps. Main-thread frame timing also contains engine work and waits.
 
 ## Profiling modes and overhead
 

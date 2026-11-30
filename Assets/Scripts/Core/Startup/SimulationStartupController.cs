@@ -428,8 +428,7 @@ public partial class SimulationStartupController : MonoBehaviour
     {
         if (currentConfig == null) currentConfig = new SimulationStartupConfig();
         CopyAdvancedSettings(defaults ?? new SimulationStartupConfig(), currentConfig);
-        detailedGeodesicProfiling = false;
-        lifecycleThermalSampling = LifecycleThermalSamplingMode.Reference;
+        ResetExperimentSettings();
         ApplyVentVisualSettings();
         numericFieldEdits.Clear();
         integerFieldEdits.Clear();
@@ -440,7 +439,11 @@ public partial class SimulationStartupController : MonoBehaviour
     {
         currentConfig = (defaults ?? new SimulationStartupConfig()).Clone();
         NormalizeAtmosphereComposition(currentConfig);
+        ResetExperimentSettings();
     }
+
+    private void ResetExperimentSettings() =>
+        ResolveProfileExperiments(false, null, ref detailedGeodesicProfiling, ref lifecycleThermalSampling);
 
     public static void CopyNormalSettings(SimulationStartupConfig source, SimulationStartupConfig destination)
     {
@@ -627,7 +630,7 @@ public partial class SimulationStartupController : MonoBehaviour
         if (!string.IsNullOrEmpty(csvPath))
         {
             var experiments = new SimulationStartupProfiles.ExperimentSettings(performanceAnalyzer.DetailedGeodesicProfilingActive,
-                replicatorManager?.GeodesicLifecycleThermalMode ?? LifecycleThermalSamplingMode.Reference);
+                replicatorManager?.GeodesicLifecycleThermalMode);
             try
             {
                 WriteStartupCaptureSnapshot(csvPath, currentConfig, configuredSeed, configuredUseRandomSeed, sourceProfileName, modifiedSinceProfile,
@@ -682,11 +685,10 @@ public partial class SimulationStartupController : MonoBehaviour
         }
         else if (currentConfig.gridType == PlanetGridType.GeodesicIcosphere)
         {
-            if (replicatorManager != null && !replicatorManager.InitializeForSimulation(true))
+            if (replicatorManager != null && !replicatorManager.InitializeForSimulation(true, lifecycleThermalSampling))
             {
                 throw new InvalidOperationException("Geodesic biology initialization failed.");
             }
-            replicatorManager?.SetLifecycleThermalSamplingMode(lifecycleThermalSampling);
         }
         Debug.Log(FormattableString.Invariant($"[StartupLifecycle] biologyInitializationMs={biologyWatch.Elapsed.TotalMilliseconds:F2}"), this);
 

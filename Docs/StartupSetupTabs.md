@@ -33,7 +33,7 @@ Named files live in `Application.persistentDataPath/StartupProfiles/` as `<name>
 
 The **Save last-used configuration automatically** toggle controls the existing ordinary startup file for this session. When enabled, Start saves it and Back or quitting can save the setup draft. Disable it before a benchmark to keep the ordinary file intact. The initial toggle value comes from the startup controller's Inspector setting. Named profiles change only through explicit profile actions. Loading one leaves the ordinary file alone until a later save of the ordinary configuration. Explicit profile saving works with automatic saving off. A full running-world save is a separate operation that can contain simulation state.
 
-**Include session-only experiment settings when saving** captures the current detailed Geodesic profiling toggle and Reference/Optimized thermal sampling mode. It starts off. Saving with it off stores only the ordinary startup settings. To use those two settings from a profile, select **Apply saved session-only experiment settings on Load** before clicking Load. Each successful load resets this opt-in. A profile without experiment metadata preserves the current runtime choices. Fresh sessions use **Reference** for thermal sampling and detailed profiling off.
+**Include session-only experiment settings when saving** captures the current detailed Geodesic profiling toggle and Reference/Optimized thermal sampling mode. It starts off. Saving with it off stores only the ordinary startup settings. To use settings stored in a profile, select **Apply saved session-only experiment settings on Load** before clicking Load. Each successful load resets this opt-in. When a profile has saved experiments and the opt-in is off, the current session choices stay in effect. Loading a profile without experiment metadata restores **Optimized** thermal sampling and turns detailed profiling off. Fresh sessions start with these same defaults. The ordinary last-used configuration retains gameplay settings and omits these session experiment choices.
 
 Conflicting, reserved and invalid names are rejected. Malformed or unsupported profiles report an error without replacing the setup draft. An unreadable profile can still be renamed or removed with confirmation. Saves stage the JSON before creating or replacing the destination file.
 
@@ -45,7 +45,7 @@ In **New Game → Advanced → Performance recording**, configure the existing s
 | --- | --- |
 | Enable performance recording | Off |
 | Detailed Geodesic profiling (this session) | Off |
-| Lifecycle thermal sampling (Geodesic) | Reference |
+| Lifecycle thermal sampling (Geodesic) | Optimized |
 | Write CSV | On |
 | Log periodic summaries to Console | Off |
 | Summary interval (real seconds) | 5 seconds, minimum 1 |
@@ -53,9 +53,9 @@ In **New Game → Advanced → Performance recording**, configure the existing s
 
 Startup saves the basic recording options with the other settings. The detailed toggle appears when recording is enabled for a Geodesic world and applies to this session. **Reset Advanced to Defaults** restores the recording options. **Start** and **Start Paused** begin a fresh capture once the world is ready. The runtime **Esc** menu displays the active CSV path and can copy it to the clipboard. Returning to the main menu stops recording and flushes the completed samples. [Performance recording and CSV details](GeodesicPerformanceBaseline.md) · [Detailed attribution and capture modes](GEODESIC_PERFORMANCE_BENCHMARKS.md#profiling-modes-and-overhead)
 
-**Lifecycle thermal sampling** selects **Reference** or **Optimized** for the next Geodesic world, even with recording off. The choice is held by the setup controller for the current Unity session. **Reset Advanced to Defaults** restores Reference. [Lifecycle thermal sampling pilot](GeodesicLifecycleThermalOptimization.md)
+**Lifecycle thermal sampling** selects **Reference** or **Optimized** for the next Geodesic world, even with recording off. The choice is held by the setup controller for the current Unity session. **Reset Advanced to Defaults** restores Optimized and turns detailed profiling off. **Reset Defaults** applies to normal setup settings. [Lifecycle thermal sampling](GeodesicLifecycleThermalOptimization.md)
 
-When a newly generated world opens a performance CSV, startup writes a companion `<csv stem>.config.json` beside it. It records the effective startup settings, configured seed and random-seed choice, resolved world seed, active experiment settings, Geodesic geometry where applicable, and the source profile and modified flag. Keep it with the CSV. CSV capture continues if writing the companion file fails, with a Console warning. [Matched Reference and Optimized procedure](GEODESIC_PERFORMANCE_BENCHMARKS.md#matched-reference-and-optimized-runs)
+When a newly generated world opens a performance CSV, startup writes a companion `<csv stem>.config.json` beside it. It records the effective startup settings, configured seed and random-seed choice, resolved world seed, active experiment settings, Geodesic geometry where applicable, and the source profile and modified flag. The CSV records the runtime sampling mode and detailed slot stride, and the companion records the effective mode and Detailed toggle. Both report `n/a` when no geodesic sampler is active. Keep the snapshot with the CSV. CSV capture continues if writing the companion file fails, with a Console warning. [Matched Reference and Optimized procedure](GEODESIC_PERFORMANCE_BENCHMARKS.md#matched-reference-and-optimized-runs)
 
 ## Newly connected configuration
 

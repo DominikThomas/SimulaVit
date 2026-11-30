@@ -9,6 +9,8 @@ internal enum LifecycleThermalSamplingMode
 
 public sealed partial class GeodesicBiologyRuntime
 {
+    internal const LifecycleThermalSamplingMode DefaultLifecycleThermalSampling = LifecycleThermalSamplingMode.Optimized;
+
     private struct BiologicalThermalCache
     {
         public int step, coarseEpoch, node;

@@ -178,8 +178,8 @@ public partial class SimulationStartupController
         ResolveProfileExperiments(loadProfileExperiments, experiments, ref detailedGeodesicProfiling, ref lifecycleThermalSampling);
         RefreshStartupPanels();
         SetProfileBaseline(selectedProfileName, config);
-        profileStatus = $"Loaded “{selectedProfileName}”." + (loadProfileExperiments && !experiments.HasValue
-            ? " This profile has no experiment settings." : "");
+        profileStatus = $"Loaded “{selectedProfileName}”." + (!experiments.HasValue
+            ? " Session experiment defaults applied." : "");
         loadProfileExperiments = false;
         profileEdit = ProfileEdit.None;
     }
@@ -187,9 +187,9 @@ public partial class SimulationStartupController
     internal static void ResolveProfileExperiments(bool apply, SimulationStartupProfiles.ExperimentSettings? experiments,
         ref bool detailed, ref LifecycleThermalSamplingMode thermalMode)
     {
-        if (!apply || !experiments.HasValue) return;
-        detailed = experiments.Value.detailedGeodesicProfiling;
-        thermalMode = experiments.Value.ThermalMode;
+        if (experiments.HasValue && !apply) return;
+        detailed = experiments?.detailedGeodesicProfiling ?? false;
+        thermalMode = experiments?.ThermalMode ?? GeodesicBiologyRuntime.DefaultLifecycleThermalSampling;
     }
 
     private void OpenProfilesFolder()

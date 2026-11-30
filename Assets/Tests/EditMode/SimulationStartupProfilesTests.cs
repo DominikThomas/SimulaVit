@@ -158,22 +158,22 @@ public class SimulationStartupProfilesTests
         var config = new SimulationStartupConfig { enablePerformanceRecording = true };
         profiles.Create("Basic", config, null);
         profiles.Create("Detailed", config,
-            new SimulationStartupProfiles.ExperimentSettings(true, LifecycleThermalSamplingMode.Optimized));
+            new SimulationStartupProfiles.ExperimentSettings(true, LifecycleThermalSamplingMode.Reference));
 
         profiles.Load("Detailed", null, out var detailedSettings);
         bool detailed = false;
-        var mode = LifecycleThermalSamplingMode.Reference;
+        var mode = LifecycleThermalSamplingMode.Optimized;
         SimulationStartupController.ResolveProfileExperiments(false, detailedSettings, ref detailed, ref mode);
         Assert.That(detailed, Is.False);
-        Assert.That(mode, Is.EqualTo(LifecycleThermalSamplingMode.Reference));
+        Assert.That(mode, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
 
         SimulationStartupController.ResolveProfileExperiments(true, detailedSettings, ref detailed, ref mode);
         Assert.That(detailed, Is.True);
-        Assert.That(mode, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
+        Assert.That(mode, Is.EqualTo(LifecycleThermalSamplingMode.Reference));
 
         var loaded = profiles.Load("Basic", null, out var missingSettings);
-        SimulationStartupController.ResolveProfileExperiments(true, missingSettings, ref detailed, ref mode);
-        Assert.That(detailed, Is.True);
+        SimulationStartupController.ResolveProfileExperiments(false, missingSettings, ref detailed, ref mode);
+        Assert.That(detailed, Is.False);
         Assert.That(mode, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
         StringAssert.DoesNotContain("lifecycleThermalSamplingMode", SimulationStartupController.SerializeSavedConfig(loaded));
         StringAssert.DoesNotContain("detailedGeodesicProfiling", SimulationStartupController.SerializeSavedConfig(loaded));

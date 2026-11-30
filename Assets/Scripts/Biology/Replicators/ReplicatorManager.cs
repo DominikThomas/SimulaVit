@@ -907,7 +907,10 @@ public class ReplicatorManager : MonoBehaviour
         ResolvePlanetResourceMapReference();
     }
 
-    public bool InitializeForSimulation(bool spawnInitialPopulation)
+    public bool InitializeForSimulation(bool spawnInitialPopulation) =>
+        InitializeForSimulation(spawnInitialPopulation, GeodesicBiologyRuntime.DefaultLifecycleThermalSampling);
+
+    internal bool InitializeForSimulation(bool spawnInitialPopulation, LifecycleThermalSamplingMode thermalSampling)
     {
         ResolvePlanetResourceMapReference();
 
@@ -988,6 +991,7 @@ public class ReplicatorManager : MonoBehaviour
                 geodesicBiology.RecordCappedFounderEvents(Mathf.Max(0,initialSpawnCount-immediateFounderCount));
             if (logGeodesicBiologyReports && geodesicFounderSpawnSchedule.IsPending)
                 Debug.Log($"[GeodesicBiology] founder spawn deferred until simTime={geodesicFounderSpawnSchedule.SpawnAtSimulationTime:G6}", this);
+            SetLifecycleThermalSamplingMode(thermalSampling);
             isInitialized = true;
             EnsureDeathCauseCounters();
             return true;
