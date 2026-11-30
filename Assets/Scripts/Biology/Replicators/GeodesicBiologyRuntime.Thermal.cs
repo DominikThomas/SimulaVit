@@ -7,9 +7,16 @@ internal enum LifecycleThermalSamplingMode
     Optimized
 }
 
+internal enum LifecycleThermalExecutionMode
+{
+    ReferenceManaged,
+    OptimizedManaged
+}
+
 public sealed partial class GeodesicBiologyRuntime
 {
     internal const LifecycleThermalSamplingMode DefaultLifecycleThermalSampling = LifecycleThermalSamplingMode.Optimized;
+    internal const LifecycleThermalExecutionMode DefaultLifecycleThermalExecution = LifecycleThermalExecutionMode.ReferenceManaged;
 
     private struct BiologicalThermalCache
     {
@@ -22,6 +29,7 @@ public sealed partial class GeodesicBiologyRuntime
     private LifecycleThermalWork lifecycleThermalWork;
 
     internal LifecycleThermalSamplingMode ThermalSamplingMode { get; private set; }
+    internal LifecycleThermalExecutionMode ThermalExecutionMode { get; private set; } = DefaultLifecycleThermalExecution;
     internal double LifecycleThermalLookupSetupMilliseconds =>
         ThermalSamplingMode == LifecycleThermalSamplingMode.Optimized && experiencedTemperature != null
             ? experiencedTemperature.LifecycleOceanLookupSetupMilliseconds : 0d;
@@ -33,9 +41,13 @@ public sealed partial class GeodesicBiologyRuntime
         ThermalSamplingMode = mode;
     }
 
+    internal void SetLifecycleThermalExecutionMode(LifecycleThermalExecutionMode mode) =>
+        ThermalExecutionMode = mode == LifecycleThermalExecutionMode.OptimizedManaged ? mode : DefaultLifecycleThermalExecution;
+
     internal struct LifecycleThermalWork
     {
         internal long CacheHits, CacheMisses, CacheKeyInvalidations, Candidates, InfluenceEvaluations;
+        internal long Evaluated, CapturedPreyBypassed;
 
         internal void AddSince(in LifecycleThermalWork current, in LifecycleThermalWork previous)
         {
@@ -44,6 +56,8 @@ public sealed partial class GeodesicBiologyRuntime
             CacheKeyInvalidations += Math.Max(0L, current.CacheKeyInvalidations - previous.CacheKeyInvalidations);
             Candidates += Math.Max(0L, current.Candidates - previous.Candidates);
             InfluenceEvaluations += Math.Max(0L, current.InfluenceEvaluations - previous.InfluenceEvaluations);
+            Evaluated += Math.Max(0L, current.Evaluated - previous.Evaluated);
+            CapturedPreyBypassed += Math.Max(0L, current.CapturedPreyBypassed - previous.CapturedPreyBypassed);
         }
     }
 
@@ -126,6 +140,7 @@ public sealed partial class GeodesicBiologyRuntime
         biologicalThermalCache = Array.Empty<BiologicalThermalCache>();
         biologicalThermalStep = 1;
         ThermalSamplingMode = LifecycleThermalSamplingMode.Reference;
+        ThermalExecutionMode = DefaultLifecycleThermalExecution;
         lifecycleThermalWork = default;
     }
 }

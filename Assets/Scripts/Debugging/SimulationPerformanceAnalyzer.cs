@@ -288,6 +288,12 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
         string thermalModeName = thermalMode?.ToString() ?? "n/a";
         double thermalSetupMilliseconds = thermalMode.HasValue
             ? replicatorManager.GeodesicLifecycleThermalLookupSetupMilliseconds : 0d;
+        string thermalExecutionName = (replicatorManager != null ? replicatorManager.GeodesicLifecycleThermalExecutionMode : null) switch
+        {
+            LifecycleThermalExecutionMode.ReferenceManaged => nameof(LifecycleThermalExecutionMode.ReferenceManaged),
+            LifecycleThermalExecutionMode.OptimizedManaged => nameof(LifecycleThermalExecutionMode.OptimizedManaged),
+            _ => "n/a"
+        };
         var thermalWork = biologyWork.LifecycleThermal;
         summary.Clear().Append("[SimulationPerformanceAnalyzer] frames=").Append(frames);
         summary.Append(" real_s="); AppendNumber(summary, windowSeconds);
@@ -314,6 +320,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
         summary.Append(" simulation_cpu_ms_per_step="); AppendOptional(summary, aggregates[0], steps);
         summary.Append(" lifecycle_births/deaths=").Append(biologyWork.Births).Append('/').Append(biologyWork.Deaths);
         summary.Append(" lifecycle_thermal_sampling_mode=").Append(thermalModeName);
+        summary.Append(" lifecycle_thermal_execution_mode=").Append(thermalExecutionName);
         if (thermalMode.HasValue)
         {
             summary.Append(" lifecycle_thermal_lookup_setup_ms=");
@@ -329,6 +336,9 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                 .Append(thermalWork.CacheHits).Append('/').Append(thermalWork.CacheMisses).Append('/')
                 .Append(thermalWork.CacheKeyInvalidations).Append('/').Append(thermalWork.Candidates)
                 .Append('/').Append(thermalWork.InfluenceEvaluations);
+            if (thermalMode.HasValue)
+                summary.Append(" thermal_lifecycle_evaluated/captured_prey_bypassed=")
+                    .Append(thermalWork.Evaluated).Append('/').Append(thermalWork.CapturedPreyBypassed);
             AppendDetailedTimings(summary, csv: false);
         }
         if (capacityReached) summary.Append(" window_capacity_reached=true");
@@ -385,6 +395,11 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                     .Append(',').Append(thermalWork.InfluenceEvaluations);
             else
                 csvBuffer.Append(",n/a,n/a,n/a,n/a,n/a");
+            csvBuffer.Append(',').Append(thermalExecutionName);
+            if (detailedGeodesicProfiling && thermalMode.HasValue)
+                csvBuffer.Append(',').Append(thermalWork.Evaluated).Append(',').Append(thermalWork.CapturedPreyBypassed);
+            else
+                csvBuffer.Append(",n/a,n/a");
             csvBuffer.AppendLine();
             if (++csvSamplesPending >= Math.Max(1, flushCsvEveryNSamples)) FlushCsvBuffer();
         }
@@ -476,7 +491,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                 csvBuffer.Append(',').Append(stage.Name).Append(DetailTimingSuffix(stage)).Append(',').Append(stage.Name).Append("_samples");
             csvBuffer.Append(",lifecycle_thermal_sampling_mode,lifecycle_thermal_lookup_setup_ms")
                 .Append(",lifecycle_thermal_cache_hits_sampled,lifecycle_thermal_cache_misses_sampled,lifecycle_thermal_cache_key_invalidations_sampled")
-                .Append(",lifecycle_thermal_candidates_sampled,lifecycle_thermal_influence_evaluations_sampled");
+                .Append(",lifecycle_thermal_candidates_sampled,lifecycle_thermal_influence_evaluations_sampled")
+                .Append(",lifecycle_thermal_execution_mode,lifecycle_thermal_evaluated,lifecycle_thermal_captured_prey_bypassed");
             if (useNewCsvFile)
             {
                 csvBuffer.AppendLine();

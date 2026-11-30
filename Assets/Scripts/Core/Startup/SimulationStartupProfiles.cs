@@ -27,16 +27,22 @@ internal sealed class SimulationStartupProfiles
     {
         public bool detailedGeodesicProfiling;
         public string lifecycleThermalSamplingMode;
+        public string lifecycleThermalExecutionMode;
 
-        public ExperimentSettings(bool detailed, LifecycleThermalSamplingMode? thermalMode)
+        public ExperimentSettings(bool detailed, LifecycleThermalSamplingMode? thermalMode, LifecycleThermalExecutionMode? executionMode)
         {
             detailedGeodesicProfiling = detailed;
             lifecycleThermalSamplingMode = thermalMode?.ToString() ?? "n/a";
+            lifecycleThermalExecutionMode = executionMode?.ToString() ?? "n/a";
         }
 
         public LifecycleThermalSamplingMode ThermalMode =>
             lifecycleThermalSamplingMode == nameof(LifecycleThermalSamplingMode.Optimized)
                 ? LifecycleThermalSamplingMode.Optimized : LifecycleThermalSamplingMode.Reference;
+
+        public LifecycleThermalExecutionMode ThermalExecutionMode =>
+            lifecycleThermalExecutionMode == nameof(LifecycleThermalExecutionMode.OptimizedManaged)
+                ? LifecycleThermalExecutionMode.OptimizedManaged : GeodesicBiologyRuntime.DefaultLifecycleThermalExecution;
     }
 
     public SimulationStartupProfiles(string persistentDataPath)

@@ -443,7 +443,8 @@ public partial class SimulationStartupController : MonoBehaviour
     }
 
     private void ResetExperimentSettings() =>
-        ResolveProfileExperiments(false, null, ref detailedGeodesicProfiling, ref lifecycleThermalSampling);
+        ResolveProfileExperiments(false, null, ref detailedGeodesicProfiling, ref lifecycleThermalSampling,
+            ref lifecycleThermalExecution);
 
     public static void CopyNormalSettings(SimulationStartupConfig source, SimulationStartupConfig destination)
     {
@@ -630,7 +631,7 @@ public partial class SimulationStartupController : MonoBehaviour
         if (!string.IsNullOrEmpty(csvPath))
         {
             var experiments = new SimulationStartupProfiles.ExperimentSettings(performanceAnalyzer.DetailedGeodesicProfilingActive,
-                replicatorManager?.GeodesicLifecycleThermalMode);
+                replicatorManager?.GeodesicLifecycleThermalMode, replicatorManager?.GeodesicLifecycleThermalExecutionMode);
             try
             {
                 WriteStartupCaptureSnapshot(csvPath, currentConfig, configuredSeed, configuredUseRandomSeed, sourceProfileName, modifiedSinceProfile,
@@ -685,7 +686,7 @@ public partial class SimulationStartupController : MonoBehaviour
         }
         else if (currentConfig.gridType == PlanetGridType.GeodesicIcosphere)
         {
-            if (replicatorManager != null && !replicatorManager.InitializeForSimulation(true, lifecycleThermalSampling))
+            if (replicatorManager != null && !replicatorManager.InitializeForSimulation(true, lifecycleThermalSampling, lifecycleThermalExecution))
             {
                 throw new InvalidOperationException("Geodesic biology initialization failed.");
             }

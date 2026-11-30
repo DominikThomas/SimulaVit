@@ -9,12 +9,14 @@ public partial class SimulationStartupController
     private static readonly string[] SeaLevelNames = { "Manual offset", "Target area coverage", "Ocean World" };
     private static readonly string[] HydrologyNames = { "Visible terrain", "Fine detail removed (full ridges)", "Reduced ridge + fine detail (reference)" };
     private static readonly string[] LifecycleThermalSamplingNames = { "Reference", "Optimized" };
+    private static readonly string[] LifecycleThermalExecutionNames = { "Reference Managed", "Optimized Managed" };
     private static readonly string[] MetabolismNames = { "Hydrogenotrophy", "Sulfur chemosynthesis", "Fermentation", "Methanogenesis", "Methanotrophy", "Photosynthesis", "Saprotrophy", "Predation" };
     private readonly Vector2[] tabScrollPositions = new Vector2[SetupTabNames.Length];
     private SetupTab selectedSetupTab;
     private int selectedMetabolism;
     private bool detailedGeodesicProfiling;
     private LifecycleThermalSamplingMode lifecycleThermalSampling;
+    private LifecycleThermalExecutionMode lifecycleThermalExecution;
     private GUIStyle setupHelpStyle, setupSectionStyle, setupTabStyle, selectedSetupTabStyle;
     private readonly System.Collections.Generic.Dictionary<string, GUIContent> setupLabelContents = new();
     private sealed class SetupNumericEdit
@@ -560,6 +562,11 @@ public partial class SimulationStartupController
             GUILayout.Label("Lifecycle thermal sampling", setupHelpStyle, GUILayout.Width(240f));
             lifecycleThermalSampling = (LifecycleThermalSamplingMode)GUILayout.SelectionGrid(
                 (int)lifecycleThermalSampling, LifecycleThermalSamplingNames, 2, buttonStyle, GUILayout.Height(28f));
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Lifecycle thermal execution", setupHelpStyle, GUILayout.Width(240f));
+            lifecycleThermalExecution = (LifecycleThermalExecutionMode)GUILayout.SelectionGrid(
+                (int)lifecycleThermalExecution, LifecycleThermalExecutionNames, 2, buttonStyle, GUILayout.Height(28f));
             GUILayout.EndHorizontal();
         }
         SetupBool("Write CSV", ref currentConfig.performanceWriteCsv);

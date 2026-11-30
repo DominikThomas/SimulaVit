@@ -62,6 +62,7 @@ public sealed partial class GeodesicBiologyRuntime
     private System.Random reproductionRandom;
     private System.Random temperatureMutationRandom;
     private GeodesicBiologyTemperatureSettings temperatureSettings = GeodesicBiologyTemperatureSettings.Default;
+    private uint temperatureSettingsVersion;
     private GeodesicBiologyTemperatureTelemetry temperatureTelemetry;
     private HashSet<int> reportOccupiedNodes;
     private GeodesicBiologyDiagnostics accountingDiagnostics;
@@ -534,6 +535,7 @@ public sealed partial class GeodesicBiologyRuntime
         GeodesicBiologyTemperatureSettings? configuredTemperatureSettings = null)
     {
         temperatureSettings = configuredTemperatureSettings ?? GeodesicBiologyTemperatureSettings.Default;
+        unchecked { temperatureSettingsVersion++; }
         SetMethanogenesisRecipe(methaneCo2, methaneH2, methaneEnergy, o2ComfortMax, o2StressMax);
         SetMethanotrophyRecipe(methanotrophyCh4, methanotrophyO2, methanotrophyEnergy);
         if ((biologyReportsEnabled || chemotaxisABDiagnosticsEnabled) && temperatureTelemetry == null)
@@ -891,7 +893,12 @@ public sealed partial class GeodesicBiologyRuntime
         int sampleOffset = PerformanceSampleOffset;
         var preparedVents = ThermalSamplingMode == LifecycleThermalSamplingMode.Optimized && experiencedTemperature != null
             ? experiencedTemperature.GetLifecycleOceanVentLookup(grid) : null;
-        for (int i = state.Count - 1; i >= 0; i--)
+        bool optimizedThermal = ThermalExecutionMode == LifecycleThermalExecutionMode.OptimizedManaged;
+        uint preparedVersion = temperatureSettingsVersion;
+        var preparedThermal = optimizedThermal
+            ? new GeodesicBiologyTemperaturePolicy.LifecycleSettings(temperatureSettings, dt) : default;
+        int initialCount = state.Count, capturedPreyBypassed = 0;
+        for (int i = initialCount - 1; i >= 0; i--)
         {
             bool sample = IsPerformanceSample(i, sampleOffset);
             if (observeEvolution)
@@ -902,6 +909,7 @@ public sealed partial class GeodesicBiologyRuntime
             if (recordReactions) RecordReactionAccounting(i);
             if (preyIndexReady && preyIndex.IsConsumed(i, agents[i].DiagnosticId))
             {
+                capturedPreyBypassed++;
                 // Capture already transferred all tracked prey carbon. Only remove and record this death.
                 using (LifecycleDeath.Measure(sample))
                     CommitLifecycleRemoval(i, DeathCause.Predation, agents, state, observeEvolution, registerDeathCause);
@@ -915,12 +923,36 @@ public sealed partial class GeodesicBiologyRuntime
                 temperature = GetBiologicalTemperature(i, state, preparedVents, countWork: sample);
             using (LifecycleExposure.Measure(sample))
             {
-                performance = CalculateTemperaturePerformance(temperature, state.OptimalTempMin[i],
-                    state.OptimalTempMax[i], state.LethalTempMargin[i], temperatureSettings.DormancyFloor);
-                state.CanReplicate[i] = GeodesicBiologyTemperaturePolicy.CanReproduce(performance, temperatureSettings);
-                exposureCause = GeodesicBiologyTemperaturePolicy.AdvanceExposure(temperature,
-                    state.OptimalTempMin[i], state.OptimalTempMax[i], state.LethalTempMargin[i], dt, temperatureSettings,
-                    ref state.ColdTemperatureExposureSeconds[i], ref state.HeatTemperatureExposureSeconds[i]);
+                if (optimizedThermal)
+                {
+                    // A callback can reenter Step and replace the live settings. Use those
+                    // settings with this pass's dt, just as the reference read does.
+                    if (preparedVersion != temperatureSettingsVersion)
+                    {
+                        preparedVersion = temperatureSettingsVersion;
+                        preparedThermal = new GeodesicBiologyTemperaturePolicy.LifecycleSettings(temperatureSettings, dt);
+                    }
+                    var thermal = GeodesicBiologyTemperaturePolicy.EvaluateLifecycle(temperature, state.OptimalTempMin[i],
+                        state.OptimalTempMax[i], state.LethalTempMargin[i], state.ColdTemperatureExposureSeconds[i],
+                        state.HeatTemperatureExposureSeconds[i], preparedThermal);
+                    performance = thermal.Performance;
+                    state.CanReplicate[i] = thermal.CanReproduce;
+                    if (thermal.WriteExposure)
+                    {
+                        state.ColdTemperatureExposureSeconds[i] = thermal.ColdExposure;
+                        state.HeatTemperatureExposureSeconds[i] = thermal.HeatExposure;
+                    }
+                    exposureCause = thermal.ExposureCause;
+                }
+                else
+                {
+                    performance = CalculateTemperaturePerformance(temperature, state.OptimalTempMin[i],
+                        state.OptimalTempMax[i], state.LethalTempMargin[i], temperatureSettings.DormancyFloor);
+                    state.CanReplicate[i] = GeodesicBiologyTemperaturePolicy.CanReproduce(performance, temperatureSettings);
+                    exposureCause = GeodesicBiologyTemperaturePolicy.AdvanceExposure(temperature,
+                        state.OptimalTempMin[i], state.OptimalTempMax[i], state.LethalTempMargin[i], dt, temperatureSettings,
+                        ref state.ColdTemperatureExposureSeconds[i], ref state.HeatTemperatureExposureSeconds[i]);
+                }
             }
             using (LifecycleMaintenance.Measure(sample))
             {
@@ -1050,6 +1082,11 @@ public sealed partial class GeodesicBiologyRuntime
             if (chemotaxisABDiagnosticsEnabled) RecordABBirth(state.Locomotion[i]);
             RecordLocomotionBirth(state.Metabolism[i], state.Locomotion[i]);
             if (biologyReportsEnabled) temperatureTelemetry.RecordBirth(performance, temperatureSettings);
+        }
+        if (sampleOffset >= 0)
+        {
+            lifecycleThermalWork.Evaluated += initialCount - capturedPreyBypassed;
+            lifecycleThermalWork.CapturedPreyBypassed += capturedPreyBypassed;
         }
     }
 
@@ -1800,6 +1837,7 @@ public sealed partial class GeodesicBiologyRuntime
         organicCarbonByNode = Array.Empty<float>();
         temperatureStamps = Array.Empty<int>(); temperatureGeneration = 1; cachedOceanTemperatureTick = double.NaN;
         temperatureSettings = GeodesicBiologyTemperatureSettings.Default;
+        unchecked { temperatureSettingsVersion++; }
         temperatureMutationRandom = null;
         temperatureTelemetry = null;
         reportOccupiedNodes = null;

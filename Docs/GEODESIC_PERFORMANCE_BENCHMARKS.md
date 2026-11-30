@@ -157,6 +157,8 @@ The one known failure is `GeodesicRiverVisibleGradeAuditTests.AuditFindsInterior
 
 The saved A, B, C, and D2 profiles and matched procedure below support both formal P1 acceptance and future Optimized comparisons. Local `StartupProfiles` contains A1000/A10000 Basic, A30000 Growth, B1000/B10000 Passive Photosynthesis, C1000/C10000 Active Chemotaxis, and D2 1000/10000/30000 Mixed. The files use fixed seed 283, simulation subdivision 6, and Hydrogen → Fermentation probability 0.02. The profile files omit experiment settings. D2 caps are 1,100, 11,000 and 33,000, respectively. [P1 manual acceptance](GeodesicLifecycleThermalOptimization.md#manual-acceptance)
 
+For P1b B1 use **Optimized** thermal sampling in both runs and vary **Lifecycle thermal execution** between **Reference Managed** and **Optimized Managed**. Start with the two passive cases in Basic, then use a fresh Basic D2 stress pair after screening. [P1b B1 settings, capture matrix and acceptance](GeodesicLifecycleThermalManagedExperiment.md#user-run-benchmarks)
+
 ## Keep benchmark settings separate
 
 1. In **New Game → Profiles**, turn off **Save last-used configuration automatically** before editing the benchmark setup. The default ordinary file on Windows is `%USERPROFILE%\AppData\LocalLow\DominikThomas\SimulaVit\startup_config.json`.
@@ -170,7 +172,7 @@ The historical Inspector alternative is available in Unity Play Mode. On **Simul
 1. Save a single profile for the case with **Use Random Seed** off and the intended fixed seed. Leave **Include session-only experiment settings when saving** off when setting up a case used by both modes.
 2. Load that profile with **Apply saved session-only experiment settings on Load** off. In **Advanced → Performance recording**, select **Reference**, set the detailed-profiling toggle for the intended comparison and start a fresh world.
 3. From the main menu, open **New Game**, load the same profile again and confirm **Optimized** in Advanced. Set the same detailed-profiling setting after loading, then use the same start mode and measurement conditions. Profiles without experiment settings restore the experiment defaults on Load.
-4. Compare the companion JSON files for the effective settings and resolved seed. The source profile and modified flag provide context, and the experiment section records the active detailed mode and thermal sampler. [Matched windows and repeat procedure](#capture-matrix-and-comparable-windows)
+4. Compare the companion JSON files for the effective settings and resolved seed. The source profile and modified flag provide context, and the experiment section records the active detailed setting, thermal sampling and thermal execution modes. Use Reference Managed for the P1 comparison. [Matched windows and repeat procedure](#capture-matrix-and-comparable-windows)
 
 ## Common reference setup
 

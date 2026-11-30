@@ -160,7 +160,7 @@ public partial class SimulationStartupController
         var config = currentConfig.Clone();
         ClampLoadedConfig(config);
         SimulationStartupProfiles.ExperimentSettings? experiments = includeProfileExperiments
-            ? new SimulationStartupProfiles.ExperimentSettings(detailedGeodesicProfiling, lifecycleThermalSampling) : null;
+            ? new SimulationStartupProfiles.ExperimentSettings(detailedGeodesicProfiling, lifecycleThermalSampling, lifecycleThermalExecution) : null;
         if (overwrite) ProfileStore.Overwrite(name, config, experiments);
         else ProfileStore.Create(name, config, experiments);
         selectedProfileName = name;
@@ -175,7 +175,8 @@ public partial class SimulationStartupController
     {
         var config = ProfileStore.Load(selectedProfileName, defaults, out var experiments);
         ApplyLoadedStartupConfig(config);
-        ResolveProfileExperiments(loadProfileExperiments, experiments, ref detailedGeodesicProfiling, ref lifecycleThermalSampling);
+        ResolveProfileExperiments(loadProfileExperiments, experiments, ref detailedGeodesicProfiling, ref lifecycleThermalSampling,
+            ref lifecycleThermalExecution);
         RefreshStartupPanels();
         SetProfileBaseline(selectedProfileName, config);
         profileStatus = $"Loaded “{selectedProfileName}”." + (!experiments.HasValue
@@ -185,11 +186,12 @@ public partial class SimulationStartupController
     }
 
     internal static void ResolveProfileExperiments(bool apply, SimulationStartupProfiles.ExperimentSettings? experiments,
-        ref bool detailed, ref LifecycleThermalSamplingMode thermalMode)
+        ref bool detailed, ref LifecycleThermalSamplingMode thermalMode, ref LifecycleThermalExecutionMode executionMode)
     {
         if (experiments.HasValue && !apply) return;
         detailed = experiments?.detailedGeodesicProfiling ?? false;
         thermalMode = experiments?.ThermalMode ?? GeodesicBiologyRuntime.DefaultLifecycleThermalSampling;
+        executionMode = experiments?.ThermalExecutionMode ?? GeodesicBiologyRuntime.DefaultLifecycleThermalExecution;
     }
 
     private void OpenProfilesFolder()

@@ -188,16 +188,19 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         }
     }
 
-    [TestCase(false)]
-    [TestCase(true)]
-    public void LifecyclePreservesThresholdBirthAndSwapBackTemperatureReads(bool optimized)
+    [TestCase(false, false)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    public void LifecyclePreservesThresholdBirthAndSwapBackTemperatureReads(bool optimizedSampling, bool optimizedExecution)
     {
         using (var f = new Fixture(1d, 1d, withVents: true))
         {
             f.SetThermalMode(optimized: true);
             Vector3 position = f.VentPosition(.14f);
             float threshold = f.AssertThermalParity(0, 1, position);
-            f.SetThermalMode(optimized);
+            f.SetThermalMode(optimizedSampling);
+            f.EnableThermalExecution(optimizedExecution);
             f.AddVentAgent(f.VentPosition(0f), .005f);
             long doomed = f.AgentId(0);
             f.State.Age[0] = f.State.MaxLifespan[0];
@@ -228,6 +231,139 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         }
     }
 
+    [Test]
+    public void ManagedModesMatchOrderedLifecycleAcrossVariableSteps()
+    {
+        using var reference = new Fixture(1d, 1d, withVents: true);
+        using var optimized = new Fixture(1d, 1d, withVents: true);
+        var settings = GeodesicBiologyTemperatureSettings.Default;
+        settings.HeatExposureDeathSeconds = .0625f;
+        settings.ReplicationMinEfficiency = .75f;
+        settings.MutationChance = 1f;
+        var fixtures = new[] { reference, optimized };
+        var carbonBefore = new double[fixtures.Length];
+        for (int i = 0; i < fixtures.Length; i++)
+        {
+            var f = fixtures[i];
+            f.EnableThermalExecution(i != 0);
+            f.SetThermalMode(optimized: true);
+            f.PublishVentSource(130f);
+            f.SeedInventory(GeodesicOceanResource.CO2, 1, 1d);
+            f.SeedInventory(GeodesicOceanResource.H2, 1, 1d);
+            for (int agent = 0; agent < 4; agent++)
+                f.AddVentAgent(f.VentPosition(.14f), .02f);
+            f.AddVentAgent(f.VentPosition(.02f, 7.84f));
+            foreach (int doomed in new[] { 0, 2, 3 })
+            {
+                f.State.OptimalTempMin[doomed] = 150f;
+                f.State.OptimalTempMax[doomed] = 160f;
+                f.State.HeatTemperatureExposureSeconds[doomed] = 1f;
+            }
+            f.State.Age[0] = f.State.MaxLifespan[0];
+            f.State.CurrentOceanLayerIndex[0] = f.State.PreferredOceanLayerIndex[0] = 0;
+            f.State.Position[0] = f.WorldCellPosition(0, 0);
+            f.State.Energy[2] = 0f;
+            f.State.OptimalTempMin[1] = 150f;
+            f.State.OptimalTempMax[1] = 450f;
+            f.State.Locomotion[4] = LocomotionType.PassiveDrift;
+            f.State.OptimalTempMin[4] = 310f;
+            f.State.OptimalTempMax[4] = 450f;
+            carbonBefore[i] = f.TotalCarbonAcrossLayers;
+            long parent = f.AgentId(1), survivor = f.AgentId(4);
+            Vector3 beforeMovement = f.State.Position[4];
+            Assert.That(f.ReferenceTemperature(0, 1, beforeMovement, 290f), Is.EqualTo(290f));
+
+            f.Step(.0625f, 16f, 4, settings);
+            Assert.That(f.Deaths, Is.EqualTo(new[] { DeathCause.TemperatureTooHigh, DeathCause.EnergyDepletion, DeathCause.OldAge }));
+            Assert.That(f.State.Count, Is.EqualTo(3));
+            Assert.That(f.AgentId(0), Is.GreaterThan(survivor), "The last swap-back moved the new daughter.");
+            Assert.That(f.AgentId(1), Is.EqualTo(parent));
+            Assert.That(f.AgentId(2), Is.EqualTo(survivor), "Swap-back also moved the already visited survivor.");
+            Assert.That(f.State.Age[0], Is.Zero);
+            Assert.That(f.State.ColdTemperatureExposureSeconds[0], Is.Zero);
+            Assert.That(f.State.HeatTemperatureExposureSeconds[0], Is.Zero);
+            Assert.That(f.State.LethalTempMargin[0], Is.Not.EqualTo(f.State.LethalTempMargin[1]));
+            Assert.That(f.State.Age[2], Is.EqualTo(.0625f));
+            Assert.That(f.State.Position[2], Is.Not.EqualTo(beforeMovement));
+            Assert.That(f.State.CanReplicate[2], Is.True, "Readiness uses the post-movement vent exposure.");
+            var work = f.ThermalWork;
+            float movedTemperature = f.ReadLifecycleTemperature(2);
+            Assert.That(movedTemperature, Is.GreaterThan(290f));
+            Assert.That(f.ReadLifecycleTemperature(2), Is.EqualTo(movedTemperature));
+            Assert.That(f.ThermalWork.CacheMisses, Is.EqualTo(work.CacheMisses + 1));
+            Assert.That(f.ThermalWork.CacheHits, Is.EqualTo(work.CacheHits + 1));
+        }
+        AssertLifecycleStateMatches(reference, optimized);
+
+        foreach (var (dt, cap, rate) in new[] { (.1875f, 3, 16f), (.025f, 4, 0f), (.125f, 4, 4f), (.03125f, 4, 4f) })
+        {
+            foreach (var f in fixtures)
+            {
+                f.Step(dt, rate, cap, settings);
+                if (cap == 3) Assert.That(f.State.Count, Is.EqualTo(3), "At capacity the gated reproduction does not create a daughter.");
+            }
+            AssertLifecycleStateMatches(reference, optimized);
+        }
+        for (int i = 0; i < fixtures.Length; i++)
+        {
+            Assert.That(fixtures[i].Inventory(GeodesicOceanResource.CO2, 1), Is.LessThan(1d));
+            Assert.That(fixtures[i].TotalCarbonAcrossLayers, Is.EqualTo(carbonBefore[i]).Within(1e-7));
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ThermalSettingsReplacedByAReentrantCallbackUseOuterDuration(bool optimized)
+    {
+        using var f = new Fixture(1d, 1d);
+        f.EnableThermalExecution(optimized);
+        f.AddAgent();
+        f.AddAgent();
+        f.State.Energy[0] = f.State.Energy[1] = 1f;
+        f.State.ColdTemperatureExposureSeconds[0] = 1f;
+        f.State.HeatTemperatureExposureSeconds[0] = 1f;
+        f.SetColorResolver((_, _, _, _) =>
+        {
+            f.SetColorResolver(null);
+            f.Step(.75f, 0f, 10, GeodesicBiologyTemperatureSettings.Default, empty: true);
+            return Color.white;
+        });
+        f.Lifecycle(0f, .5f, .25f);
+        Assert.That(f.State.ColdTemperatureExposureSeconds[0], Is.EqualTo(.75f));
+        Assert.That(f.State.HeatTemperatureExposureSeconds[0], Is.EqualTo(.75f));
+    }
+
+    private static void AssertLifecycleStateMatches(Fixture reference, Fixture optimized)
+    {
+        Assert.That(optimized.Deaths, Is.EqualTo(reference.Deaths));
+        Assert.That(optimized.State.Count, Is.EqualTo(reference.State.Count));
+        var expected = reference.State;
+        var actual = optimized.State;
+        for (int i = 0; i < expected.Count; i++)
+        {
+            Assert.That(actual.Position[i], Is.EqualTo(expected.Position[i]));
+            Assert.That(actual.CurrentOceanLayerIndex[i], Is.EqualTo(expected.CurrentOceanLayerIndex[i]));
+            Assert.That(actual.GeodesicCellIndex[i], Is.EqualTo(expected.GeodesicCellIndex[i]));
+            Assert.That(actual.Metabolism[i], Is.EqualTo(expected.Metabolism[i]));
+            Assert.That(actual.Locomotion[i], Is.EqualTo(expected.Locomotion[i]));
+            Assert.That(actual.CanReplicate[i], Is.EqualTo(expected.CanReplicate[i]));
+            foreach (var (value, baseline) in new[]
+            {
+                (actual.Energy[i], expected.Energy[i]), (actual.OrganicCStore[i], expected.OrganicCStore[i]),
+                (actual.Age[i], expected.Age[i]), (actual.MovementSeed[i], expected.MovementSeed[i]),
+                (actual.ColdTemperatureExposureSeconds[i], expected.ColdTemperatureExposureSeconds[i]),
+                (actual.HeatTemperatureExposureSeconds[i], expected.HeatTemperatureExposureSeconds[i]),
+                (actual.OptimalTempMin[i], expected.OptimalTempMin[i]), (actual.OptimalTempMax[i], expected.OptimalTempMax[i]),
+                (actual.LethalTempMargin[i], expected.LethalTempMargin[i])
+            })
+                Assert.That(BitConverter.SingleToInt32Bits(value), Is.EqualTo(BitConverter.SingleToInt32Bits(baseline)), $"slot {i}");
+        }
+        foreach (var resource in new[] { GeodesicOceanResource.CO2, GeodesicOceanResource.H2, GeodesicOceanResource.OrganicC })
+            for (int layer = 0; layer <= 1; layer++)
+                Assert.That(optimized.Inventory(resource, layer), Is.EqualTo(reference.Inventory(resource, layer)));
+        Assert.That(optimized.ThermalWork.Evaluated, Is.EqualTo(reference.ThermalWork.Evaluated));
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly GameObject root;
@@ -241,6 +377,7 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         private float[] surfaceKelvin, subsurfaceKelvin;
         private double thermalTick;
         public readonly ReplicatorPopulationState State = new ReplicatorPopulationState();
+        public readonly List<DeathCause> Deaths = new List<DeathCause>();
         public GeodesicBiologyRuntime.LifecycleThermalWork ThermalWork => runtime.PerformanceWorkTotals.LifecycleThermal;
         public int NeighborCell => grid.SourceTopology.Neighbors6[1];
         public int FarCell { get; private set; }
@@ -319,6 +456,16 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         public void SetThermalMode(bool optimized) => runtime.SetLifecycleThermalSamplingMode(
             optimized ? LifecycleThermalSamplingMode.Optimized : LifecycleThermalSamplingMode.Reference);
 
+        public void EnableThermalExecution(bool optimized)
+        {
+            runtime.SetLifecycleThermalExecutionMode(optimized
+                ? LifecycleThermalExecutionMode.OptimizedManaged : LifecycleThermalExecutionMode.ReferenceManaged);
+            runtime.DetailedPerformanceEnabled = true;
+        }
+
+        public void SetColorResolver(Func<float, float, float, MetabolismType, Color> resolver) =>
+            runtime.SetMetabolicColorResolver(resolver);
+
         public void TransformPlanet()
         {
             root.transform.SetPositionAndRotation(new Vector3(3f, -7f, 11f), Quaternion.Euler(17f, 39f, -13f));
@@ -395,6 +542,12 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         }
 
         public double Inventory(GeodesicOceanResource resource, int layer = 0) => resources.GetNodeInventory(0, layer, resource);
+        public void SeedInventory(GeodesicOceanResource resource, int layer, double amount) =>
+            resources.ApplyDirectExchangeInventory(resource, grid.GetNodeIndex(0, layer), amount);
+
+        public double TotalCarbonAcrossLayers =>
+            TotalCarbon + Inventory(GeodesicOceanResource.CO2, 1) + Inventory(GeodesicOceanResource.OrganicC, 1);
+
         public double TotalCarbon
         {
             get
@@ -408,8 +561,18 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         public void React(bool observe = true) =>
             GeodesicReactionTestPipeline.React(runtime, State, 10f, observe);
 
-        public void Lifecycle(float rate, float split) => Invoke(runtime, "RunLifecycle", 1f, agents, State,
+        public void Lifecycle(float rate, float split, float dt = 1f) => Invoke(runtime, "RunLifecycle", dt, agents, State,
             0f, rate, true, .2f, .5f, 2f, split, 10, null, false, false);
+
+        public void Step(float dt, float rate, int cap, GeodesicBiologyTemperatureSettings settings, bool empty = false) =>
+            runtime.Step(dt, empty ? new List<Replicator>() : agents, empty ? new ReplicatorPopulationState() : State,
+                maintenance: .01f, hydrogenCo2: .002f, hydrogenH2: .002f, hydrogenEnergy: .5f, hydrogenStoreFraction: 1f,
+                hydrogenO2InhibitionEnabled: false, o2ComfortMax: 0f, o2StressMax: 0f, hydrogenMinimumO2Efficiency: 0f,
+                sulfurCo2: 0f, sulfurH2s: 0f, sulfurEnergy: 0f, methaneCo2: 0f, methaneH2: 0f, methaneEnergy: 0f,
+                methanotrophyCh4: 0f, methanotrophyO2: 0f, methanotrophyEnergy: 0f, photoCo2: 0f, photoEnergy: 0f,
+                maxStore: 10f, reproductionRate: rate, carbonDivision: true, divisionCost: .2f, replicationCost: .5f,
+                divisionMultiple: 2f, childSplit: .5f, maxPopulation: cap,
+                registerDeathCause: (_, cause) => Deaths.Add(cause), configuredTemperatureSettings: settings);
 
         public void AssertCleanAccounting()
         {

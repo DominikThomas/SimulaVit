@@ -79,6 +79,100 @@ public static class GeodesicBiologyTemperaturePolicy
         return DeathCause.Unknown;
     }
 
+    internal readonly struct LifecycleSettings
+    {
+        internal readonly float DormancyFloor, ReplicationThreshold;
+        internal readonly bool DirectDamageEnabled, AdvanceTimers, ColdEnabled, HeatEnabled;
+        internal readonly float ExtremeColdKelvin, ExtremeHeatKelvin, ColdDeathSeconds, HeatDeathSeconds;
+        internal readonly float DeltaTime, Recovery;
+
+        internal LifecycleSettings(in GeodesicBiologyTemperatureSettings settings, float dt)
+        {
+            DormancyFloor = Mathf.Clamp01(settings.DormancyFloor);
+            ReplicationThreshold = Mathf.Clamp01(settings.ReplicationMinEfficiency);
+            DirectDamageEnabled = settings.DirectDamageEnabled;
+            AdvanceTimers = dt > 0f;
+            ColdDeathSeconds = settings.ColdExposureDeathSeconds;
+            HeatDeathSeconds = settings.HeatExposureDeathSeconds;
+            ColdEnabled = ColdDeathSeconds > 0f;
+            HeatEnabled = HeatDeathSeconds > 0f;
+            ExtremeColdKelvin = settings.ExtremeColdKelvin;
+            ExtremeHeatKelvin = settings.ExtremeHeatKelvin;
+            DeltaTime = dt;
+            Recovery = DirectDamageEnabled && AdvanceTimers
+                ? Mathf.Max(0f, settings.ExposureRecoveryPerSecond) * dt : 0f;
+        }
+    }
+
+    internal readonly struct LifecycleResult
+    {
+        internal readonly float Performance, ColdExposure, HeatExposure;
+        internal readonly bool CanReproduce, WriteExposure;
+        internal readonly DeathCause ExposureCause;
+
+        internal LifecycleResult(float performance, bool canReproduce, float coldExposure, float heatExposure,
+            bool writeExposure, DeathCause exposureCause = DeathCause.Unknown)
+        {
+            Performance = performance;
+            CanReproduce = canReproduce;
+            ColdExposure = coldExposure;
+            HeatExposure = heatExposure;
+            WriteExposure = writeExposure;
+            ExposureCause = exposureCause;
+        }
+    }
+
+    internal static LifecycleResult EvaluateLifecycle(float temperature, float optimumMin, float optimumMax,
+        float margin, float coldExposure, float heatExposure, in LifecycleSettings settings)
+    {
+        bool valid = float.IsFinite(temperature) && float.IsFinite(optimumMin) && float.IsFinite(optimumMax)
+            && float.IsFinite(margin) && margin > 0f && optimumMax >= optimumMin;
+        float performance = 0f;
+        if (valid)
+        {
+            if (temperature >= optimumMin && temperature <= optimumMax)
+                performance = 1f;
+            else
+            {
+                float distance = temperature < optimumMin ? optimumMin - temperature : temperature - optimumMax;
+                float shoulder = Mathf.Clamp01(1f - distance / margin);
+                performance = shoulder > 0f ? Mathf.Max(shoulder, settings.DormancyFloor) : 0f;
+            }
+        }
+        bool canReproduce = float.IsFinite(performance) && performance > 0f && performance >= settings.ReplicationThreshold;
+
+        // Damage disabled clears timers even on invalid inputs. With damage enabled, an
+        // invalid duration suppresses timer updates but leaves temperature performance intact.
+        if (!settings.DirectDamageEnabled) return new LifecycleResult(performance, canReproduce, 0f, 0f, true);
+        if (!valid || !settings.AdvanceTimers)
+            return new LifecycleResult(performance, canReproduce, coldExposure, heatExposure, false);
+
+        // Keep the exposure edges distinct from the division used for performance.
+        float coldEdge = optimumMin - margin;
+        float heatEdge = optimumMax + margin;
+        float coldSeverity = 0f, heatSeverity = 0f;
+        if (temperature < coldEdge && settings.ColdEnabled)
+        {
+            float extreme = settings.ExtremeColdKelvin > 0f ? Mathf.Min(coldEdge, settings.ExtremeColdKelvin) : optimumMin - 2f * margin;
+            coldSeverity = Mathf.Clamp01((coldEdge - temperature) / Mathf.Max(0.0001f, coldEdge - extreme));
+        }
+        if (temperature > heatEdge && settings.HeatEnabled)
+        {
+            float extreme = settings.ExtremeHeatKelvin > 0f ? Mathf.Max(heatEdge, settings.ExtremeHeatKelvin) : optimumMax + 2f * margin;
+            heatSeverity = Mathf.Clamp01((temperature - heatEdge) / Mathf.Max(0.0001f, extreme - heatEdge));
+        }
+        coldExposure = settings.ColdEnabled
+            ? (coldSeverity > 0f ? Mathf.Max(0f, coldExposure) + coldSeverity * settings.DeltaTime
+                : Mathf.Max(0f, coldExposure - settings.Recovery)) : 0f;
+        heatExposure = settings.HeatEnabled
+            ? (heatSeverity > 0f ? Mathf.Max(0f, heatExposure) + heatSeverity * settings.DeltaTime
+                : Mathf.Max(0f, heatExposure - settings.Recovery)) : 0f;
+        DeathCause cause = DeathCause.Unknown;
+        if (settings.ColdEnabled && coldExposure >= settings.ColdDeathSeconds) cause = DeathCause.TemperatureTooLow;
+        else if (settings.HeatEnabled && heatExposure >= settings.HeatDeathSeconds) cause = DeathCause.TemperatureTooHigh;
+        return new LifecycleResult(performance, canReproduce, coldExposure, heatExposure, true, cause);
+    }
+
     public static void MutateInheritedTraits(Replicator child, System.Random random, in GeodesicBiologyTemperatureSettings settings)
     {
         // A separate deterministic stream keeps trait mutation out of movement and

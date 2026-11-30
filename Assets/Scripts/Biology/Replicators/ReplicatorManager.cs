@@ -908,9 +908,11 @@ public class ReplicatorManager : MonoBehaviour
     }
 
     public bool InitializeForSimulation(bool spawnInitialPopulation) =>
-        InitializeForSimulation(spawnInitialPopulation, GeodesicBiologyRuntime.DefaultLifecycleThermalSampling);
+        InitializeForSimulation(spawnInitialPopulation, GeodesicBiologyRuntime.DefaultLifecycleThermalSampling,
+            GeodesicBiologyRuntime.DefaultLifecycleThermalExecution);
 
-    internal bool InitializeForSimulation(bool spawnInitialPopulation, LifecycleThermalSamplingMode thermalSampling)
+    internal bool InitializeForSimulation(bool spawnInitialPopulation, LifecycleThermalSamplingMode thermalSampling,
+        LifecycleThermalExecutionMode thermalExecution)
     {
         ResolvePlanetResourceMapReference();
 
@@ -992,6 +994,7 @@ public class ReplicatorManager : MonoBehaviour
             if (logGeodesicBiologyReports && geodesicFounderSpawnSchedule.IsPending)
                 Debug.Log($"[GeodesicBiology] founder spawn deferred until simTime={geodesicFounderSpawnSchedule.SpawnAtSimulationTime:G6}", this);
             SetLifecycleThermalSamplingMode(thermalSampling);
+            geodesicBiology.SetLifecycleThermalExecutionMode(thermalExecution);
             isInitialized = true;
             EnsureDeathCauseCounters();
             return true;
@@ -1186,6 +1189,7 @@ public class ReplicatorManager : MonoBehaviour
         geodesicBiology?.PerformanceWorkTotals ?? default;
 
     internal LifecycleThermalSamplingMode? GeodesicLifecycleThermalMode => geodesicBiology?.ThermalSamplingMode;
+    internal LifecycleThermalExecutionMode? GeodesicLifecycleThermalExecutionMode => geodesicBiology?.ThermalExecutionMode;
     internal double GeodesicLifecycleThermalLookupSetupMilliseconds =>
         geodesicBiology?.LifecycleThermalLookupSetupMilliseconds ?? 0d;
 

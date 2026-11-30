@@ -8,6 +8,7 @@ internal static class GeodesicPerformanceMarkers
     private const string Prefix = "GeodesicBiology.";
 
     internal static readonly Stage LifecycleTemperature = new Stage("Lifecycle.TemperatureAndVents", true);
+    // Both managed execution modes measure the evaluation and authoritative writes here.
     internal static readonly Stage LifecycleExposure = new Stage("Lifecycle.ThermalExposureAndEligibility", true);
     internal static readonly Stage LifecycleMaintenance = new Stage("Lifecycle.Maintenance", true);
     internal static readonly Stage LifecycleGrowthGate = new Stage("Lifecycle.GrowthAndReproductionEligibility", true);

@@ -158,25 +158,73 @@ public class SimulationStartupProfilesTests
         var config = new SimulationStartupConfig { enablePerformanceRecording = true };
         profiles.Create("Basic", config, null);
         profiles.Create("Detailed", config,
-            new SimulationStartupProfiles.ExperimentSettings(true, LifecycleThermalSamplingMode.Reference));
+            new SimulationStartupProfiles.ExperimentSettings(true, LifecycleThermalSamplingMode.Reference,
+                LifecycleThermalExecutionMode.OptimizedManaged));
 
         profiles.Load("Detailed", null, out var detailedSettings);
         bool detailed = false;
         var mode = LifecycleThermalSamplingMode.Optimized;
-        SimulationStartupController.ResolveProfileExperiments(false, detailedSettings, ref detailed, ref mode);
+        var execution = LifecycleThermalExecutionMode.ReferenceManaged;
+        SimulationStartupController.ResolveProfileExperiments(false, detailedSettings, ref detailed, ref mode, ref execution);
         Assert.That(detailed, Is.False);
         Assert.That(mode, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
+        Assert.That(execution, Is.EqualTo(LifecycleThermalExecutionMode.ReferenceManaged));
 
-        SimulationStartupController.ResolveProfileExperiments(true, detailedSettings, ref detailed, ref mode);
+        SimulationStartupController.ResolveProfileExperiments(true, detailedSettings, ref detailed, ref mode, ref execution);
         Assert.That(detailed, Is.True);
         Assert.That(mode, Is.EqualTo(LifecycleThermalSamplingMode.Reference));
+        Assert.That(execution, Is.EqualTo(LifecycleThermalExecutionMode.OptimizedManaged));
 
         var loaded = profiles.Load("Basic", null, out var missingSettings);
-        SimulationStartupController.ResolveProfileExperiments(false, missingSettings, ref detailed, ref mode);
+        SimulationStartupController.ResolveProfileExperiments(false, missingSettings, ref detailed, ref mode, ref execution);
         Assert.That(detailed, Is.False);
         Assert.That(mode, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
+        Assert.That(execution, Is.EqualTo(LifecycleThermalExecutionMode.ReferenceManaged));
         StringAssert.DoesNotContain("lifecycleThermalSamplingMode", SimulationStartupController.SerializeSavedConfig(loaded));
+        StringAssert.DoesNotContain("lifecycleThermalExecutionMode", SimulationStartupController.SerializeSavedConfig(loaded));
         StringAssert.DoesNotContain("detailedGeodesicProfiling", SimulationStartupController.SerializeSavedConfig(loaded));
+    }
+
+    [TestCase("")]
+    [TestCase(",\"lifecycleThermalExecutionMode\":\"FutureMode\"")]
+    public void OldOrUnknownExecutionModesKeepOtherSavedExperiments(string optionalField)
+    {
+        File.WriteAllText(ProfilePath("Earlier"),
+            "{\"profileVersion\":1,\"configurationJson\":\"{\\\"version\\\":6}\",\"includesExperimentSettings\":true,"
+            + "\"experimentSettings\":{\"detailedGeodesicProfiling\":true,\"lifecycleThermalSamplingMode\":\"Reference\""
+            + optionalField + "}}");
+        profiles.Load("Earlier", new SimulationStartupConfig(), out var experiments);
+        bool detailed = false;
+        var sampling = LifecycleThermalSamplingMode.Optimized;
+        var execution = LifecycleThermalExecutionMode.OptimizedManaged;
+        SimulationStartupController.ResolveProfileExperiments(true, experiments, ref detailed, ref sampling, ref execution);
+        Assert.That(detailed, Is.True);
+        Assert.That(sampling, Is.EqualTo(LifecycleThermalSamplingMode.Reference));
+        Assert.That(execution, Is.EqualTo(LifecycleThermalExecutionMode.ReferenceManaged));
+    }
+
+    [Test]
+    public void ResetAdvancedRestoresIndependentExperimentDefaults()
+    {
+        var owner = new GameObject("Startup experiment reset");
+        owner.SetActive(false);
+        try
+        {
+            var controller = owner.AddComponent<SimulationStartupController>();
+            const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
+            var type = typeof(SimulationStartupController);
+            var detailed = type.GetField("detailedGeodesicProfiling", instance);
+            var sampling = type.GetField("lifecycleThermalSampling", instance);
+            var execution = type.GetField("lifecycleThermalExecution", instance);
+            detailed.SetValue(controller, true);
+            sampling.SetValue(controller, LifecycleThermalSamplingMode.Reference);
+            execution.SetValue(controller, LifecycleThermalExecutionMode.OptimizedManaged);
+            controller.ResetAdvancedToDefaults();
+            Assert.That(detailed.GetValue(controller), Is.False);
+            Assert.That(sampling.GetValue(controller), Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
+            Assert.That(execution.GetValue(controller), Is.EqualTo(LifecycleThermalExecutionMode.ReferenceManaged));
+        }
+        finally { UnityEngine.Object.DestroyImmediate(owner); }
     }
 
     [Test]
@@ -216,7 +264,8 @@ public class SimulationStartupProfilesTests
         string csv = Path.Combine(dataPath, "simulation_performance_20261126_005950_509_2.csv");
         File.WriteAllText(csv, "header\n");
         var effective = new SimulationStartupConfig { planetSeed = 847, useRandomSeed = false, enablePerformanceRecording = true };
-        var experiments = new SimulationStartupProfiles.ExperimentSettings(true, LifecycleThermalSamplingMode.Optimized);
+        var experiments = new SimulationStartupProfiles.ExperimentSettings(true, LifecycleThermalSamplingMode.Optimized,
+            LifecycleThermalExecutionMode.OptimizedManaged);
 
         SimulationStartupController.WriteStartupCaptureSnapshot(csv, effective, 283, true, "Trial", true, experiments);
 
@@ -232,6 +281,7 @@ public class SimulationStartupProfilesTests
         Assert.That(snapshot.configuration.enablePerformanceRecording, Is.True);
         Assert.That(snapshot.experimentSettings.detailedGeodesicProfiling, Is.True);
         Assert.That(snapshot.experimentSettings.ThermalMode, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
+        Assert.That(snapshot.experimentSettings.lifecycleThermalExecutionMode, Is.EqualTo("OptimizedManaged"));
         Assert.Throws<IOException>(() =>
             SimulationStartupController.WriteStartupCaptureSnapshot(csv, effective, 0, false, null, false, experiments));
         Assert.That(File.ReadAllText(csv), Is.EqualTo("header\n"));

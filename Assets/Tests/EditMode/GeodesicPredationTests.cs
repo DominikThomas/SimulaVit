@@ -6,10 +6,14 @@ using UnityEngine;
 
 public sealed class GeodesicPredationTests
 {
-    [Test]
-    public void TwoPredatorsConsumeOnePreyOnceWithoutOrdinaryRecycling()
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TwoPredatorsConsumeOnePreyOnceWithoutOrdinaryRecycling(bool optimized)
     {
         using var f = new Fixture();
+        f.Runtime.SetLifecycleThermalExecutionMode(optimized
+            ? LifecycleThermalExecutionMode.OptimizedManaged : LifecycleThermalExecutionMode.ReferenceManaged);
+        f.Runtime.DetailedPerformanceEnabled = true;
         f.Add(MetabolismType.Predation, 0f);
         long prey = f.Add(MetabolismType.Hydrogenotrophy, 2f);
         long otherPredator = f.Add(MetabolismType.Predation, 0f);
@@ -24,6 +28,8 @@ public sealed class GeodesicPredationTests
         Assert.That(f.Inventory(GeodesicOceanResource.CO2), Is.EqualTo(1d));
         Assert.That(f.Inventory(GeodesicOceanResource.OrganicC), Is.Zero);
         Assert.That(f.Inventory(GeodesicOceanResource.O2), Is.EqualTo(3d));
+        Assert.That(f.Runtime.PerformanceWorkTotals.LifecycleThermal.Evaluated, Is.EqualTo(2L));
+        Assert.That(f.Runtime.PerformanceWorkTotals.LifecycleThermal.CapturedPreyBypassed, Is.EqualTo(1L));
         f.Step();
         Assert.That(f.Deaths.Count, Is.EqualTo(1));
         Assert.That(f.Runtime.PredationDiagnostics.captures, Is.EqualTo(1L));
