@@ -1,6 +1,6 @@
 # Geodesic lifecycle thermal sampling pilot
 
-P1 adds a prepared ocean vent lookup to the existing lifecycle temperature read on `codex/geodesic-performance`. **Optimized** is the production default and **Detailed Geodesic profiling** defaults to off. **Reference** remains available for diagnostics and matched comparisons. The user-measured Optimized captures establish the active baseline on the Ryzen 7 5700X. Formal runtime parity and software performance acceptance remain open. [Active benchmark baseline](GEODESIC_PERFORMANCE_BENCHMARKS.md#active-simulation-baseline)
+P1 adds a prepared ocean vent lookup to the existing lifecycle temperature read on `codex/geodesic-performance`. **Optimized** is the production default and **Detailed Geodesic profiling** defaults to off. **Reference** remains available for diagnostics and matched comparisons. The November 27–29 user-measured Optimized captures preserve the post-P1 baseline on the Ryzen 7 5700X. Formal runtime parity and software performance acceptance remain open. [Post-P1 benchmark baseline](GEODESIC_PERFORMANCE_BENCHMARKS.md#post-p1-simulation-baseline)
 
 ## Source path and cost
 

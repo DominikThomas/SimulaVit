@@ -1,6 +1,6 @@
 # P1b Phase B1: Managed thermal lifecycle experiment
 
-**Reference Managed** remains the default. **Optimized Managed** is available for user-run correctness and performance comparisons. The Ryzen 7 5700X post-P1 measurements remain the active baseline. This change has had static source review. Tests were authored and runtime evidence is pending. [Phase A audit](GeodesicLifecycleThermalFeasibility.md) · [Active baseline](GEODESIC_PERFORMANCE_BENCHMARKS.md#active-simulation-baseline)
+P1b is **implemented, user-tested, provisionally accepted and promoted to production default by explicit user decision**. **Optimized Managed** is the production default, and **Reference Managed** remains selectable for diagnosis and comparison. The Ryzen 7 5700X Optimized Managed captures form the provisional active software baseline for P2. The user-run results cover the implementation before this default change. The new default and profile handling have had static source review. [Phase A audit](GeodesicLifecycleThermalFeasibility.md) · [Active baseline](GEODESIC_PERFORMANCE_BENCHMARKS.md#active-simulation-baseline)
 
 ## Implementation and parity
 
@@ -10,11 +10,11 @@ The optimized call loads each trait once and shares the finite and ordered-band 
 
 Both paths use the same inclusive optimum, divide-based shoulders, positive-only dormancy floor, finite readiness check, and strict stress edges. Disabled damage clears timers even for invalid inputs. With damage enabled, invalid traits or nonpositive duration leave timers alone while performance and readiness can still be evaluated for valid thermal traits. A positive infinite duration still follows the reference exposure rule. The formulas retain the same `Mathf` clamps, operation order and cold-before-heat cause preference. Old age, starvation, carbon recycling, reproduction admission and RNG retain their original positions in the pass. Daughters still sample their separated position and mutated traits when created. Sampling, movement, reactions, predation and their caches stay on their existing paths. [Temperature policy](../Assets/Scripts/Biology/Replicators/GeodesicBiologyTemperaturePolicy.cs) · [Lifecycle](../Assets/Scripts/Biology/Replicators/GeodesicBiologyRuntime.cs)
 
-The predicted savings come from fewer repeated reads, checks and scalar operations. Managed dispatch and a settings version check also have a cost. This change adds no per-organism allocation or second pass. No gain has been measured. Maintenance and growth-gate preparation, reaction result reuse, and movement optimizations were left for separate comparisons.
+The expected source of savings is fewer repeated reads, checks and scalar operations. Managed dispatch and a settings version check also have a cost. The implementation uses local values and the original traversal. The user measured the combined lifecycle effect in the captures below. Maintenance and growth-gate preparation, reaction result reuse, and movement optimizations were left for separate comparisons.
 
 ## Selection and recording
 
-Open **New Game → Advanced → Performance recording → Lifecycle thermal execution** in a Geodesic setup. The selector is available with recording off. Fresh sessions and **Reset Advanced to Defaults** select **Reference Managed**, **Optimized** sampling, and Detailed profiling off. The old sampling control remains independent. Named profiles can round-trip the execution mode when experiments are explicitly included at save and applied at load. With opt-in off, a profile that has saved experiments leaves the session choices in effect. Applying older experiment metadata or unknown execution values selects Reference Managed while retaining the recognized sampling and profiling settings. A profile without experiments restores the defaults. Ordinary last-used configuration omits session experiment values and profile schema version 1 is retained. Existing profiles and gameplay settings are untouched.
+Open **New Game → Advanced → Performance recording → Lifecycle thermal execution** in a Geodesic setup. The selector is available with recording off. Fresh sessions and **Reset Advanced to Defaults** select **Optimized Managed** execution, **Optimized** sampling, and Detailed profiling off. The sampling control remains independent. Named profiles can round-trip either explicit execution mode when experiments are included at save and applied at load. With opt-in off, a profile that has saved experiments leaves the session choices in effect. A profile without experiments restores all three defaults. Applying older experiment metadata with a missing, null, or empty execution field uses Optimized Managed while retaining its saved sampling and profiling settings. An unrecognized nonempty execution value or invalid runtime enum resolves to Reference Managed. Ordinary last-used configuration omits session experiment values and profile schema version 1 is retained.
 
 | Added field | Meaning and aggregation |
 | --- | --- |
@@ -31,6 +31,30 @@ In Unity's Test Runner, run the **EditMode** fixtures `GeodesicLifecycleThermalE
 
 For a manual UI check, start with recording off and confirm both selectors are available in Geodesic setup. Change the three controls and invoke **Reset Advanced to Defaults**. Before timing, start a recorded run in each execution mode and confirm the expected CSV mode and matching companion JSON field. Ensure the JSON retains the intended seed, source profile, thermal sampling choice and biological parameters.
 
+## User-run results and promotion
+
+The results below are for the user-tested B1 implementation before promotion. The current task updated the default and profile test source. Runtime verification of those changes remains pending.
+
+| Full EditMode suite | Total | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: | ---: |
+| Before P1b | 824 | 814 | 1 | 9 |
+| After P1b | 845 | 835 | 1 | 9 |
+
+| Targeted fixture | Passed |
+| --- | ---: |
+| `GeodesicLifecycleThermalExecutionTests` | 12/12 |
+| `GeodesicHydrogenotrophyIntegrationTests` | 21/21 |
+| `GeodesicPredationTests` | 12/12 |
+| `SimulationStartupProfilesTests` | 26/26 |
+| `SimulationPerformanceRecorderTests`, Editor | 6/6 |
+| `SimulationPerformanceRecorderTests`, Windows Player | 6/6 |
+
+The local PlayMode `TestResults.xml` records a 6/6 recorder result. The full-suite and other targeted counts are user-reported. The existing failure is `GeodesicRiverVisibleGradeAuditTests.AuditFindsInteriorRiseWhenBothEndpointsHaveEqualRadius`. The previously observed ComputeBuffer shutdown warning remains, and its source is unresolved.
+
+The user approved promotion based on successful parity fixtures, consistent lifecycle CPU reductions, the small managed change, and the absence of a demonstrated material end-to-end regression. A10000 sampled exposure cost fell 8.81% (9.80% in the later window), and Basic whole-simulation cost fell 2.14% across the selected full windows or 1.87% in the closer age match. The provisional targets were approximately reached. Formal repeated-run acceptance remains incomplete. There was one pair per configuration, GC varied across captures, no full matched late D2 window was available, and the replaceable arithmetic was not isolated from packed writes. [Full measurements and capture provenance](GEODESIC_PERFORMANCE_BENCHMARKS.md#active-simulation-baseline)
+
+Thermal Burst and parallel Jobs are deferred. The measured managed gains and anticipated staging costs make passive movement the higher-priority candidate for the first native execution experiment. Thermal native execution has no implementation or benchmark result. P2 is the next active phase. [P2 acceptance gates](GEODESIC_PERFORMANCE_ROADMAP.md#phases-and-decision-gates)
+
 ## User-run benchmarks
 
 Use the existing profiles on the Ryzen 7 5700X. In **New Game → Profiles**, turn off **Save last-used configuration automatically** and **Apply saved session-only experiment settings on Load**. Load the same named profile before each fresh run. Under **Advanced → Performance recording**, enable recording, CSV and timestamped filenames, keep periodic Console summaries off, use the same 5–10 real-second reporting interval, set **Lifecycle thermal sampling → Optimized** and choose the execution mode for the run. Leave Detailed off for Basic. In both worlds retain seed 283, camera, resolution, rendering and diagnostics settings, including a chemistry telemetry interval of 0. Preserve the existing biological settings including Hydrogen → Fermentation **0.02**. Select **Start Paused**, then set the requested speed from the runtime selector at the same warm-up or simulated-age boundary. [Common setup and matched-window rules](GEODESIC_PERFORMANCE_BENCHMARKS.md#common-reference-setup)
@@ -46,4 +70,4 @@ At A10000 target comparable post-founder rows around **40–350 simulated second
 
 Return to the main menu to flush each CSV and retain its `.config.json`. Search the Console for `[SimulationPerformanceAnalyzer] CSV:` to locate it and `[StartupLifecycle] Simulation started.` to identify startup completion. With optional periodic summaries enabled in a separate diagnostic capture, search for `lifecycle_thermal_execution_mode=`. Compare CPU ms/step and ms/simulated second, achieved speed, FPS, mean and P95 frame time, average step duration and count, inclusive lifecycle and sampled exposure time where available, population mix and turnover, work counters and GC bytes. Report selected windows and use the established weighted aggregation. Keep diagnostic-only runs separate. [Window selection and aggregation](GEODESIC_PERFORMANCE_BENCHMARKS.md#capture-matrix-and-comparable-windows)
 
-Formal acceptance needs three matched pairs for the relevant cases, exact parity, approximately **10% or greater** reduction in the sampled thermal stage at 10,000, and at least **2%** Basic whole-simulation improvement in a loaded case. Gains must exceed observed variability, with no meaningful A1000 regression or stress throughput/tail regression and no additional steady-state allocations. After the results, consider sequential Burst only if enough arithmetic cost remains to cover data movement, dispatch and application. Otherwise retain the better verified managed mode and review P2 passive kinematics for a future Jobs experiment. These are decision gates. Phase B1 adds no Burst, Jobs or other optimization phases.
+The original formal acceptance criteria remain three matched pairs for the relevant cases, exact parity, approximately **10% or greater** reduction in the sampled thermal stage at 10,000, and at least **2%** Basic whole-simulation improvement in a loaded case. Gains must exceed observed variability, with no meaningful A1000 regression or stress throughput/tail regression and no additional steady-state allocations.

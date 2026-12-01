@@ -73,7 +73,7 @@ public sealed class SimulationPerformanceRecorderTests
             var manager = populationFixture.AddComponent<ReplicatorManager>();
             typeof(ReplicatorManager).GetField("simulationTimeSeconds", flags).SetValue(manager, 123.5d);
             var runtime = new GeodesicBiologyRuntime();
-            runtime.SetLifecycleThermalExecutionMode(detailed ? (LifecycleThermalExecutionMode)99 : LifecycleThermalExecutionMode.OptimizedManaged);
+            if (detailed) runtime.SetLifecycleThermalExecutionMode((LifecycleThermalExecutionMode)99);
             typeof(ReplicatorManager).GetField("geodesicBiology", flags).SetValue(manager, runtime);
             manager.SetLifecycleThermalSamplingMode(LifecycleThermalSamplingMode.Optimized);
             var state = (ReplicatorPopulationState)typeof(ReplicatorManager).GetField("populationState", flags).GetValue(manager);

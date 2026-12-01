@@ -1,6 +1,6 @@
 # Geodesic performance baselines and manual benchmarks
 
-The November 27–29, 2026 campaign establishes the Ryzen 7 5700X and Optimized lifecycle thermal sampling as the active baseline for future software comparisons. Keep the Ryzen 7 2700 results as historical hardware and P0/P1 evidence. Formal repeated-run acceptance remains open. [Performance roadmap](GEODESIC_PERFORMANCE_ROADMAP.md) · [Earlier P0 measurements](GEODESIC_PERFORMANCE_ROADMAP.md#preliminary-user-run-p0-measurements)
+The November 30, 2026 Ryzen 7 5700X **Optimized Managed** captures are the provisional active software baseline for P2 passive movement. The November 27–29 campaign remains the post-P1 baseline, and the Ryzen 7 2700 results remain historical hardware and P0/P1 evidence. Formal repeated-run acceptance remains open. [Performance roadmap](GEODESIC_PERFORMANCE_ROADMAP.md) · [Earlier P0 measurements](GEODESIC_PERFORMANCE_ROADMAP.md#preliminary-user-run-p0-measurements)
 
 ## Hardware and project configuration
 
@@ -20,9 +20,50 @@ This campaign measures the combined CPU, memory configuration, and cooling upgra
 
 - Unity **6.3 LTS, 6000.3.29f1 (96d2fe17529c)**. Graphics Settings and the current/Standalone quality level select the **Universal Render Pipeline** via `PC_RPAsset`. The mobile quality level points to `Mobile_RPAsset`. [Project version](../ProjectSettings/ProjectVersion.txt) · [Graphics Settings](../ProjectSettings/GraphicsSettings.asset) · [Quality Settings](../ProjectSettings/QualitySettings.asset)
 - Resolved relevant packages are URP, Render Pipelines Core, and Shader Graph **17.3.0**, URP Config **17.0.3**, Profiling Core **1.0.3**, Profile Analyzer **1.4.2**, Burst **1.8.31**, Collections **2.7.1**, Test Framework **1.6.0**, and Performance Testing **3.7.0**. [Manifest](../Packages/manifest.json) · [Package lock](../Packages/packages-lock.json)
-- Consolidation started from a clean working tree on `codex/geodesic-performance` at `fcd1abb39a52bc17dd38b2861a3c259d6d426fe5`. The consolidation adds uncommitted startup/default, profile and capture metadata, test-source, and documentation changes. The capture snapshots record effective setup and profile provenance but carry no source SHA or local diff. The precise measurement revisions, including any local changes at capture time, could not be reconstructed.
+- The post-P1 consolidation started from a clean working tree on `codex/geodesic-performance` at `fcd1abb39a52bc17dd38b2861a3c259d6d426fe5`. It changed startup defaults, profile and capture metadata, test source, and documentation. The capture snapshots record effective setup and profile provenance without a source SHA or local diff. The precise measurement revisions, including any local changes at capture time, could not be reconstructed.
 
 ## Active simulation baseline
+
+The P1b campaign uses the Ryzen 7 5700X, seed **283**, Geodesic simulation subdivision **6**, render subdivision **7**, and **Optimized** lifecycle thermal sampling for both execution modes. Results below are externally analysed, user-provided comparisons of the selected windows. The Optimized Managed column supplies the provisional baseline for later P2 comparisons. Run both P2 variants with identical thermal sampling and execution settings, ordinarily **Optimized** and **Optimized Managed**. Use fresh matched A/B captures for acceptance.
+
+| Benchmark | Reference Managed simulation ms/step | Optimized Managed simulation ms/step | Reference Managed lifecycle ms/step | Optimized Managed lifecycle ms/step |
+| --- | ---: | ---: | ---: | ---: |
+| A1000 Basic 10× | 0.7992 | 0.7807 | 0.4569 | 0.4420 |
+| A10000 Basic 10× | 8.8776 | 8.6877 | 4.7513 | 4.5635 |
+| A10000 Detailed 10× | 8.9424 | 8.8000 | 4.7707 | 4.6295 |
+| D2 33,000 Basic 1×, early | 26.906 | 26.804 | 12.438 | 12.170 |
+
+- **A1000 Basic.** CPU ms per simulated second moved from **75.54 to 75.05**, and actual speed from **9.667× to 9.673×**. Retain the per-simulated-second result when adaptive step duration differs.
+- **A10000 Basic.** Actual speed moved from **3.4083× to 3.4760×** and FPS from **10.225 to 10.428**. Whole-simulation CPU cost fell **2.14%** over the selected full windows and **1.87%** over the more closely aligned age interval.
+- **A10000 Detailed.** Sampled thermal exposure and eligibility moved from **1.509817 to 1.376739 ms/step** (−8.81%). At approximately **360–520 simulated seconds**, the thermal stage was **−9.80%**, lifecycle **−3.76%**, and whole-simulation CPU **−1.95%**. The thermal scope includes authoritative writes.
+
+### P1b D2 33,000 Basic stress
+
+| Simulated age | Whole-simulation CPU reduction | Lifecycle CPU reduction |
+| --- | ---: | ---: |
+| 56–338 s | 0.38% | 2.16% |
+| 340–550 s | 0.23% | 3.48% |
+| 550–700 s | −0.18% | 3.30% |
+| 700–765 s | 0.35% | 3.51% |
+
+Early actual speed was approximately **0.661× → 0.660×**, with **19.83 → 19.79 FPS**. At 550–700 s, lifecycle moved **10.98145 → 10.61876 ms/step**, passive movement **5.79046 → 5.31423 ms/step**, active movement **6.6882 → 7.5111 ms/step**, and average flagellar population from about **8,158 to 10,910**. The different composition confounds the comparison. The results establish neither the cause of the ecological divergence nor the gain at an identical workload.
+
+The supplied analysis reported an optimized capture endpoint of approximately **783 simulated seconds**. The local CSV contains later Optimized Managed rows through **838.60 s** and a trailing row at **839.88 s** with mode `n/a`. The table retains the supplied analysis windows. The planned matched **895–988 s** mature interval was unavailable.
+
+### P1b capture provenance
+
+All eight named CSVs and their matching `.config.json` files were found in the local SimulaVit persistent-data directory. Static inspection confirmed seed 283, both subdivisions, Optimized sampling, the intended execution and profiling modes, and the saved **0.02** Hydrogen → Fermentation probability. CSV mode labels and strides agree with the snapshot metadata during the recorded runs. The metrics above come from the supplied analysis.
+
+| Case | Reference Managed capture stem | Optimized Managed capture stem |
+| --- | --- | --- |
+| A10000 Basic 10× | `simulation_performance_20261130_145214_900` | `simulation_performance_20261130_145413_190` |
+| A1000 Basic 10× | `simulation_performance_20261130_145621_916` | `simulation_performance_20261130_145732_716` |
+| A10000 Detailed 10× | `simulation_performance_20261130_150305_823` | `simulation_performance_20261130_150556_401` |
+| D2 33,000 Basic 1× | `simulation_performance_20261130_192007_407` | `simulation_performance_20261130_195922_295` |
+
+One pair per configuration, variable GC, the age-alignment sensitivity and the incomplete mature D2 comparison limit the conclusions. The sampled thermal scope did not isolate the replaceable arithmetic. [User-run correctness and promotion decision](GeodesicLifecycleThermalManagedExperiment.md#user-run-results-and-promotion)
+
+## Post-P1 simulation baseline
 
 All rows use simulation subdivision **6**, render subdivision **7**, fixed seed **283**, and **Optimized**. Values are user-measured, externally analysed results from selected steady-state windows. Basic and Detailed are separate runs.
 
@@ -151,13 +192,13 @@ Ryzen 2700 initialization values are user-provided. The 5700X seed 283 startup-r
 | Approximate elapsed time from individual test timestamps | 192 s | 132 s |
 | Sum of individual test durations | 190.04 s | 130.53 s |
 
-The one known failure is `GeodesicRiverVisibleGradeAuditTests.AuditFindsInteriorRiseWhenBothEndpointsHaveEqualRadius`. The local November 28 `TestResults.xml` in the capture directory corroborates the counts and failing test. Use individual test timestamps for elapsed time because the root XML duration covers only part of execution. The timing comparison and older suite result are user-provided historical verification. The consolidation changes have had static review only.
+The one known failure is `GeodesicRiverVisibleGradeAuditTests.AuditFindsInteriorRiseWhenBothEndpointsHaveEqualRadius`. The November 28 `TestResults.xml` corroborated the counts and failing test when this historical result was recorded. Use individual test timestamps for elapsed time because the root XML duration covers only part of execution. The timing comparison and older suite result are user-provided historical verification. [P1b user-run results](GeodesicLifecycleThermalManagedExperiment.md#user-run-results-and-promotion)
 
 ## Manual benchmark procedure
 
 The saved A, B, C, and D2 profiles and matched procedure below support both formal P1 acceptance and future Optimized comparisons. Local `StartupProfiles` contains A1000/A10000 Basic, A30000 Growth, B1000/B10000 Passive Photosynthesis, C1000/C10000 Active Chemotaxis, and D2 1000/10000/30000 Mixed. The files use fixed seed 283, simulation subdivision 6, and Hydrogen → Fermentation probability 0.02. The profile files omit experiment settings. D2 caps are 1,100, 11,000 and 33,000, respectively. [P1 manual acceptance](GeodesicLifecycleThermalOptimization.md#manual-acceptance)
 
-For P1b B1 use **Optimized** thermal sampling in both runs and vary **Lifecycle thermal execution** between **Reference Managed** and **Optimized Managed**. Start with the two passive cases in Basic, then use a fresh Basic D2 stress pair after screening. [P1b B1 settings, capture matrix and acceptance](GeodesicLifecycleThermalManagedExperiment.md#user-run-benchmarks)
+For a P1b repeat, use **Optimized** thermal sampling in both runs and vary **Lifecycle thermal execution** between **Reference Managed** and **Optimized Managed**. For P2, keep both thermal mode selections identical across variants, and check the effective values in each configuration snapshot. [P1b settings and capture matrix](GeodesicLifecycleThermalManagedExperiment.md#user-run-benchmarks)
 
 ## Keep benchmark settings separate
 

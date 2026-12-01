@@ -15,8 +15,8 @@ public partial class SimulationStartupController
     private SetupTab selectedSetupTab;
     private int selectedMetabolism;
     private bool detailedGeodesicProfiling;
-    private LifecycleThermalSamplingMode lifecycleThermalSampling;
-    private LifecycleThermalExecutionMode lifecycleThermalExecution;
+    private LifecycleThermalSamplingMode lifecycleThermalSampling = GeodesicBiologyRuntime.DefaultLifecycleThermalSampling;
+    private LifecycleThermalExecutionMode lifecycleThermalExecution = GeodesicBiologyRuntime.DefaultLifecycleThermalExecution;
     private GUIStyle setupHelpStyle, setupSectionStyle, setupTabStyle, selectedSetupTabStyle;
     private readonly System.Collections.Generic.Dictionary<string, GUIContent> setupLabelContents = new();
     private sealed class SetupNumericEdit

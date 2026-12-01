@@ -159,35 +159,38 @@ public class SimulationStartupProfilesTests
         profiles.Create("Basic", config, null);
         profiles.Create("Detailed", config,
             new SimulationStartupProfiles.ExperimentSettings(true, LifecycleThermalSamplingMode.Reference,
-                LifecycleThermalExecutionMode.OptimizedManaged));
+                LifecycleThermalExecutionMode.ReferenceManaged));
 
         profiles.Load("Detailed", null, out var detailedSettings);
         bool detailed = false;
         var mode = LifecycleThermalSamplingMode.Optimized;
-        var execution = LifecycleThermalExecutionMode.ReferenceManaged;
+        var execution = LifecycleThermalExecutionMode.OptimizedManaged;
         SimulationStartupController.ResolveProfileExperiments(false, detailedSettings, ref detailed, ref mode, ref execution);
         Assert.That(detailed, Is.False);
         Assert.That(mode, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
-        Assert.That(execution, Is.EqualTo(LifecycleThermalExecutionMode.ReferenceManaged));
+        Assert.That(execution, Is.EqualTo(LifecycleThermalExecutionMode.OptimizedManaged));
 
         SimulationStartupController.ResolveProfileExperiments(true, detailedSettings, ref detailed, ref mode, ref execution);
         Assert.That(detailed, Is.True);
         Assert.That(mode, Is.EqualTo(LifecycleThermalSamplingMode.Reference));
-        Assert.That(execution, Is.EqualTo(LifecycleThermalExecutionMode.OptimizedManaged));
+        Assert.That(execution, Is.EqualTo(LifecycleThermalExecutionMode.ReferenceManaged));
 
         var loaded = profiles.Load("Basic", null, out var missingSettings);
         SimulationStartupController.ResolveProfileExperiments(false, missingSettings, ref detailed, ref mode, ref execution);
         Assert.That(detailed, Is.False);
         Assert.That(mode, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
-        Assert.That(execution, Is.EqualTo(LifecycleThermalExecutionMode.ReferenceManaged));
+        Assert.That(execution, Is.EqualTo(LifecycleThermalExecutionMode.OptimizedManaged));
         StringAssert.DoesNotContain("lifecycleThermalSamplingMode", SimulationStartupController.SerializeSavedConfig(loaded));
         StringAssert.DoesNotContain("lifecycleThermalExecutionMode", SimulationStartupController.SerializeSavedConfig(loaded));
         StringAssert.DoesNotContain("detailedGeodesicProfiling", SimulationStartupController.SerializeSavedConfig(loaded));
     }
 
-    [TestCase("")]
-    [TestCase(",\"lifecycleThermalExecutionMode\":\"FutureMode\"")]
-    public void OldOrUnknownExecutionModesKeepOtherSavedExperiments(string optionalField)
+    [TestCase("", true)]
+    [TestCase(",\"lifecycleThermalExecutionMode\":\"\"", true)]
+    [TestCase(",\"lifecycleThermalExecutionMode\":\"ReferenceManaged\"", false)]
+    [TestCase(",\"lifecycleThermalExecutionMode\":\"OptimizedManaged\"", true)]
+    [TestCase(",\"lifecycleThermalExecutionMode\":\"FutureMode\"", false)]
+    public void LegacyAndExplicitExecutionModesKeepOtherSavedExperiments(string optionalField, bool expectOptimized)
     {
         File.WriteAllText(ProfilePath("Earlier"),
             "{\"profileVersion\":1,\"configurationJson\":\"{\\\"version\\\":6}\",\"includesExperimentSettings\":true,"
@@ -196,11 +199,12 @@ public class SimulationStartupProfilesTests
         profiles.Load("Earlier", new SimulationStartupConfig(), out var experiments);
         bool detailed = false;
         var sampling = LifecycleThermalSamplingMode.Optimized;
-        var execution = LifecycleThermalExecutionMode.OptimizedManaged;
+        var execution = expectOptimized ? LifecycleThermalExecutionMode.ReferenceManaged : LifecycleThermalExecutionMode.OptimizedManaged;
         SimulationStartupController.ResolveProfileExperiments(true, experiments, ref detailed, ref sampling, ref execution);
         Assert.That(detailed, Is.True);
         Assert.That(sampling, Is.EqualTo(LifecycleThermalSamplingMode.Reference));
-        Assert.That(execution, Is.EqualTo(LifecycleThermalExecutionMode.ReferenceManaged));
+        Assert.That(execution, Is.EqualTo(expectOptimized
+            ? LifecycleThermalExecutionMode.OptimizedManaged : LifecycleThermalExecutionMode.ReferenceManaged));
     }
 
     [Test]
@@ -216,13 +220,16 @@ public class SimulationStartupProfilesTests
             var detailed = type.GetField("detailedGeodesicProfiling", instance);
             var sampling = type.GetField("lifecycleThermalSampling", instance);
             var execution = type.GetField("lifecycleThermalExecution", instance);
+            Assert.That(detailed.GetValue(controller), Is.False);
+            Assert.That(sampling.GetValue(controller), Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
+            Assert.That(execution.GetValue(controller), Is.EqualTo(LifecycleThermalExecutionMode.OptimizedManaged));
             detailed.SetValue(controller, true);
             sampling.SetValue(controller, LifecycleThermalSamplingMode.Reference);
-            execution.SetValue(controller, LifecycleThermalExecutionMode.OptimizedManaged);
+            execution.SetValue(controller, LifecycleThermalExecutionMode.ReferenceManaged);
             controller.ResetAdvancedToDefaults();
             Assert.That(detailed.GetValue(controller), Is.False);
             Assert.That(sampling.GetValue(controller), Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
-            Assert.That(execution.GetValue(controller), Is.EqualTo(LifecycleThermalExecutionMode.ReferenceManaged));
+            Assert.That(execution.GetValue(controller), Is.EqualTo(LifecycleThermalExecutionMode.OptimizedManaged));
         }
         finally { UnityEngine.Object.DestroyImmediate(owner); }
     }

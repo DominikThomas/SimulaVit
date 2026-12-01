@@ -40,9 +40,13 @@ internal sealed class SimulationStartupProfiles
             lifecycleThermalSamplingMode == nameof(LifecycleThermalSamplingMode.Optimized)
                 ? LifecycleThermalSamplingMode.Optimized : LifecycleThermalSamplingMode.Reference;
 
-        public LifecycleThermalExecutionMode ThermalExecutionMode =>
-            lifecycleThermalExecutionMode == nameof(LifecycleThermalExecutionMode.OptimizedManaged)
-                ? LifecycleThermalExecutionMode.OptimizedManaged : GeodesicBiologyRuntime.DefaultLifecycleThermalExecution;
+        public LifecycleThermalExecutionMode ThermalExecutionMode => lifecycleThermalExecutionMode switch
+        {
+            // Legacy profiles may deserialize a missing string as null or empty.
+            null or "" => GeodesicBiologyRuntime.DefaultLifecycleThermalExecution,
+            nameof(LifecycleThermalExecutionMode.OptimizedManaged) => LifecycleThermalExecutionMode.OptimizedManaged,
+            _ => LifecycleThermalExecutionMode.ReferenceManaged
+        };
     }
 
     public SimulationStartupProfiles(string persistentDataPath)

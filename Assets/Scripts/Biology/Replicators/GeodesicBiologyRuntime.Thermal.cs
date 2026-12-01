@@ -16,7 +16,7 @@ internal enum LifecycleThermalExecutionMode
 public sealed partial class GeodesicBiologyRuntime
 {
     internal const LifecycleThermalSamplingMode DefaultLifecycleThermalSampling = LifecycleThermalSamplingMode.Optimized;
-    internal const LifecycleThermalExecutionMode DefaultLifecycleThermalExecution = LifecycleThermalExecutionMode.ReferenceManaged;
+    internal const LifecycleThermalExecutionMode DefaultLifecycleThermalExecution = LifecycleThermalExecutionMode.OptimizedManaged;
 
     private struct BiologicalThermalCache
     {
@@ -42,7 +42,7 @@ public sealed partial class GeodesicBiologyRuntime
     }
 
     internal void SetLifecycleThermalExecutionMode(LifecycleThermalExecutionMode mode) =>
-        ThermalExecutionMode = mode == LifecycleThermalExecutionMode.OptimizedManaged ? mode : DefaultLifecycleThermalExecution;
+        ThermalExecutionMode = mode == LifecycleThermalExecutionMode.OptimizedManaged ? mode : LifecycleThermalExecutionMode.ReferenceManaged;
 
     internal struct LifecycleThermalWork
     {
