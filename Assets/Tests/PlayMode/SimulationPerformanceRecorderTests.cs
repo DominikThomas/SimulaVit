@@ -32,6 +32,7 @@ public sealed class SimulationPerformanceRecorderTests
             Assert.That(header, Does.Contain("lifecycle_thermal_sampling_mode,lifecycle_thermal_lookup_setup_ms"));
             Assert.That(header, Does.Contain("lifecycle_thermal_influence_evaluations_sampled"));
             Assert.That(header, Does.Contain("lifecycle_thermal_execution_mode,lifecycle_thermal_evaluated,lifecycle_thermal_captured_prey_bypassed"));
+            Assert.That(header, Does.Contain("passive_movement_execution_mode,passive_movement_parallel_batch_size,passive_movement_minimum_native_count"));
             Assert.That(analyzer.DetailedGeodesicProfilingActive, Is.False);
 
             analyzer.BeginCapture(true, false, 5f, false, detailedGeodesicProfiling: true);
@@ -74,6 +75,10 @@ public sealed class SimulationPerformanceRecorderTests
             typeof(ReplicatorManager).GetField("simulationTimeSeconds", flags).SetValue(manager, 123.5d);
             var runtime = new GeodesicBiologyRuntime();
             if (detailed) runtime.SetLifecycleThermalExecutionMode((LifecycleThermalExecutionMode)99);
+            runtime.SetPassiveMovementOptions(new PassiveMovementOptions
+            {
+                Mode = PassiveMovementExecutionMode.BurstParallel, BatchSize = 128, MinimumNativeCount = 42
+            });
             typeof(ReplicatorManager).GetField("geodesicBiology", flags).SetValue(manager, runtime);
             manager.SetLifecycleThermalSamplingMode(LifecycleThermalSamplingMode.Optimized);
             var state = (ReplicatorPopulationState)typeof(ReplicatorManager).GetField("populationState", flags).GetValue(manager);
@@ -108,11 +113,24 @@ public sealed class SimulationPerformanceRecorderTests
             analyzer.BeginCapture(true, false, 5f, false, detailed);
             path = analyzer.CsvOutputPath;
             var experiments = new SimulationStartupProfiles.ExperimentSettings(analyzer.DetailedGeodesicProfilingActive,
-                manager.GeodesicLifecycleThermalMode, manager.GeodesicLifecycleThermalExecutionMode);
+                manager.GeodesicLifecycleThermalMode, manager.GeodesicLifecycleThermalExecutionMode,
+                manager.GeodesicPassiveMovementCapture?.Options);
             snapshotPath = SimulationStartupController.StartupCaptureSnapshotPath(path);
             var configuration = new SimulationStartupConfig { gridType = PlanetGridType.GeodesicIcosphere };
             SimulationStartupController.WriteStartupCaptureSnapshot(path, configuration, 283, false, null, false, experiments);
-            for (int i = 0; i < 4; i++) yield return null;
+            for (int i = 0; i < 3; i++) yield return null;
+            // Inject a window delta, independently of whether Burst is available to this recorder fixture.
+            var movement = new GeodesicBiologyRuntime.MovementWork
+            {
+                PassiveHorizontal = new GeodesicBiologyRuntime.PassiveHorizontalWork
+                {
+                    DueInputs = 45, ProcessedInputs = 45, ReferenceBatches = 1, ReferenceFallbackBatches = 1,
+                    BurstParallelBatches = 1, Searches = 45
+                }
+            };
+            typeof(GeodesicBiologyRuntime).GetField("movementPerformance", flags).SetValue(runtime, movement);
+            typeof(ReplicatorManager).GetField("simulationStepCount", flags).SetValue(manager, 2);
+            for (int i = 0; i < 3; i++) yield return null;
             analyzer.enabled = false;
             string[] lines = System.IO.File.ReadAllLines(path);
             Assert.That(lines.Length, Is.EqualTo(2), "Header and final partial-window row must both flush on disable.");
@@ -142,7 +160,21 @@ public sealed class SimulationPerformanceRecorderTests
             Assert.That(row[System.Array.IndexOf(header, "lifecycle_thermal_sampling_mode")], Is.EqualTo("Optimized"));
             string expectedMode = detailed ? "ReferenceManaged" : "OptimizedManaged";
             Assert.That(row[System.Array.IndexOf(header, "lifecycle_thermal_execution_mode")], Is.EqualTo(expectedMode));
-            Assert.That(System.IO.File.ReadAllText(snapshotPath), Does.Contain($"\"lifecycleThermalExecutionMode\": \"{expectedMode}\""));
+            string json = System.IO.File.ReadAllText(snapshotPath);
+            Assert.That(json, Does.Contain($"\"lifecycleThermalExecutionMode\": \"{expectedMode}\""));
+            Assert.That(row[System.Array.IndexOf(header, "passive_movement_execution_mode")], Is.EqualTo("BurstParallel"));
+            Assert.That(json, Does.Contain("\"passiveMovementExecutionMode\": \"BurstParallel\""));
+            Assert.That(json, Does.Contain("\"passiveMovementParallelBatchSize\": 128"));
+            Assert.That(json, Does.Contain("\"passiveMovementMinimumNativeCount\": 42"));
+            Assert.That(ReadColumn("passive_movement_parallel_batch_size"), Is.EqualTo(128));
+            Assert.That(ReadColumn("passive_movement_minimum_native_count"), Is.EqualTo(42));
+            Assert.That(ReadColumn("passive_horizontal_burst_parallel_batches"), Is.EqualTo(1));
+            Assert.That(ReadColumn("passive_horizontal_reference_batches"), Is.EqualTo(1));
+            Assert.That(ReadColumn("passive_horizontal_reference_fallback_batches"), Is.EqualTo(1));
+            Assert.That(ReadColumn("passive_horizontal_due_inputs"), Is.EqualTo(45));
+            Assert.That(ReadColumn("passive_horizontal_processed_inputs"), Is.EqualTo(45));
+            Assert.That(row[System.Array.IndexOf(header, "passive_horizontal_searches")], Is.EqualTo(detailed ? "45" : "n/a"));
+            Assert.That(row[System.Array.IndexOf(header, "GeodesicBiology.PassiveMovement.Integration_estimated_avg_ms")], Is.EqualTo("n/a"));
             foreach (string counter in new[] { "lifecycle_thermal_cache_hits_sampled", "lifecycle_thermal_evaluated", "lifecycle_thermal_captured_prey_bypassed" })
                 Assert.That(row[System.Array.IndexOf(header, counter)], Is.EqualTo(detailed ? "0" : "n/a"));
             Assert.That(analyzer.LatestSummary, Does.Contain("end_simulated_seconds=123.5 "));

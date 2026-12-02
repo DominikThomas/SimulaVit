@@ -295,6 +295,16 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
             _ => "n/a"
         };
         var thermalWork = biologyWork.LifecycleThermal;
+        var passiveCapture = replicatorManager != null ? replicatorManager.GeodesicPassiveMovementCapture : null;
+        var passiveWork = movement.PassiveHorizontal;
+        string passiveModeName = passiveCapture?.Options.Mode switch
+        {
+            PassiveMovementExecutionMode.ReferenceManaged => nameof(PassiveMovementExecutionMode.ReferenceManaged),
+            PassiveMovementExecutionMode.StagedManaged => nameof(PassiveMovementExecutionMode.StagedManaged),
+            PassiveMovementExecutionMode.BurstSequential => nameof(PassiveMovementExecutionMode.BurstSequential),
+            PassiveMovementExecutionMode.BurstParallel => nameof(PassiveMovementExecutionMode.BurstParallel),
+            _ => "n/a"
+        };
         summary.Clear().Append("[SimulationPerformanceAnalyzer] frames=").Append(frames);
         summary.Append(" real_s="); AppendNumber(summary, windowSeconds);
         summary.Append(" FPS="); AppendNumber(summary, frames / windowSeconds);
@@ -321,6 +331,13 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
         summary.Append(" lifecycle_births/deaths=").Append(biologyWork.Births).Append('/').Append(biologyWork.Deaths);
         summary.Append(" lifecycle_thermal_sampling_mode=").Append(thermalModeName);
         summary.Append(" lifecycle_thermal_execution_mode=").Append(thermalExecutionName);
+        summary.Append(" passive_movement_execution_mode=").Append(passiveModeName);
+        if (passiveCapture.HasValue)
+            summary.Append(" passive_batches_reference/staged/burst_sequential/burst_parallel=")
+                .Append(passiveWork.ReferenceBatches).Append('/').Append(passiveWork.StagedBatches).Append('/')
+                .Append(passiveWork.BurstSequentialBatches).Append('/').Append(passiveWork.BurstParallelBatches)
+                .Append(" passive_fallback_reference/staged=").Append(passiveWork.ReferenceFallbackBatches).Append('/')
+                .Append(passiveWork.StagedFallbackBatches);
         if (thermalMode.HasValue)
         {
             summary.Append(" lifecycle_thermal_lookup_setup_ms=");
@@ -386,7 +403,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                     .Append(',').Append(biologyWork.CaptureAttempts).Append(',').Append(biologyWork.PreyCaptures);
             else
                 csvBuffer.Append(",n/a,n/a,n/a,n/a");
-            AppendDetailedTimings(csvBuffer, csv: true);
+            int legacyStageCount = GeodesicPerformanceMarkers.RecordedStages.Length - GeodesicPerformanceMarkers.PassiveHorizontalStageCount;
+            AppendDetailedTimings(csvBuffer, csv: true, endStage: legacyStageCount);
             csvBuffer.Append(',').Append(thermalModeName).Append(',');
             if (thermalMode.HasValue) AppendNumber(csvBuffer, thermalSetupMilliseconds); else csvBuffer.Append("n/a");
             if (detailedGeodesicProfiling)
@@ -400,6 +418,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                 csvBuffer.Append(',').Append(thermalWork.Evaluated).Append(',').Append(thermalWork.CapturedPreyBypassed);
             else
                 csvBuffer.Append(",n/a,n/a");
+            AppendPassiveMovementCsv(passiveModeName, passiveCapture, passiveWork);
+            AppendDetailedTimings(csvBuffer, csv: true, firstStage: legacyStageCount);
             csvBuffer.AppendLine();
             if (++csvSamplesPending >= Math.Max(1, flushCsvEveryNSamples)) FlushCsvBuffer();
         }
@@ -408,10 +428,39 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
     private static string DetailTimingSuffix(GeodesicPerformanceMarkers.Stage stage) =>
         stage.Sampled ? "_estimated_avg_ms" : "_avg_ms";
 
-    private void AppendDetailedTimings(StringBuilder output, bool csv)
+    private void AppendPassiveMovementCsv(string mode, GeodesicBiologyRuntime.PassiveMovementCapture? capture,
+        in GeodesicBiologyRuntime.PassiveHorizontalWork work)
+    {
+        csvBuffer.Append(',').Append(mode);
+        if (capture.HasValue)
+        {
+            var data = capture.Value;
+            csvBuffer.Append(',').Append(data.Options.BatchSize).Append(',').Append(data.Options.MinimumNativeCount)
+                .Append(',').Append(work.ReferenceBatches).Append(',').Append(work.StagedBatches)
+                .Append(',').Append(work.BurstSequentialBatches).Append(',').Append(work.BurstParallelBatches)
+                .Append(',').Append(work.ReferenceFallbackBatches).Append(',').Append(work.StagedFallbackBatches)
+                .Append(',').Append(work.DueInputs).Append(',').Append(work.ProcessedInputs)
+                .Append(',').Append(data.Capacity).Append(',').Append(data.NativeStagingBytes)
+                .Append(',').Append(data.SlotMapBytes).Append(',').Append(data.WorldMirrorBytes).Append(',');
+            if (data.WorldMirrorBytes > 0) AppendNumber(csvBuffer, data.WorldSetupMs); else csvBuffer.Append("n/a");
+            csvBuffer.Append(',');
+            if (data.FirstNativeDispatchMs.HasValue) AppendNumber(csvBuffer, data.FirstNativeDispatchMs.Value);
+            else csvBuffer.Append("n/a");
+        }
+        else
+            csvBuffer.Append(",n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a");
+
+        if (capture.HasValue && detailedGeodesicProfiling)
+            csvBuffer.Append(',').Append(work.Searches).Append(',').Append(work.NeighborVisits)
+                .Append(',').Append(work.Crossings).Append(',').Append(work.CoastRejections).Append(',').Append(work.LayerRemaps);
+        else
+            csvBuffer.Append(",n/a,n/a,n/a,n/a,n/a");
+    }
+
+    private void AppendDetailedTimings(StringBuilder output, bool csv, int firstStage = 0, int? endStage = null)
     {
         var stages = GeodesicPerformanceMarkers.RecordedStages;
-        for (int i = 0; i < stages.Length; i++)
+        for (int i = firstStage; i < (endStage ?? stages.Length); i++)
         {
             var stage = stages[i];
             int recorderIndex = MarkerNames.Length + i;
@@ -487,12 +536,20 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
             csvBuffer.Append(",end_simulated_seconds");
             foreach (string name in MetabolismAverageColumns) csvBuffer.Append(',').Append(name);
             csvBuffer.Append(",simulation_cpu_ms_per_step,lifecycle_births,lifecycle_deaths,detailed_slot_stride,predation_searches,predation_candidates_examined,predation_capture_attempts,predation_captures");
-            foreach (var stage in GeodesicPerformanceMarkers.RecordedStages)
-                csvBuffer.Append(',').Append(stage.Name).Append(DetailTimingSuffix(stage)).Append(',').Append(stage.Name).Append("_samples");
+            int stageCount = GeodesicPerformanceMarkers.RecordedStages.Length;
+            int legacyStageCount = stageCount - GeodesicPerformanceMarkers.PassiveHorizontalStageCount;
+            AppendDetailedCsvHeaders(0, legacyStageCount);
             csvBuffer.Append(",lifecycle_thermal_sampling_mode,lifecycle_thermal_lookup_setup_ms")
                 .Append(",lifecycle_thermal_cache_hits_sampled,lifecycle_thermal_cache_misses_sampled,lifecycle_thermal_cache_key_invalidations_sampled")
                 .Append(",lifecycle_thermal_candidates_sampled,lifecycle_thermal_influence_evaluations_sampled")
                 .Append(",lifecycle_thermal_execution_mode,lifecycle_thermal_evaluated,lifecycle_thermal_captured_prey_bypassed");
+            csvBuffer.Append(",passive_movement_execution_mode,passive_movement_parallel_batch_size,passive_movement_minimum_native_count")
+                .Append(",passive_horizontal_reference_batches,passive_horizontal_staged_batches,passive_horizontal_burst_sequential_batches,passive_horizontal_burst_parallel_batches")
+                .Append(",passive_horizontal_reference_fallback_batches,passive_horizontal_staged_fallback_batches,passive_horizontal_due_inputs,passive_horizontal_processed_inputs")
+                .Append(",passive_horizontal_staging_capacity,passive_horizontal_native_staging_bytes,passive_horizontal_slot_map_bytes,passive_horizontal_world_mirror_bytes")
+                .Append(",passive_horizontal_world_setup_ms,passive_horizontal_first_native_dispatch_ms")
+                .Append(",passive_horizontal_searches,passive_horizontal_neighbor_visits,passive_horizontal_crossings,passive_horizontal_coast_rejections,passive_horizontal_layer_remaps");
+            AppendDetailedCsvHeaders(legacyStageCount, stageCount);
             if (useNewCsvFile)
             {
                 csvBuffer.AppendLine();
@@ -517,6 +574,16 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
         }
         catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
         { FailCsv(ex); }
+    }
+
+    private void AppendDetailedCsvHeaders(int firstStage, int endStage)
+    {
+        var stages = GeodesicPerformanceMarkers.RecordedStages;
+        for (int i = firstStage; i < endStage; i++)
+        {
+            var stage = stages[i];
+            csvBuffer.Append(',').Append(stage.Name).Append(DetailTimingSuffix(stage)).Append(',').Append(stage.Name).Append("_samples");
+        }
     }
 
     private static string WriteNewCsvFile(string directory, string fileStem, string header)

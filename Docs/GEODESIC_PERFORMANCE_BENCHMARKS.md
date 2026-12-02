@@ -200,6 +200,8 @@ The saved A, B, C, and D2 profiles and matched procedure below support both form
 
 For a P1b repeat, use **Optimized** thermal sampling in both runs and vary **Lifecycle thermal execution** between **Reference Managed** and **Optimized Managed**. For P2, keep both thermal mode selections identical across variants, and check the effective values in each configuration snapshot. [P1b settings and capture matrix](GeodesicLifecycleThermalManagedExperiment.md#user-run-benchmarks)
 
+The latest P2 screen measured **1.2890 → 0.4751 ms/step** horizontal, **2.687 → 1.872 ms/step** total passive, and **8.809 → 7.980 ms/step** whole simulation. Actual speed went from **3.427× to 3.716×**. This is one A10000 Basic pair after the accumulated precision corrections and before the coastline-only change. The earlier four-backend screen is retained as historical evidence. [Latest P2 screen](GeodesicPassiveHorizontalExperiment.md#a10000-basic-screen-after-the-accumulated-precision-corrections) · [Pre-correction captures](GeodesicPassiveHorizontalExperiment.md#pre-correction-evidence)
+
 ## Keep benchmark settings separate
 
 1. In **New Game → Profiles**, turn off **Save last-used configuration automatically** before editing the benchmark setup. The default ordinary file on Windows is `%USERPROFILE%\AppData\LocalLow\DominikThomas\SimulaVit\startup_config.json`.
@@ -256,6 +258,21 @@ A and C use extra vent H₂ to help establish their controlled cohorts. C uses a
 4. Save the raw CSV, companion configuration snapshot and named profile with the case, case overrides, startup and measurement speeds, simulated interval, repetition number, camera/build/hardware conditions, and toggles. Include population and all metabolism and locomotion shares, births/deaths, movement and predation work, active nodes, environment tick counts or backlog when available, GC, FPS/frame time, and relevant markers. Record unattained targets and absent pathways as observed.
 
 Use `sum(simulated_seconds) / sum(real_seconds)` for actual throughput and `sum(frames) / sum(real_seconds)` for FPS across selected windows. Divide total stage CPU milliseconds by total executed steps for CPU ms/step, and by total simulated seconds for CPU ms per simulated second. Report mean simulation-step duration as simulated seconds divided by total steps. For `_avg_ms` columns, multiply by frame count before summing. Report mean frame time and per-window p95 ranges or compute a pooled p95 from frame-level timings. `simulation_cpu_ms_per_step` includes the existing biology/pipeline, resource Update and surface-temperature Update roots, averaged over biology steps. Main-thread frame timing also contains engine work and waits.
+
+## P2 remaining performance validation
+
+Pair current **Reference Managed** and **Burst Parallel** in the same build and on the same hardware. Lock **Optimized** thermal sampling and **Optimized Managed** thermal execution. Use seed 283 for the performance series, with matched founder configuration, biology settings, simulation/render subdivisions, requested speed, camera, resolution and observers. Use the same steady simulated-age and population windows. Use 10× for the A10000 screen, native minimum zero, and parallel batch size 64. Exclude initialization and Burst warm-up from steady timing. Retain the CSV and its `.config.json`. [P2 setup and fields](GeodesicPassiveHorizontalExperiment.md#user-run-correctness-and-measurement)
+
+| Order | Paired workload | Repeats and purpose |
+| ---: | --- | --- |
+| 1 | A10000 Basic | Screen the current revision, then complete **three matched pairs** for the formal 15% total-passive gate and whole-step benefit. |
+| 2 | A10000 Detailed | One matched attribution pair for preparation, dispatch, wait, apply, and the total horizontal parent. Repeat if work or sampling is noisy. Keep Detailed timings separate from the Basic acceptance figures. |
+| 3 | A1000 Basic | One dispatch-overhead guard pair. Repeat to three if the effect is near baseline variability or used to select a native crossover. |
+| 4 | D2 mixed, approximately 11,000 | One screen, then **three matched Basic pairs** for a formal mixed-workload comparison. Match passive/active composition and age. |
+| 5 | D2 stress, approximately 33,000 | Screen matched early and mature windows, then **three matched Basic pairs** for the formal stress comparison. Record any target population or speed the build cannot sustain. |
+| 6 | C10000 active-heavy Basic | One active-work guard pair. Repeat to three if there is a material shift or the non-regression result is uncertain. |
+
+Alternate or rotate the order of the paired runs. In Basic report horizontal and total passive CPU ms/step, whole-simulation CPU ms/step and per simulated second, actual speed, FPS, P95 frame time, work counts and composition, GC and retained native memory. Verify positive actual parallel batches and zero fallbacks in the measured window. Report world setup and first native dispatch separately. At A10000 require at least **15% lower total passive movement cost** under matched work, a whole-step gain beyond repeatability, and healthy tails and allocations. Consider the guard pairs when interpreting scaling and repeat any guard needed to substantiate a non-regression claim. A passing timing screen is one part of acceptance, alongside the bounded and exact-invariant tests, the long replay and multi-seed ecology. [Approved correctness gates](GeodesicPassiveHorizontalExperiment.md#approved-numerical-contract)
 
 ## Profiling modes and overhead
 

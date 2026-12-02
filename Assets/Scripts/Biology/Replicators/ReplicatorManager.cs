@@ -909,12 +909,14 @@ public class ReplicatorManager : MonoBehaviour
 
     public bool InitializeForSimulation(bool spawnInitialPopulation) =>
         InitializeForSimulation(spawnInitialPopulation, GeodesicBiologyRuntime.DefaultLifecycleThermalSampling,
-            GeodesicBiologyRuntime.DefaultLifecycleThermalExecution);
+            GeodesicBiologyRuntime.DefaultLifecycleThermalExecution, PassiveMovementOptions.Default);
 
     internal bool InitializeForSimulation(bool spawnInitialPopulation, LifecycleThermalSamplingMode thermalSampling,
-        LifecycleThermalExecutionMode thermalExecution)
+        LifecycleThermalExecutionMode thermalExecution, PassiveMovementOptions passiveMovement)
     {
         ResolvePlanetResourceMapReference();
+        geodesicBiology?.ReleasePassiveMovementStorage();
+        geodesicBiology = null;
 
         if (planetGenerator != null && planetGenerator.CurrentGridType == PlanetGridType.GeodesicIcosphere)
         {
@@ -933,6 +935,7 @@ public class ReplicatorManager : MonoBehaviour
                 hydrogenTempRange, defaultLethalMargin,hydrogenotrophyCO2PerTick,hydrogenotrophyH2PerTick,
                 temperatureReplicationMinEfficiency,temperatureDormancyFloor,logGeodesicBiologyReports,availability))
             {
+                geodesicBiology.ReleasePassiveMovementStorage();
                 geodesicBiology = null;
                 isInitialized = false;
                 return false;
@@ -995,6 +998,7 @@ public class ReplicatorManager : MonoBehaviour
                 Debug.Log($"[GeodesicBiology] founder spawn deferred until simTime={geodesicFounderSpawnSchedule.SpawnAtSimulationTime:G6}", this);
             SetLifecycleThermalSamplingMode(thermalSampling);
             geodesicBiology.SetLifecycleThermalExecutionMode(thermalExecution);
+            geodesicBiology.SetPassiveMovementOptions(passiveMovement);
             isInitialized = true;
             EnsureDeathCauseCounters();
             return true;
@@ -1190,6 +1194,7 @@ public class ReplicatorManager : MonoBehaviour
 
     internal LifecycleThermalSamplingMode? GeodesicLifecycleThermalMode => geodesicBiology?.ThermalSamplingMode;
     internal LifecycleThermalExecutionMode? GeodesicLifecycleThermalExecutionMode => geodesicBiology?.ThermalExecutionMode;
+    internal GeodesicBiologyRuntime.PassiveMovementCapture? GeodesicPassiveMovementCapture => geodesicBiology?.PassiveCapture;
     internal double GeodesicLifecycleThermalLookupSetupMilliseconds =>
         geodesicBiology?.LifecycleThermalLookupSetupMilliseconds ?? 0d;
 
@@ -2645,6 +2650,7 @@ public class ReplicatorManager : MonoBehaviour
 
     void OnDestroy()
     {
+        geodesicBiology?.ReleasePassiveMovementStorage();
         movementSystem.Dispose();
     }
 

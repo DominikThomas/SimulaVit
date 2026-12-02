@@ -5,6 +5,7 @@ using Unity.Profiling;
 internal static class GeodesicPerformanceMarkers
 {
     internal const int SlotSampleStride = 64;
+    internal const int PassiveHorizontalStageCount = 4;
     private const string Prefix = "GeodesicBiology.";
 
     internal static readonly Stage LifecycleTemperature = new Stage("Lifecycle.TemperatureAndVents", true);
@@ -19,6 +20,10 @@ internal static class GeodesicPerformanceMarkers
 
     internal static readonly Stage PassiveIntegration = new Stage("PassiveMovement.Integration", true);
     internal static readonly Stage PassiveMapping = new Stage("PassiveMovement.SpatialMapping", true);
+    internal static readonly Stage PassivePrepare = new Stage("PassiveMovement.Horizontal.Prepare");
+    internal static readonly Stage PassiveDispatch = new Stage("PassiveMovement.Horizontal.Dispatch");
+    internal static readonly Stage PassiveWait = new Stage("PassiveMovement.Horizontal.Wait");
+    internal static readonly Stage PassiveApply = new Stage("PassiveMovement.Horizontal.Apply");
     internal static readonly Stage ActiveIntegration = new Stage("ActiveMovement.Integration", true);
     internal static readonly Stage ActiveMapping = new Stage("ActiveMovement.SpatialMapping", true);
 
@@ -54,6 +59,10 @@ internal static class GeodesicPerformanceMarkers
         };
         foreach (Stage commit in DissolvedCommits)
             if (commit.Name != null) stages.Add(commit);
+        stages.Add(PassivePrepare);
+        stages.Add(PassiveDispatch);
+        stages.Add(PassiveWait);
+        stages.Add(PassiveApply);
         return stages.ToArray();
     }
 

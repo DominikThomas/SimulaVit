@@ -13,6 +13,13 @@ public class ReplicatorPopulationState
     private static readonly ProfilerMarker CapacityGrowth = new ProfilerMarker("ReplicatorPopulationState.CapacityGrowth");
     private static readonly ProfilerMarker SwapBackRemoval = new ProfilerMarker("ReplicatorPopulationState.SwapBackRemoval");
     public int Count { get; private set; }
+    internal uint StructuralVersion { get; private set; }
+
+    [System.Diagnostics.Conditional("UNITY_ASSERTIONS")]
+    private void AdvanceStructuralVersion()
+    {
+        unchecked { StructuralVersion++; }
+    }
 
     public Vector3[] Position = new Vector3[0];
     public Quaternion[] Rotation = new Quaternion[0];
@@ -84,6 +91,7 @@ public class ReplicatorPopulationState
     {
         if (agents == null)
         {
+            if (Count != 0) AdvanceStructuralVersion();
             Count = 0;
             return;
         }
@@ -100,6 +108,7 @@ public class ReplicatorPopulationState
             }
         }
 
+        if (Count != required) AdvanceStructuralVersion();
         Count = required;
     }
 
@@ -109,6 +118,7 @@ public class ReplicatorPopulationState
         ResetPassiveMovementEntry(Count);
         CopyFromReplicatorData(Count, agent);
         Count++;
+        AdvanceStructuralVersion();
     }
 
     public void RemoveAgentAtSwapBack(int index)
@@ -128,12 +138,14 @@ public class ReplicatorPopulationState
 
             ClearEntry(last);
             Count = last;
+            AdvanceStructuralVersion();
         }
     }
 
     /// <summary>Clears live state while retaining allocated buffers for the next game.</summary>
     public void Reset()
     {
+        AdvanceStructuralVersion();
         Count = 0;
     }
 
@@ -448,6 +460,7 @@ public class ReplicatorPopulationState
 
         using (CapacityGrowth.Auto())
         {
+        AdvanceStructuralVersion();
         int newCapacity = Mathf.NextPowerOfTwo(Mathf.Max(4, required));
         Array.Resize(ref Position, newCapacity);
         Array.Resize(ref Rotation, newCapacity);

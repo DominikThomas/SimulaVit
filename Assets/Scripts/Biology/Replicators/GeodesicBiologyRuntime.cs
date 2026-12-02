@@ -1272,7 +1272,7 @@ public sealed partial class GeodesicBiologyRuntime
         Matrix4x4 worldToLocal = planet.transform.worldToLocalMatrix;
         Matrix4x4 localToWorld = planet.transform.localToWorldMatrix;
         int sampleOffset = PerformanceSampleOffset;
-        AccumulateActiveMovementTime(dt, state);
+        int passiveCount = AccumulateActiveMovementTime(dt, state);
 
         using (MovementWanderRefresh.Auto())
         {
@@ -1303,37 +1303,15 @@ public sealed partial class GeodesicBiologyRuntime
 
         using (MovementKinematics.Auto())
         {
-            if (kinematicsDt > 0f)
-            for (int i = 0; i < state.Count; i++)
+            if (kinematicsDt > 0f && passiveCount > 0)
             {
-                if (state.Locomotion[i] != LocomotionType.PassiveDrift) continue;
-                bool sample = IsPerformanceSample(i, sampleOffset);
-                movementUpdates++;
-                EnsurePassiveKinematicState(i, state, worldToLocal);
-                Vector3 direction = state.PassiveDriftDirection[i];
-                Vector3 tangent = state.PassiveDriftTangent[i];
-
-                // Great-circle advection plus a smoothly evolving scheduled curvature. This is
-                // continuous sub-cell transport and has no access to environmental suitability.
-                float wanderRate;
-                using (PassiveIntegration.Measure(sample)) wanderRate = EvolvePassiveWanderRate(state.PassiveWanderRate[i],
-                    state.PassiveTargetWanderRate[i], kinematicsDt);
-                state.PassiveWanderRate[i] = wanderRate;
-                int integrationSteps = Mathf.Clamp(Mathf.CeilToInt(kinematicsDt / PassiveKinematicsIntervalSeconds), 1,
-                    MaximumKinematicCatchUpSteps);
-                float integrationDt = kinematicsDt / integrationSteps;
-                Vector3 proposedDirection = direction;
-                for (int integrationStep = 0; integrationStep < integrationSteps; integrationStep++)
+                movementPerformance.PassiveHorizontal.DueInputs += passiveCount;
+                if (!TryRunStagedPassiveHorizontal(kinematicsDt, passiveCount, state, worldToLocal))
                 {
-                    using (PassiveIntegration.Measure(sample)) AdvancePassiveKinematics(ref direction, ref tangent, wanderRate, integrationDt);
-                    proposedDirection = direction;
-                    TraverseMovementBoundaries(i, state, ref proposedDirection, ref tangent, false, sample);
-                    direction = proposedDirection;
+                    RunReferencePassiveHorizontal(kinematicsDt, state, worldToLocal, sampleOffset);
+                    movementPerformance.PassiveHorizontal.ReferenceBatches++;
+                    movementPerformance.PassiveHorizontal.ProcessedInputs += passiveCount;
                 }
-
-                state.PassiveDriftDirection[i] = proposedDirection;
-                state.PassiveDriftTangent[i] = tangent;
-                continuousKinematicUpdates++;
             }
         }
 
@@ -1388,6 +1366,41 @@ public sealed partial class GeodesicBiologyRuntime
                 Vector3 localDirection = state.PassiveDriftDirection[i];
                 state.Position[i] = localToWorld.MultiplyPoint3x4(localDirection * visualRadius);
             }
+        }
+    }
+
+    private void RunReferencePassiveHorizontal(float kinematicsDt, ReplicatorPopulationState state,
+        Matrix4x4 worldToLocal, int sampleOffset)
+    {
+        for (int i = 0; i < state.Count; i++)
+        {
+            if (state.Locomotion[i] != LocomotionType.PassiveDrift) continue;
+            bool sample = IsPerformanceSample(i, sampleOffset);
+            movementUpdates++;
+            EnsurePassiveKinematicState(i, state, worldToLocal);
+            Vector3 direction = state.PassiveDriftDirection[i];
+            Vector3 tangent = state.PassiveDriftTangent[i];
+
+            // Great-circle advection plus a smoothly evolving scheduled curvature.
+            float wanderRate;
+            using (PassiveIntegration.Measure(sample)) wanderRate = EvolvePassiveWanderRate(state.PassiveWanderRate[i],
+                state.PassiveTargetWanderRate[i], kinematicsDt);
+            state.PassiveWanderRate[i] = wanderRate;
+            int integrationSteps = Mathf.Clamp(Mathf.CeilToInt(kinematicsDt / PassiveKinematicsIntervalSeconds), 1,
+                MaximumKinematicCatchUpSteps);
+            float integrationDt = kinematicsDt / integrationSteps;
+            Vector3 proposedDirection = direction;
+            for (int integrationStep = 0; integrationStep < integrationSteps; integrationStep++)
+            {
+                using (PassiveIntegration.Measure(sample)) AdvancePassiveKinematics(ref direction, ref tangent, wanderRate, integrationDt);
+                proposedDirection = direction;
+                TraverseMovementBoundaries(i, state, ref proposedDirection, ref tangent, false, sample);
+                direction = proposedDirection;
+            }
+
+            state.PassiveDriftDirection[i] = proposedDirection;
+            state.PassiveDriftTangent[i] = tangent;
+            continuousKinematicUpdates++;
         }
     }
 
@@ -1811,6 +1824,9 @@ public sealed partial class GeodesicBiologyRuntime
         ? Mathf.Clamp01(daylight) * (layer == 0 ? 1f : layer == 1 ? 0.55f : 0f) : 0f;
     public void Clear()
     {
+        ReleasePassiveMovementStorage();
+        PassiveMovement = PassiveMovementOptions.Default;
+        PassiveFirstNativeDispatchMilliseconds = null;
 #if UNITY_EDITOR
         DiagnosticSteeringObservationOverride = null;
 #endif

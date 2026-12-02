@@ -232,7 +232,19 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
     }
 
     [Test]
-    public void ManagedModesMatchOrderedLifecycleAcrossVariableSteps()
+    public void ManagedModesMatchOrderedLifecycleAcrossVariableSteps() => CompareOrderedLifecycleAcrossVariableSteps(null);
+
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void PassiveModesMatchThermalReactionsAndLifecycleAcrossVariableSteps(int executionMode)
+    {
+        if (executionMode >= (int)PassiveMovementExecutionMode.BurstSequential && !GeodesicBiologyRuntime.PassiveBurstAvailable)
+            Assert.Inconclusive("Burst is unavailable. Run with Burst enabled for native replay coverage.");
+        CompareOrderedLifecycleAcrossVariableSteps((PassiveMovementExecutionMode)executionMode);
+    }
+
+    private static void CompareOrderedLifecycleAcrossVariableSteps(PassiveMovementExecutionMode? passiveMode)
     {
         using var reference = new Fixture(1d, 1d, withVents: true);
         using var optimized = new Fixture(1d, 1d, withVents: true);
@@ -245,7 +257,8 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         for (int i = 0; i < fixtures.Length; i++)
         {
             var f = fixtures[i];
-            f.EnableThermalExecution(i != 0);
+            f.EnableThermalExecution(passiveMode.HasValue || i != 0);
+            if (i != 0 && passiveMode.HasValue) f.SetPassiveMode(passiveMode.Value);
             f.SetThermalMode(optimized: true);
             f.PublishVentSource(130f);
             f.SeedInventory(GeodesicOceanResource.CO2, 1, 1d);
@@ -293,7 +306,8 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
             Assert.That(f.ThermalWork.CacheMisses, Is.EqualTo(work.CacheMisses + 1));
             Assert.That(f.ThermalWork.CacheHits, Is.EqualTo(work.CacheHits + 1));
         }
-        AssertLifecycleStateMatches(reference, optimized);
+        int step = 1;
+        AssertLifecycleStateMatches(reference, optimized, passiveMode, step, .0625f);
 
         foreach (var (dt, cap, rate) in new[] { (.1875f, 3, 16f), (.025f, 4, 0f), (.125f, 4, 4f), (.03125f, 4, 4f) })
         {
@@ -302,13 +316,78 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
                 f.Step(dt, rate, cap, settings);
                 if (cap == 3) Assert.That(f.State.Count, Is.EqualTo(3), "At capacity the gated reproduction does not create a daughter.");
             }
-            AssertLifecycleStateMatches(reference, optimized);
+            AssertLifecycleStateMatches(reference, optimized, passiveMode, ++step, dt);
         }
         for (int i = 0; i < fixtures.Length; i++)
         {
             Assert.That(fixtures[i].Inventory(GeodesicOceanResource.CO2, 1), Is.LessThan(1d));
             Assert.That(fixtures[i].TotalCarbonAcrossLayers, Is.EqualTo(carbonBefore[i]).Within(1e-7));
         }
+        if (passiveMode.HasValue) AssertPassiveBackend(optimized.PassiveWork, passiveMode.Value);
+    }
+
+#if UNITY_EDITOR
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void ActiveEditorHookSeesHorizontalApplyBeforePassiveLayerAndPose(int executionMode)
+    {
+        if (executionMode >= (int)PassiveMovementExecutionMode.BurstSequential && !GeodesicBiologyRuntime.PassiveBurstAvailable)
+            Assert.Inconclusive("Burst is unavailable. Run with Burst enabled for native boundary coverage.");
+        using var f = new Fixture(1d, 1d, withVents: true);
+        f.EnableThermalExecution(true);
+        f.SetThermalMode(true);
+        f.SetPassiveMode((PassiveMovementExecutionMode)executionMode);
+        f.AddVentAgent(f.WorldCellPosition(0, 1));
+        f.AddVentAgent(f.WorldCellPosition(0, 1));
+        f.AddVentAgent(f.WorldCellPosition(0, 1));
+        f.State.Locomotion[0] = LocomotionType.PassiveDrift;
+        f.State.Locomotion[1] = LocomotionType.Amoeboid;
+        Vector3 before = f.State.Position[0];
+        var direction = before.normalized;
+        f.State.PassiveDriftDirection[0] = direction;
+        f.State.PassiveDriftTangent[0] = GeodesicBiologyRuntime.CreateInitialPassiveTangent(direction, 5u);
+        f.State.PassiveVisualRadius[0] = before.magnitude;
+        bool observed = false;
+        f.SetSteeringOverride((slot, state, observation) =>
+        {
+            if (!observed)
+            {
+                Assert.That(slot, Is.EqualTo(1));
+                Assert.That(state.PassiveDriftDirection[0], Is.Not.EqualTo(direction));
+                Assert.That(state.CurrentOceanLayerIndex[0], Is.EqualTo(1));
+                Assert.That(state.Position[0], Is.EqualTo(before));
+                state.CurrentOceanLayerIndex[0] = 0;
+                state.NextPassiveVerticalDriftTime[0] = 10f;
+                observed = true;
+            }
+            return observation;
+        });
+        f.Step(.1f, 0f, 10, GeodesicBiologyTemperatureSettings.Default);
+        Assert.That(observed, Is.True);
+        Assert.That(f.State.PreferredOceanLayerIndex[0], Is.Zero);
+        Assert.That(f.State.PassiveVisualRadius[0], Is.GreaterThan(before.magnitude));
+        Assert.That(f.State.Position[0], Is.Not.EqualTo(before));
+        Assert.That(f.State.Locomotion[2], Is.EqualTo(LocomotionType.Anchored));
+        AssertPassiveBackend(f.PassiveWork, (PassiveMovementExecutionMode)executionMode);
+    }
+#endif
+
+    private static void AssertPassiveBackend(GeodesicBiologyRuntime.PassiveHorizontalWork work,
+        PassiveMovementExecutionMode mode, string context = null, long? expectedBatches = null)
+    {
+        long batches = mode switch
+        {
+            PassiveMovementExecutionMode.BurstSequential => work.BurstSequentialBatches,
+            PassiveMovementExecutionMode.BurstParallel => work.BurstParallelBatches,
+            PassiveMovementExecutionMode.StagedManaged => work.StagedBatches,
+            _ => work.ReferenceBatches
+        };
+        if (expectedBatches.HasValue) Assert.That(batches, Is.EqualTo(expectedBatches.Value), context);
+        else Assert.That(batches, Is.GreaterThan(0), context);
+        Assert.That(work.ReferenceFallbackBatches, Is.Zero, context);
+        Assert.That(work.StagedFallbackBatches, Is.Zero, context);
     }
 
     [TestCase(false)]
@@ -333,17 +412,48 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         Assert.That(f.State.HeatTemperatureExposureSeconds[0], Is.EqualTo(.75f));
     }
 
-    private static void AssertLifecycleStateMatches(Fixture reference, Fixture optimized)
+    private static void AssertLifecycleStateMatches(Fixture reference, Fixture optimized,
+        PassiveMovementExecutionMode? passiveMode, int step, float dt)
     {
+        var passiveWork = optimized.PassiveWork;
+        string context = $"requested {passiveMode ?? PassiveMovementExecutionMode.ReferenceManaged}, step {step}, dt {dt:R}, "
+            + PassiveHorizontalEditModeAssertions.DescribeBackends(passiveWork);
+        if (passiveMode.HasValue)
+            AssertPassiveBackend(passiveWork, passiveMode.Value, context, reference.PassiveWork.ReferenceBatches);
         Assert.That(optimized.Deaths, Is.EqualTo(reference.Deaths));
         Assert.That(optimized.State.Count, Is.EqualTo(reference.State.Count));
         var expected = reference.State;
         var actual = optimized.State;
         for (int i = 0; i < expected.Count; i++)
         {
-            Assert.That(actual.Position[i], Is.EqualTo(expected.Position[i]));
-            Assert.That(actual.CurrentOceanLayerIndex[i], Is.EqualTo(expected.CurrentOceanLayerIndex[i]));
-            Assert.That(actual.GeodesicCellIndex[i], Is.EqualTo(expected.GeodesicCellIndex[i]));
+            string slot = $"{context}, packed slot {i}, organism actual/expected {optimized.AgentId(i)}/{reference.AgentId(i)}, "
+                + $"cell {actual.GeodesicCellIndex[i]}/{expected.GeodesicCellIndex[i]}, "
+                + $"layer {actual.CurrentOceanLayerIndex[i]}/{expected.CurrentOceanLayerIndex[i]}";
+            if (passiveMode.HasValue)
+            {
+                PassiveHorizontalEditModeAssertions.AssertFloatBits(actual.PassiveWanderRate[i], expected.PassiveWanderRate[i],
+                    $"{slot}, PassiveWanderRate");
+                PassiveHorizontalEditModeAssertions.AssertVectorBits(actual.PassiveDriftDirection[i], expected.PassiveDriftDirection[i],
+                    $"{slot}, PassiveDriftDirection");
+                PassiveHorizontalEditModeAssertions.AssertVectorBits(actual.PassiveDriftTangent[i], expected.PassiveDriftTangent[i],
+                    $"{slot}, PassiveDriftTangent");
+                PassiveHorizontalEditModeAssertions.AssertFloatBits(actual.PassiveVisualRadius[i], expected.PassiveVisualRadius[i],
+                    $"{slot}, PassiveVisualRadius");
+                PassiveHorizontalEditModeAssertions.AssertVectorBits(actual.Position[i], expected.Position[i],
+                    $"{slot}, Position", allowNaN: false);
+                PassiveHorizontalEditModeAssertions.AssertFloatBits(actual.PassiveTargetWanderRate[i], expected.PassiveTargetWanderRate[i],
+                    $"{slot}, PassiveTargetWanderRate");
+                PassiveHorizontalEditModeAssertions.AssertFloatBits(actual.NextPassiveVerticalDriftTime[i], expected.NextPassiveVerticalDriftTime[i],
+                    $"{slot}, NextPassiveVerticalDriftTime");
+                PassiveHorizontalEditModeAssertions.AssertFloatBits(actual.NextPassiveWanderUpdateTime[i], expected.NextPassiveWanderUpdateTime[i],
+                    $"{slot}, NextPassiveWanderUpdateTime");
+                Assert.That(actual.PassiveMovementSequence[i], Is.EqualTo(expected.PassiveMovementSequence[i]), $"{slot}, vertical RNG cursor");
+                Assert.That(actual.PassiveWanderSequence[i], Is.EqualTo(expected.PassiveWanderSequence[i]), $"{slot}, wander RNG cursor");
+                Assert.That(actual.PreferredOceanLayerIndex[i], Is.EqualTo(expected.PreferredOceanLayerIndex[i]), $"{slot}, preferred layer");
+            }
+            else Assert.That(actual.Position[i], Is.EqualTo(expected.Position[i]));
+            Assert.That(actual.CurrentOceanLayerIndex[i], Is.EqualTo(expected.CurrentOceanLayerIndex[i]), $"{slot}, CurrentOceanLayerIndex");
+            Assert.That(actual.GeodesicCellIndex[i], Is.EqualTo(expected.GeodesicCellIndex[i]), $"{slot}, GeodesicCellIndex");
             Assert.That(actual.Metabolism[i], Is.EqualTo(expected.Metabolism[i]));
             Assert.That(actual.Locomotion[i], Is.EqualTo(expected.Locomotion[i]));
             Assert.That(actual.CanReplicate[i], Is.EqualTo(expected.CanReplicate[i]));
@@ -379,6 +489,15 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         public readonly ReplicatorPopulationState State = new ReplicatorPopulationState();
         public readonly List<DeathCause> Deaths = new List<DeathCause>();
         public GeodesicBiologyRuntime.LifecycleThermalWork ThermalWork => runtime.PerformanceWorkTotals.LifecycleThermal;
+        public GeodesicBiologyRuntime.PassiveHorizontalWork PassiveWork => runtime.MovementPerformance.PassiveHorizontal;
+
+        public void SetPassiveMode(PassiveMovementExecutionMode mode) =>
+            runtime.SetPassiveMovementOptions(new PassiveMovementOptions { Mode = mode });
+
+#if UNITY_EDITOR
+        public void SetSteeringOverride(Func<int, ReplicatorPopulationState, GeodesicTaxisObservation, GeodesicTaxisObservation> hook) =>
+            runtime.DiagnosticSteeringObservationOverride = hook;
+#endif
         public int NeighborCell => grid.SourceTopology.Neighbors6[1];
         public int FarCell { get; private set; }
 
@@ -587,7 +706,11 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
             Assert.That((long)Get(diagnostics, "transferViolations"), Is.Zero);
         }
 
-        public void Dispose() => UnityEngine.Object.DestroyImmediate(root);
+        public void Dispose()
+        {
+            runtime.ReleasePassiveMovementStorage();
+            UnityEngine.Object.DestroyImmediate(root);
+        }
     }
 
     private static void Set(object target, string name, object value) => target.GetType().GetField(name, Private).SetValue(target, value);

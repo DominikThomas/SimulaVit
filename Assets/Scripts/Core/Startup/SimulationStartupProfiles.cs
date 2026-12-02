@@ -28,12 +28,19 @@ internal sealed class SimulationStartupProfiles
         public bool detailedGeodesicProfiling;
         public string lifecycleThermalSamplingMode;
         public string lifecycleThermalExecutionMode;
+        public string passiveMovementExecutionMode;
+        public int passiveMovementParallelBatchSize;
+        public int passiveMovementMinimumNativeCount;
 
-        public ExperimentSettings(bool detailed, LifecycleThermalSamplingMode? thermalMode, LifecycleThermalExecutionMode? executionMode)
+        public ExperimentSettings(bool detailed, LifecycleThermalSamplingMode? thermalMode, LifecycleThermalExecutionMode? executionMode,
+            PassiveMovementOptions? passiveMovement = null)
         {
             detailedGeodesicProfiling = detailed;
             lifecycleThermalSamplingMode = thermalMode?.ToString() ?? "n/a";
             lifecycleThermalExecutionMode = executionMode?.ToString() ?? "n/a";
+            passiveMovementExecutionMode = passiveMovement?.Mode.ToString() ?? "n/a";
+            passiveMovementParallelBatchSize = passiveMovement?.BatchSize ?? 0;
+            passiveMovementMinimumNativeCount = passiveMovement?.MinimumNativeCount ?? 0;
         }
 
         public LifecycleThermalSamplingMode ThermalMode =>
@@ -47,6 +54,19 @@ internal sealed class SimulationStartupProfiles
             nameof(LifecycleThermalExecutionMode.OptimizedManaged) => LifecycleThermalExecutionMode.OptimizedManaged,
             _ => LifecycleThermalExecutionMode.ReferenceManaged
         };
+
+        public PassiveMovementOptions PassiveMovement => new PassiveMovementOptions
+        {
+            Mode = passiveMovementExecutionMode switch
+            {
+                nameof(PassiveMovementExecutionMode.StagedManaged) => PassiveMovementExecutionMode.StagedManaged,
+                nameof(PassiveMovementExecutionMode.BurstSequential) => PassiveMovementExecutionMode.BurstSequential,
+                nameof(PassiveMovementExecutionMode.BurstParallel) => PassiveMovementExecutionMode.BurstParallel,
+                _ => PassiveMovementExecutionMode.ReferenceManaged
+            },
+            BatchSize = passiveMovementParallelBatchSize,
+            MinimumNativeCount = passiveMovementMinimumNativeCount
+        }.Normalized();
     }
 
     public SimulationStartupProfiles(string persistentDataPath)

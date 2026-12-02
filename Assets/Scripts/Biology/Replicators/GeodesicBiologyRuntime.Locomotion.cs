@@ -51,6 +51,7 @@ public sealed partial class GeodesicBiologyRuntime
         public long PassiveSteps, AmoeboidSteps, FlagellarSteps, AnchoredSteps;
         public long IntegrationSteps, Senses, BoundarySearches, NeighborEvaluations, HabitatObservations;
         public long CellCrossings, VerticalTrials;
+        internal PassiveHorizontalWork PassiveHorizontal;
         public long ActiveSteps => AmoeboidSteps + FlagellarSteps;
 
         public void AddSince(in MovementWork current, in MovementWork previous)
@@ -66,6 +67,7 @@ public sealed partial class GeodesicBiologyRuntime
             HabitatObservations += Delta(current.HabitatObservations, previous.HabitatObservations);
             CellCrossings += Delta(current.CellCrossings, previous.CellCrossings);
             VerticalTrials += Delta(current.VerticalTrials, previous.VerticalTrials);
+            PassiveHorizontal.AddSince(current.PassiveHorizontal, previous.PassiveHorizontal);
         }
 
         private static long Delta(long current, long previous) => Math.Max(0, current - previous);
@@ -229,7 +231,7 @@ public sealed partial class GeodesicBiologyRuntime
         return (float)(log / (0.6931471805599453d + log)); // ln(2)
     }
 
-    private void AccumulateActiveMovementTime(float dt, ReplicatorPopulationState state)
+    private int AccumulateActiveMovementTime(float dt, ReplicatorPopulationState state)
     {
         int passive = 0, amoeboid = 0, flagellar = 0, anchored = 0;
         for (int i = 0; i < state.Count; i++)
@@ -253,6 +255,7 @@ public sealed partial class GeodesicBiologyRuntime
         movementPerformance.AmoeboidSteps += amoeboid;
         movementPerformance.FlagellarSteps += flagellar;
         movementPerformance.AnchoredSteps += anchored;
+        return passive;
     }
 
     private float ActiveAngularSpeed(LocomotionType type) => PassiveAngularSpeedRadiansPerSecond
@@ -657,12 +660,19 @@ public sealed partial class GeodesicBiologyRuntime
         GeodesicGridTopology topology = grid.SourceTopology;
         Vector3[] centers = topology.CellDirections;
         int cell = state.GeodesicCellIndex[i];
+        bool countPassiveWork = !active && DetailedPerformanceEnabled;
         for (int crossing = 0; crossing < MaximumBoundaryCrossingsPerStep; crossing++)
         {
             if (active)
             {
                 movementPerformance.BoundarySearches++;
                 movementPerformance.NeighborEvaluations += topology.NeighborCounts[cell];
+            }
+            else if (countPassiveWork)
+            {
+                movementPerformance.PassiveHorizontal.Searches++;
+                if ((uint)cell < (uint)topology.NeighborCounts.Length)
+                    movementPerformance.PassiveHorizontal.NeighborVisits += topology.NeighborCounts[cell];
             }
             int candidate = FindCloserRealNeighbor(cell, direction, centers, topology.Neighbors6, topology.NeighborCounts);
             if (candidate < 0) break;
@@ -681,6 +691,7 @@ public sealed partial class GeodesicBiologyRuntime
             if (blocked)
             {
                 if (layers <= 0) landBoundaryRejections++;
+                if (countPassiveWork) movementPerformance.PassiveHorizontal.CoastRejections++;
                 ReflectFromLandBoundary(ref direction, ref tangent, centers[cell], centers[candidate]);
                 if (active) state.ActiveMovement[i].desiredTangentLocal = tangent;
                 break;
@@ -688,12 +699,17 @@ public sealed partial class GeodesicBiologyRuntime
             if (!active)
             {
                 int mappedLayer = ResolveHorizontalTargetLayer(state.CurrentOceanLayerIndex[i], layers);
-                if (mappedLayer != state.CurrentOceanLayerIndex[i]) invalidLayerCorrections++;
+                if (mappedLayer != state.CurrentOceanLayerIndex[i])
+                {
+                    invalidLayerCorrections++;
+                    if (countPassiveWork) movementPerformance.PassiveHorizontal.LayerRemaps++;
+                }
                 state.CurrentOceanLayerIndex[i] = mappedLayer;
             }
             cell = candidate;
             state.GeodesicCellIndex[i] = cell;
             horizontalBoundaryCrossings++;
+            if (countPassiveWork) movementPerformance.PassiveHorizontal.Crossings++;
             if (active)
             {
                 activeCellCrossings++;

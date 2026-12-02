@@ -51,6 +51,36 @@ public sealed class GeodesicPredationTests
             2d, 4d, 0d, 0d, 0d, out _), Is.False);
     }
 
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void PassiveModesPublishPreyPositionBeforePredationAndRecycleCarbonOnce(int executionMode)
+    {
+        if (executionMode >= (int)PassiveMovementExecutionMode.BurstSequential && !GeodesicBiologyRuntime.PassiveBurstAvailable)
+            Assert.Inconclusive("Burst is unavailable. Run with Burst enabled for native replay coverage.");
+        using var reference = new Fixture();
+        using var candidate = new Fixture();
+        candidate.Runtime.SetPassiveMovementOptions(new PassiveMovementOptions { Mode = (PassiveMovementExecutionMode)executionMode });
+        foreach (var f in new[] { reference, candidate })
+        {
+            f.Add(MetabolismType.Predation, 0f);
+            f.Add(MetabolismType.Hydrogenotrophy, 2f);
+            f.State.Locomotion[1] = LocomotionType.PassiveDrift;
+            f.Step();
+            Assert.That(f.State.Count, Is.EqualTo(1));
+            Assert.That(f.Deaths, Is.EqualTo(new[] { DeathCause.Predation }));
+            Assert.That(f.Inventory(GeodesicOceanResource.CO2) + f.State.OrganicCStore[0], Is.EqualTo(2d));
+            Assert.That(f.Inventory(GeodesicOceanResource.OrganicC), Is.Zero);
+            Assert.That(f.Runtime.MovementPerformance.PassiveHorizontal.ProcessedInputs, Is.EqualTo(1));
+        }
+        Assert.That(candidate.State.Energy[0], Is.EqualTo(reference.State.Energy[0]));
+        Assert.That(candidate.Inventory(GeodesicOceanResource.O2), Is.EqualTo(reference.Inventory(GeodesicOceanResource.O2)));
+        var work = candidate.Runtime.MovementPerformance.PassiveHorizontal;
+        Assert.That(work.ReferenceFallbackBatches, Is.Zero);
+        Assert.That(work.StagedFallbackBatches, Is.Zero);
+        Assert.That(work.StagedBatches + work.BurstSequentialBatches + work.BurstParallelBatches, Is.EqualTo(1));
+    }
+
     [Test]
     public void SearchUsesContinuousDistanceAcrossCellsAndLayersAndFollowsSwapBack()
     {
@@ -221,7 +251,11 @@ public sealed class GeodesicPredationTests
                 divisionMultiple: 2f, childSplit: .5f, maxPopulation: capacity, registerDeathCause: (_, cause) => Deaths.Add(cause),
                 configuredTemperatureSettings: new GeodesicBiologyTemperatureSettings { ReplicationMinEfficiency = .15f });
 
-        public void Dispose() => UnityEngine.Object.DestroyImmediate(root);
+        public void Dispose()
+        {
+            Runtime.ReleasePassiveMovementStorage();
+            UnityEngine.Object.DestroyImmediate(root);
+        }
 
         private static void Set(object target, string field, object value) =>
             target.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic).SetValue(target, value);

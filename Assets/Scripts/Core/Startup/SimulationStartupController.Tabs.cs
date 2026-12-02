@@ -10,6 +10,7 @@ public partial class SimulationStartupController
     private static readonly string[] HydrologyNames = { "Visible terrain", "Fine detail removed (full ridges)", "Reduced ridge + fine detail (reference)" };
     private static readonly string[] LifecycleThermalSamplingNames = { "Reference", "Optimized" };
     private static readonly string[] LifecycleThermalExecutionNames = { "Reference Managed", "Optimized Managed" };
+    private static readonly string[] PassiveMovementNames = { "Reference Managed", "Staged Managed", "Burst Sequential", "Burst Parallel" };
     private static readonly string[] MetabolismNames = { "Hydrogenotrophy", "Sulfur chemosynthesis", "Fermentation", "Methanogenesis", "Methanotrophy", "Photosynthesis", "Saprotrophy", "Predation" };
     private readonly Vector2[] tabScrollPositions = new Vector2[SetupTabNames.Length];
     private SetupTab selectedSetupTab;
@@ -17,6 +18,7 @@ public partial class SimulationStartupController
     private bool detailedGeodesicProfiling;
     private LifecycleThermalSamplingMode lifecycleThermalSampling = GeodesicBiologyRuntime.DefaultLifecycleThermalSampling;
     private LifecycleThermalExecutionMode lifecycleThermalExecution = GeodesicBiologyRuntime.DefaultLifecycleThermalExecution;
+    private PassiveMovementOptions passiveMovement = PassiveMovementOptions.Default;
     private GUIStyle setupHelpStyle, setupSectionStyle, setupTabStyle, selectedSetupTabStyle;
     private readonly System.Collections.Generic.Dictionary<string, GUIContent> setupLabelContents = new();
     private sealed class SetupNumericEdit
@@ -568,6 +570,16 @@ public partial class SimulationStartupController
             lifecycleThermalExecution = (LifecycleThermalExecutionMode)GUILayout.SelectionGrid(
                 (int)lifecycleThermalExecution, LifecycleThermalExecutionNames, 2, buttonStyle, GUILayout.Height(28f));
             GUILayout.EndHorizontal();
+            GUILayout.Label("Passive movement execution", setupHelpStyle);
+            passiveMovement.Mode = (PassiveMovementExecutionMode)GUILayout.SelectionGrid(
+                (int)passiveMovement.Mode, PassiveMovementNames, 2, buttonStyle);
+            if (passiveMovement.Mode == PassiveMovementExecutionMode.BurstSequential
+                || passiveMovement.Mode == PassiveMovementExecutionMode.BurstParallel)
+            {
+                SetupInt("Native minimum eligible count (0 forces native)", ref passiveMovement.MinimumNativeCount, 0, int.MaxValue);
+                if (passiveMovement.Mode == PassiveMovementExecutionMode.BurstParallel)
+                    SetupInt("Parallel batch size", ref passiveMovement.BatchSize, 1, PassiveMovementOptions.MaximumBatchSize);
+            }
         }
         SetupBool("Write CSV", ref currentConfig.performanceWriteCsv);
         SetupBool("Log periodic summaries to Console", ref currentConfig.performanceLogSummaryToConsole);
