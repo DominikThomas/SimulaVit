@@ -2,7 +2,7 @@
 
 `codex/geodesic-performance` starts at `00c24829d9481f192deb34931113e39ca20197e0` on `codex/implement-geodesic-planet-prototype-mode`. That commit is the completed merge of biology-parity PR #282, with geodesic parent `345ec6535fa14651840a552e1beaaa07f5ebb256` and biology-parity parent `e8b62dae0972f9b727166981b944b683102596be`.
 
-The branch targets higher authoritative simulated seconds per real second and shorter interactive frame times in Geodesic Icosphere mode. The eight metabolic strategies and four locomotion strategies are present in the merged source. Keep the simulation behavior fixed during performance comparisons. [Geodesic migration roadmap](GEODESIC_MIGRATION_ROADMAP.md) · [Performance baselines and manual benchmarks](GEODESIC_PERFORMANCE_BENCHMARKS.md)
+The branch targets higher authoritative simulated seconds per real second and shorter interactive frame times in Geodesic Icosphere mode. The eight metabolic strategies and four locomotion strategies are present in the merged source. Keep the simulation behavior fixed during performance comparisons. [Geodesic migration roadmap](GEODESIC_MIGRATION_ROADMAP.md) · [Performance baselines and benchmarks](GEODESIC_PERFORMANCE_BENCHMARKS.md)
 
 ## Production defaults and comparison baseline
 
@@ -60,6 +60,8 @@ Reorder phases when comparable measurements show that another subsystem gives th
 ## Measurement record
 
 Use the manual reference procedure for how to record authoritative advance, frame duration and FPS, CPU ms per step, GC, timing scopes, composition, and observer overhead. For each optimization attempt record the reference and candidate revisions, profile and window IDs, test conditions, paired ranges, invariant results, and disposition. Keep unsuccessful attempts and reversions in this record. [Benchmark instructions and result fields](GEODESIC_PERFORMANCE_BENCHMARKS.md)
+
+P2 has opt-in PlayMode entries for smoke, individual workloads, the six-pair screen and the formal matrix with three A10000 Basic pairs. Use the smoke pair to verify the infrastructure, then compare the automated A10000 Basic pair against a matched manual pair in the same environment. Timing reports retain regressions and flag insufficient ecological overlap. Keep Editor and Player evidence separate and complete bounded numerical and multi-seed ecological validation before considering adoption. [Test Runner procedure and output](GEODESIC_PERFORMANCE_BENCHMARKS.md#automated-p2-benchmarks)
 
 | Change | Evidence | Disposition |
 | --- | --- | --- |

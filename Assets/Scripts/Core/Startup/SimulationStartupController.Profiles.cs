@@ -236,9 +236,24 @@ public partial class SimulationStartupController
         public int configuredSeed;
         public bool configuredUseRandomSeed;
         public int resolvedWorldSeed;
+        public int initialRequestedSimulationSpeedMultiplier;
         public SavedStartupConfig configuration;
         public SimulationStartupProfiles.ExperimentSettings experimentSettings;
         public CaptureGeodesicGeometry geodesicGeometry;
+    }
+
+    internal static string ReadGeodesicCaptureGeometry(string csvPath, SimulationStartupConfig config, string profileName,
+        SimulationStartupProfiles.ExperimentSettings experiments)
+    {
+        var snapshot = JsonUtility.FromJson<StartupCaptureSnapshot>(File.ReadAllText(StartupCaptureSnapshotPath(csvPath)));
+        if (snapshot == null || snapshot.snapshotVersion != 1 || snapshot.geodesicGeometry == null ||
+            snapshot.sourceProfileName != profileName || snapshot.resolvedWorldSeed != config.planetSeed ||
+            snapshot.configuredSeed != config.planetSeed || snapshot.configuredUseRandomSeed ||
+            snapshot.initialRequestedSimulationSpeedMultiplier != (int)config.simulationSpeedMultiplier ||
+            JsonUtility.ToJson(snapshot.configuration) != SerializeSavedConfig(config) ||
+            JsonUtility.ToJson(snapshot.experimentSettings) != JsonUtility.ToJson(experiments))
+            throw new InvalidDataException("The companion configuration does not match the effective benchmark setup.");
+        return JsonUtility.ToJson(snapshot.geodesicGeometry);
     }
 
     [Serializable]
@@ -263,6 +278,7 @@ public partial class SimulationStartupController
             configuredSeed = configuredSeed,
             configuredUseRandomSeed = configuredUseRandomSeed,
             resolvedWorldSeed = config.planetSeed,
+            initialRequestedSimulationSpeedMultiplier = config.startPaused ? 0 : (int)config.simulationSpeedMultiplier,
             configuration = SavedStartupConfig.FromConfig(config),
             experimentSettings = experiments
         };

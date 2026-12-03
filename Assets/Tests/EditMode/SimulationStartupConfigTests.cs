@@ -3,6 +3,41 @@ using NUnit.Framework;
 public class SimulationStartupConfigTests
 {
     [Test]
+    public void MissingStartupSpeedPreservesHistoricalUnpausedSceneSpeed()
+    {
+        Assert.That(new SimulationStartupConfig().simulationSpeedMultiplier, Is.EqualTo(1f));
+        var fallback = new SimulationStartupConfig { simulationSpeedMultiplier = 5f };
+        var loaded = SimulationStartupController.DeserializeSavedConfig("{\"version\":25}", fallback);
+        Assert.That(loaded.simulationSpeedMultiplier, Is.EqualTo(5f));
+        Assert.That(SimulationStartupController.DeserializeSavedConfig("{}", null).simulationSpeedMultiplier, Is.EqualTo(1f));
+    }
+
+    [TestCase(-1f)]
+    [TestCase(3f)]
+    [TestCase(10.5f)]
+    [TestCase(float.NaN)]
+    [TestCase(float.PositiveInfinity)]
+    [TestCase(float.NegativeInfinity)]
+    public void UnsupportedStartupSpeedUsesSceneFallback(float value)
+    {
+        Assert.That(SimulationSpeedController.NormalizeStartupMultiplier(value, 2f), Is.EqualTo(2));
+    }
+
+    [TestCase(3, 5)]
+    [TestCase(0, 0)]
+    [TestCase(10, 10)]
+    public void SavedStartupSpeedIsNormalizedAndPauseDoesNotChangeTheConfiguredSpeed(int saved, int expected)
+    {
+        var fallback = new SimulationStartupConfig { simulationSpeedMultiplier = 5f };
+        var config = SimulationStartupController.DeserializeSavedConfig(
+            $"{{\"version\":25,\"startPaused\":true,\"simulationSpeedMultiplier\":{saved}}}", fallback);
+        Assert.That(config.startPaused, Is.True);
+        Assert.That(config.simulationSpeedMultiplier, Is.EqualTo(expected));
+        Assert.That(SimulationStartupController.InitialRequestedMultiplier(config, true, 5f), Is.Zero);
+        Assert.That(SimulationStartupController.InitialRequestedMultiplier(config, false, 5f), Is.EqualTo(expected));
+        Assert.That(config.simulationSpeedMultiplier, Is.EqualTo(expected));
+    }
+    [Test]
     public void GeologicalInfillIsOptInAndOlderRepairSettingsDoNotCarryOver()
     {
         var defaults = new SimulationStartupConfig();

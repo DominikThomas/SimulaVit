@@ -9,7 +9,7 @@ The built-in setup uses Unity IMGUI. Its common header contains the title, rando
 
 | Tab | Controls |
 | --- | --- |
-| Planet | Tilt, day/year lengths, legacy resolution; geodesic target ocean coverage and target-mode toggle; river master, flow/major thresholds; lake master, basin area/depth; disconnected-sea exclusion and component area. |
+| Planet | Simulation speed multiplier, tilt, day/year lengths, legacy resolution; geodesic target ocean coverage and target-mode toggle; river master, flow/major thresholds; lake master, basin area/depth; disconnected-sea exclusion and component area. |
 | Ocean | Initial dissolved CO2, O2, CH4, Fe2+; base temperature and insolation gain; geological vent production. Geodesic has clustering, terrestrial fraction, multiplier and four physical inventory rates. Legacy has four separate per-tick rates. |
 | Atmosphere | Geodesic pressure, dense-atmosphere opt-in, five trace-gas fractions, derived N2/partials and air–sea L0 exchange half-life. |
 | Biology | Population, founder delay, reproduction/division, maintenance/movement costs, evolution, eight temperature templates, thermal settings and a metabolism parameter selector. Controls reflect the selected mode's actual consumers. |
@@ -37,6 +37,8 @@ The **Save last-used configuration automatically** toggle controls the existing 
 
 Conflicting, reserved and invalid names are rejected. Malformed or unsupported profiles report an error without replacing the setup draft. An unreadable profile can still be renamed or removed with confirmation. Saves stage the JSON before creating or replacing the destination file.
 
+**New Game → Planet → Simulation speed multiplier** uses the same presets as the in-game speed slider (0×, 1×, 2×, 5×, 10×, 20×, 50× and 100×). **Start** requests the configured multiplier. **Start Paused** requests 0× and keeps the configured multiplier in the startup profile. After startup, use the existing in-game slider to choose the next speed. The ordinary startup file, named profiles and companion capture configurations include the multiplier. Older files with a missing speed and files with an invalid speed use the previous unpaused scene speed, 1× in `PlanetScene`. The startup and profile wrapper versions remain compatible. [P2 benchmark profile migration](GEODESIC_PERFORMANCE_BENCHMARKS.md#benchmark-profile-migration)
+
 ## Performance recording
 
 In **New Game → Advanced → Performance recording**, configure the existing scene analyzer for either grid.
@@ -58,7 +60,7 @@ Startup saves the basic recording options with the other settings. The detailed 
 
 **Lifecycle thermal sampling** selects **Reference** or **Optimized** for the next Geodesic world. **Lifecycle thermal execution** independently selects **Reference Managed** or **Optimized Managed**. Both remain available with recording off. **Passive movement execution** also appears with recording off and selects **Reference Managed**, **Staged Managed**, **Burst Sequential** or **Burst Parallel**. Native modes expose the minimum eligible count (0 requests native whenever available). Burst Parallel exposes the parallel batch size. **Reset Advanced to Defaults** restores the table defaults. **Reset Defaults** applies to normal setup settings. [Lifecycle thermal sampling](GeodesicLifecycleThermalOptimization.md) · [Managed thermal execution](GeodesicLifecycleThermalManagedExperiment.md) · [Passive movement experiment](GeodesicPassiveHorizontalExperiment.md)
 
-When a newly generated world opens a performance CSV, startup writes a companion `<csv stem>.config.json` beside it. It records the effective startup settings, configured seed and random-seed choice, resolved world seed, active experiment settings, Geodesic geometry where applicable, and the source profile and modified flag. The CSV also records the runtime thermal modes, detailed slot stride, effective passive movement configuration and actual backend batch/fallback counts. Keep the snapshot with the CSV. CSV capture continues if writing the companion file fails, with a Console warning. [Matched Reference and Optimized procedure](GEODESIC_PERFORMANCE_BENCHMARKS.md#matched-reference-and-optimized-runs)
+When a newly generated world opens a performance CSV, startup writes a companion `<csv stem>.config.json` beside it. It records the effective startup settings, initial requested speed, configured seed and random-seed choice, resolved world seed, active experiment settings, Geodesic geometry where applicable, and the source profile and modified flag. The CSV also records the runtime thermal modes, detailed slot stride, effective passive movement configuration and actual backend batch/fallback counts. Keep the snapshot with the CSV. CSV capture continues if writing the companion file fails, with a Console warning. [Matched Reference and Optimized procedure](GEODESIC_PERFORMANCE_BENCHMARKS.md#matched-reference-and-optimized-runs)
 
 ## Newly connected configuration
 

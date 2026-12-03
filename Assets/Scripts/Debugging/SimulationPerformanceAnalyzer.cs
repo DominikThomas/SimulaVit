@@ -97,17 +97,37 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
     private bool csvFailed;
     private bool useNewCsvFile;
     private bool detailedGeodesicProfiling;
+    private string captureOutputDirectory, captureOutputStem;
+    private double windowStartBoundary;
+
+    internal readonly struct CompletedWindow
+    {
+        public readonly int Number;
+        public readonly double RealStart, RealSeconds, SimulatedStart, SimulatedEnd;
+
+        public CompletedWindow(int number, double realStart, double realSeconds, double simulatedStart, double simulatedEnd)
+        {
+            Number = number;
+            RealStart = realStart;
+            RealSeconds = realSeconds;
+            SimulatedStart = simulatedStart;
+            SimulatedEnd = simulatedEnd;
+        }
+    }
 
     public string CsvOutputPath => csvOutputPath;
     public string LatestSummary => latestSummary;
     internal string ActiveCsvOutputPath => isActiveAndEnabled && !csvFailed ? csvOutputPath : null;
     internal bool DetailedGeodesicProfilingActive => detailedGeodesicProfiling && isActiveAndEnabled;
+    internal bool CsvWriteFailed => csvFailed;
+    internal CompletedWindow LatestCompletedWindow { get; private set; }
+    internal double CaptureStartRealTime { get; private set; }
 
     internal static float NormalizeSummaryInterval(float seconds) =>
         float.IsFinite(seconds) ? Mathf.Max(MinimumSummaryIntervalSeconds, seconds) : DefaultSummaryIntervalSeconds;
 
     internal void BeginCapture(bool writeCsv, bool logSummaryToConsole, float intervalSeconds, bool appendTimestamp,
-        bool detailedGeodesicProfiling = false)
+        bool detailedGeodesicProfiling = false, string outputDirectory = null, string outputStem = null)
     {
         enabled = false;
         this.writeCsv = writeCsv;
@@ -115,6 +135,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
         summaryIntervalSeconds = NormalizeSummaryInterval(intervalSeconds);
         appendTimestampToCsvFileName = appendTimestamp;
         this.detailedGeodesicProfiling = detailedGeodesicProfiling;
+        captureOutputDirectory = outputDirectory;
+        captureOutputStem = outputStem;
         useNewCsvFile = true;
         enabled = true;
     }
@@ -123,6 +145,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
     {
         latestSummary = null;
         csvOutputPath = null;
+        LatestCompletedWindow = default;
+        CaptureStartRealTime = Time.realtimeSinceStartupAsDouble;
 #if !ENABLE_PROFILER
         Debug.LogWarning("[SimulationPerformanceAnalyzer] CPU markers require the Unity Editor or a Development Build. Analyzer disabled.", this);
         enabled = false;
@@ -160,6 +184,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
             // Frame-end recorder values belong to the previous LateUpdate's state.
             if (hasPending && pending.Frame == Time.frameCount - 1)
             {
+                if (frames == 0) windowStartBoundary = previousBoundary;
                 double elapsed = Math.Max(0d, now - previousBoundary);
                 renderedFrames[frames] = elapsed * 1000d;
                 windowSeconds += elapsed;
@@ -190,6 +215,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                 if (windowSeconds >= NormalizeSummaryInterval(summaryIntervalSeconds) || frames == renderedFrames.Length)
                 {
                     PublishWindow(frames == renderedFrames.Length);
+                    LatestCompletedWindow = new CompletedWindow(LatestCompletedWindow.Number + 1, windowStartBoundary,
+                        windowSeconds, endSimulatedSeconds - simulatedSeconds, endSimulatedSeconds);
                     ClearWindow();
                 }
             }
@@ -421,7 +448,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
             AppendPassiveMovementCsv(passiveModeName, passiveCapture, passiveWork);
             AppendDetailedTimings(csvBuffer, csv: true, firstStage: legacyStageCount);
             csvBuffer.AppendLine();
-            if (++csvSamplesPending >= Math.Max(1, flushCsvEveryNSamples)) FlushCsvBuffer();
+            if (++csvSamplesPending >= (captureOutputDirectory == null ? Math.Max(1, flushCsvEveryNSamples) : 1)) FlushCsvBuffer();
         }
     }
 
@@ -523,7 +550,9 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
     {
         try
         {
-            string prefix = string.IsNullOrWhiteSpace(csvFileNamePrefix) ? "simulation_performance" : Path.GetFileName(csvFileNamePrefix.Trim());
+            string requestedPrefix = captureOutputStem ?? csvFileNamePrefix;
+            string prefix = string.IsNullOrWhiteSpace(requestedPrefix) ? "simulation_performance" : Path.GetFileName(requestedPrefix.Trim());
+            string directory = captureOutputDirectory ?? Application.persistentDataPath;
             foreach (char invalid in Path.GetInvalidFileNameChars()) prefix = prefix.Replace(invalid, '_');
             string suffix = appendTimestampToCsvFileName ? "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss_fff", CultureInfo.InvariantCulture) : string.Empty;
             string fileStem = prefix + suffix;
@@ -553,19 +582,19 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
             if (useNewCsvFile)
             {
                 csvBuffer.AppendLine();
-                csvOutputPath = WriteNewCsvFile(Application.persistentDataPath, fileStem, csvBuffer.ToString());
+                csvOutputPath = WriteNewCsvFile(directory, fileStem, csvBuffer.ToString());
                 csvBuffer.Clear();
             }
             else
             {
-                csvOutputPath = Path.Combine(Application.persistentDataPath, fileStem + ".csv");
+                csvOutputPath = Path.Combine(directory, fileStem + ".csv");
                 bool existing = File.Exists(csvOutputPath) && new FileInfo(csvOutputPath).Length > 0;
                 if (existing)
                 {
                     bool matchingHeader;
                     using (var reader = new StreamReader(csvOutputPath)) matchingHeader = reader.ReadLine() == csvBuffer.ToString();
                     if (!matchingHeader)
-                        csvOutputPath = WriteNewCsvFile(Application.persistentDataPath, fileStem, csvBuffer.AppendLine().ToString());
+                        csvOutputPath = WriteNewCsvFile(directory, fileStem, csvBuffer.AppendLine().ToString());
                     csvBuffer.Clear();
                 }
                 else { csvBuffer.AppendLine(); FlushCsvBuffer(); }

@@ -49,6 +49,8 @@ public partial class SimulationStartupController
     private static void NormalizeAdditionalSettings(SimulationStartupConfig config, SimulationStartupConfig fallback)
     {
         fallback ??= new SimulationStartupConfig();
+        config.simulationSpeedMultiplier = SimulationSpeedController.NormalizeStartupMultiplier(
+            config.simulationSpeedMultiplier, fallback.simulationSpeedMultiplier);
         config.ventVisuals = config.ventVisuals.Normalized();
         config.performanceSummaryIntervalSeconds = SimulationPerformanceAnalyzer.NormalizeSummaryInterval(config.performanceSummaryIntervalSeconds);
         if (!Enum.IsDefined(typeof(GeodesicSeaLevelControlMode), config.geodesicSeaLevelControlMode))

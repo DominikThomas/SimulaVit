@@ -1,0 +1,569 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using Unity.Burst;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
+using Object = UnityEngine.Object;
+using Random = UnityEngine.Random;
+
+[Category("SimulaVitPerformanceBenchmarks")]
+public sealed class GeodesicPerformanceBenchmarkTests
+{
+    private const string OptIn = "Select this test by name and click Run Selected to start a rendered benchmark.";
+    private const int FrameworkTimeoutMs = int.MaxValue;
+    private BenchmarkCampaign campaign;
+
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunSmokeBenchmark() => Run(nameof(RunSmokeBenchmark), new[] { GeodesicBenchmarkWorkload.A1000 }, smoke: true);
+
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP2_A1000() => Run(nameof(RunP2_A1000), new[] { GeodesicBenchmarkWorkload.A1000 });
+
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP2_A10000_Basic() => Run(nameof(RunP2_A10000_Basic), new[] { GeodesicBenchmarkWorkload.A10000Basic });
+
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP2_A10000_Detailed() => Run(nameof(RunP2_A10000_Detailed), new[] { GeodesicBenchmarkWorkload.A10000Detailed });
+
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP2_C10000() => Run(nameof(RunP2_C10000), new[] { GeodesicBenchmarkWorkload.C10000 });
+
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP2_D2_11000() => Run(nameof(RunP2_D2_11000), new[] { GeodesicBenchmarkWorkload.D2Mixed });
+
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP2_D2_33000() => Run(nameof(RunP2_D2_33000), new[] { GeodesicBenchmarkWorkload.D2Stress });
+
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP2_ScreeningCampaign() => Run(nameof(RunP2_ScreeningCampaign), GeodesicBenchmarkWorkload.Matrix);
+
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP2_FormalAcceptanceCampaign() => Run(nameof(RunP2_FormalAcceptanceCampaign), GeodesicBenchmarkWorkload.Matrix, formal: true);
+
+    private IEnumerator Run(string entry, GeodesicBenchmarkWorkload[] workloads, bool smoke = false, bool formal = false)
+    {
+        campaign = new BenchmarkCampaign(entry, workloads, smoke, formal);
+        using var run = campaign.Execute().GetEnumerator();
+        while (true)
+        {
+            bool more;
+            try { more = run.MoveNext(); }
+            catch (Exception exception)
+            {
+                campaign.Interrupt(exception.Message);
+                throw;
+            }
+            if (!more) yield break;
+            yield return run.Current;
+        }
+    }
+
+    [UnityTearDown]
+    public IEnumerator CleanUpBenchmark()
+    {
+        if (campaign == null) yield break;
+        var owned = campaign;
+        campaign = null;
+        try
+        {
+            foreach (object frame in owned.CleanUpInterrupted()) yield return frame;
+        }
+        finally { owned.Unsubscribe(); }
+    }
+
+    private sealed class BenchmarkCampaign
+    {
+        private const string ScenePath = "Assets/PlanetScene.unity";
+        private const string Tag = "[SimulaVitBenchmark]";
+        private static readonly PassiveMovementExecutionMode Reference = PassiveMovementExecutionMode.ReferenceManaged;
+        private static readonly PassiveMovementExecutionMode Parallel = PassiveMovementExecutionMode.BurstParallel;
+        private static readonly PassiveMovementExecutionMode Sequential = PassiveMovementExecutionMode.BurstSequential;
+        private const int AlignmentWindows = 2;
+
+        private sealed class Workload
+        {
+            public string profileName;
+            public SimulationStartupConfig profile, settings;
+        }
+
+        private sealed class Result
+        {
+            public GeodesicBenchmarkReport.Capture capture;
+            public GeodesicBenchmarkMeasurements.Row[] measuredRows;
+            public string geometry, environment;
+        }
+
+        private readonly GeodesicBenchmarkWorkload[] definitions;
+        private readonly GeodesicBenchmarkSettings settings;
+        private readonly GeodesicBenchmarkReport report;
+        private readonly bool smoke, formal;
+        private Workload[] workloads;
+        private Result lastResult;
+        private GeodesicBenchmarkReport.Capture activeCapture;
+        private SimulationStartupController startup;
+        private ReplicatorManager manager;
+        private PlanetGenerator planet;
+        private SimulationPerformanceAnalyzer analyzer;
+        private RandomMusicPlayer music;
+        private Scene previousScene, worldScene;
+        private AsyncOperation sceneOperation;
+        private AsyncOperation unloadUnusedAssets;
+        private bool unloading, menuCleared, globalStateOwned, ended, interrupted;
+        private Random.State previousRandom;
+        private float previousTimeScale;
+        private double captureStarted;
+
+        public BenchmarkCampaign(string entry, GeodesicBenchmarkWorkload[] definitions, bool smoke, bool formal)
+        {
+            this.definitions = definitions;
+            this.smoke = smoke;
+            this.formal = formal;
+            string root = Path.Combine(Application.persistentDataPath, "BenchmarkResults");
+            settings = GeodesicBenchmarkSettings.Load(root, smoke);
+            report = new GeodesicBenchmarkReport(root, entry, definitions, settings, smoke, formal);
+            Application.quitting += OnQuitting;
+#if UNITY_EDITOR
+            EditorApplication.playModeStateChanged += OnPlayModeChanged;
+#endif
+            Debug.Log($"{Tag} {entry} started. Output {report.DirectoryPath}");
+        }
+
+        public IEnumerable<object> Execute()
+        {
+            Require(SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null, "A rendered benchmark requires an active graphics device.");
+            Require(BurstCompiler.IsEnabled, "Burst compilation is disabled. Enable Burst before running this benchmark.");
+            for (int index = 0; index < definitions.Length; index++)
+            {
+                var definition = definitions[index];
+                int repetitions = formal && definition == GeodesicBenchmarkWorkload.A10000Basic ? Math.Max(3, settings.repetitions) : settings.repetitions;
+                for (int repeat = 0; repeat < repetitions; repeat++)
+                {
+                    int repetition = repeat + 1;
+                    var results = new List<Result>(3);
+                    var order = settings.includeBurstSequential ? new[] { Reference, Parallel, Sequential } : new[] { Reference, Parallel };
+                    if (repetition % 2 == 0) Array.Reverse(order);
+                    foreach (var backend in order)
+                    {
+                        foreach (object frame in RunCapture(index, repetition, backend)) yield return frame;
+                        results.Add(lastResult);
+                    }
+                    Result reference = results.Single(result => result.capture.backend == Reference.ToString());
+                    foreach (Result candidate in results.Where(result => result != reference))
+                    {
+                        Require(reference.geometry == candidate.geometry && reference.environment == candidate.environment,
+                            $"{definition.Id} repetition {repetition} changed geometry or runtime environment between backends.");
+                        var comparison = GeodesicBenchmarkMeasurements.Compare(reference.measuredRows, candidate.measuredRows, definition, settings, smoke);
+                        report.Pair(reference.capture, candidate.capture, comparison);
+                    }
+                }
+            }
+            report.End("completed");
+            ended = true;
+            Debug.Log($"{Tag} Campaign completed. Output {report.DirectoryPath}");
+        }
+
+        private IEnumerable<object> RunCapture(int index, int repetition, PassiveMovementExecutionMode backend)
+        {
+            var definition = definitions[index];
+            var overrides = settings.For(definition);
+            string profileName = string.IsNullOrEmpty(overrides?.profile) ? definition.Profile : overrides.profile;
+            int speed = overrides?.speedMultiplier > 0 ? overrides.speedMultiplier : definition.Speed;
+            string level = definition.Detailed ? "Detailed" : "Basic";
+            string stem = FormattableString.Invariant($"{definition.Id}_{backend}_r{repetition:D2}_seed{settings.seed}_{level}");
+            var capture = new GeodesicBenchmarkReport.Capture
+            {
+                workload = definition.Id, workloadIndex = index + 1, workloadCount = definitions.Length, repetition = repetition,
+                profile = profileName, recordingLevel = level, backend = backend.ToString(), seed = settings.seed, speed = speed,
+                targetPopulation = definition.TargetPopulation,
+                csvFile = stem + ".csv", configFile = stem + ".config.json", status = "starting", cleanup = "pending",
+                experiments = new SimulationStartupProfiles.ExperimentSettings(definition.Detailed, LifecycleThermalSamplingMode.Optimized,
+                    LifecycleThermalExecutionMode.OptimizedManaged, new PassiveMovementOptions { Mode = backend, BatchSize = 64, MinimumNativeCount = 0 })
+            };
+            activeCapture = capture;
+            captureStarted = Time.realtimeSinceStartupAsDouble;
+            report.Start(capture);
+            LogCapture("loading fresh PlanetScene");
+
+            Require(!SceneManager.GetSceneByPath(ScenePath).isLoaded && Object.FindFirstObjectByType<SimulationStartupController>() == null &&
+                Object.FindFirstObjectByType<RandomMusicPlayer>() == null && Camera.allCamerasCount == 0,
+                "Benchmark startup requires the isolated PlayMode Test Runner scene.");
+            previousScene = SceneManager.GetActiveScene();
+            previousRandom = Random.state;
+            previousTimeScale = Time.timeScale;
+            globalStateOwned = true;
+            menuCleared = false;
+            Random.InitState(settings.seed);
+            SceneManager.sceneLoaded += OnSceneLoaded;
+            sceneOperation = SceneManager.LoadSceneAsync(ScenePath, LoadSceneMode.Additive);
+            Require(sceneOperation != null, "Cannot load PlanetScene from the Player build scene list.");
+            while (!sceneOperation.isDone)
+            {
+                CheckDeadline("loading PlanetScene");
+                yield return null;
+            }
+            sceneOperation = null;
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            Require(worldScene.isLoaded && worldScene == SceneManager.GetActiveScene(), "PlanetScene did not become the active world.");
+            FindWorldObjects();
+            Require(startup != null && manager != null && planet != null, "PlanetScene is missing its startup, simulation manager or generator.");
+            while (!startup.HasEnteredStartupMenu)
+            {
+                CheckDeadline("initializing the startup menu");
+                yield return null;
+            }
+            analyzer = startup.PerformanceAnalyzer;
+            Require(analyzer != null, "PlanetScene is missing its performance analyzer.");
+            ResolveProfiles();
+            Workload workload = workloads[index];
+            Camera camera = SetCamera();
+            startup.StartBenchmark(workload.profile, workload.settings, workload.profileName, capture.experiments, report.DirectoryPath, stem);
+            while (!startup.StartupComplete)
+            {
+                Require(!startup.GenerationFailed, "Planet generation failed. See the startup exception in the Console.");
+                CheckDeadline("generating the world");
+                yield return null;
+            }
+            CheckDeadline("finishing world generation");
+            Require(manager.IsInitializedForSimulation && manager.enableRendering && planet.HasRuntimeDescriptor && planet.GeodesicTopology != null &&
+                manager.SimulationSpeedMultiplier == speed && analyzer.ActiveCsvOutputPath != null,
+                "Startup completed without the initialized, rendered Geodesic workload, requested speed or active CSV.");
+
+            Require(settings.cameraDistance > planet.MaximumSurfaceRadius, "Benchmark camera distance must clear the generated terrain.");
+            capture.environment = GeodesicBenchmarkEnvironment.Read(camera, manager);
+            Require(capture.environment.gameViewWidth > 0 && capture.environment.gameViewHeight > 0, "The Game View has no render area.");
+            capture.startupRealSeconds = Time.realtimeSinceStartupAsDouble - captureStarted;
+            capture.csvFile = Path.GetFileName(analyzer.ActiveCsvOutputPath);
+            capture.configFile = Path.GetFileName(SimulationStartupController.StartupCaptureSnapshotPath(capture.csvFile));
+            Require(File.Exists(Path.Combine(report.DirectoryPath, capture.configFile)), "Startup did not write the companion configuration.");
+            Require(SimulationStartupController.SerializeSavedConfig(startup.CurrentConfig) == SimulationStartupController.SerializeSavedConfig(workload.settings),
+                "The startup controller applied a configuration different from the resolved workload.");
+            string environment = JsonUtility.ToJson(capture.environment);
+            capture.warmupSimulatedAge = smoke ? Math.Max(settings.warmupSimulatedAge, workload.settings.geodesicBiologySpawnDelaySeconds + 1) : settings.warmupSimulatedAge;
+            capture.recorderIntervalSeconds = workload.settings.performanceSummaryIntervalSeconds;
+            capture.status = "capturing";
+            report.RefreshCapture(capture);
+            LogCapture(FormattableString.Invariant($"startup complete after {capture.startupRealSeconds:F2}s. Recording {capture.csvFile}"));
+
+            int observed = 0, extraWindows = 0;
+            double real = 0, firstAge = 0;
+            bool minimaMet = false;
+            while (true)
+            {
+                CheckDeadline("warming up or collecting complete measurement windows");
+                var window = analyzer.LatestCompletedWindow;
+                if (window.Number != observed)
+                {
+                    Require(window.Number == observed + 1 && !analyzer.CsvWriteFailed && capture.environment.MatchesWindow(camera, manager, speed),
+                        "A recorder window was lost or the requested scene, speed or environment changed during capture.");
+                    observed = window.Number;
+                    if (window.SimulatedStart >= capture.warmupSimulatedAge && window.RealStart >= analyzer.CaptureStartRealTime + settings.warmupRealSeconds)
+                    {
+                        Require(window.SimulatedEnd > window.SimulatedStart, "The simulation clock stopped during a measurement window.");
+                        if (capture.firstMeasuredWindow == 0)
+                        {
+                            firstAge = window.SimulatedStart;
+                            capture.firstMeasuredWindow = window.Number;
+                        }
+                        capture.lastMeasuredWindow = window.Number;
+                        real += window.RealSeconds;
+                        if (minimaMet) extraWindows++;
+                        int count = capture.lastMeasuredWindow - capture.firstMeasuredWindow + 1;
+                        minimaMet = count >= (smoke ? 2 : 3) && real >= settings.minimumMeasuredRealSeconds &&
+                            window.SimulatedEnd >= settings.targetSimulatedAge && window.SimulatedEnd - firstAge >= settings.minimumMeasuredSimulatedSeconds;
+                        if (minimaMet && extraWindows >= (smoke ? 0 : AlignmentWindows)) break;
+                    }
+                }
+                yield return null;
+            }
+
+            // Stop the recorder before result parsing or Unity scene teardown enters the frame samples.
+            StopRecorder();
+            Require(environment == JsonUtility.ToJson(GeodesicBenchmarkEnvironment.Read(camera, manager)), "The benchmark environment changed before capture ended.");
+            string geometry = SimulationStartupController.ReadGeodesicCaptureGeometry(Path.Combine(report.DirectoryPath, capture.csvFile),
+                workload.settings, workload.profileName, capture.experiments);
+            var rows = ReadCapture();
+            GeodesicBenchmarkMeasurements.CheckBackend(rows, backend, speed, definition.Detailed);
+            var measured = MeasuredRows(rows);
+            var stats = new GeodesicBenchmarkMeasurements.Statistics(measured);
+            Require(stats.Real + 0.00005 * measured.Length >= settings.minimumMeasuredRealSeconds && stats.Steps > 0 && stats.Simulated > 0 &&
+                stats.Metrics["population_avg"] is > 0 && stats.Metrics["passive_horizontal_due_inputs"] is > 0 &&
+                stats.Metrics["simulation_ms_per_step"] is > 0,
+                "The finalized CSV has no usable simulation, population, or horizontal backend work in the measurement range.");
+            LogCapture($"capture complete. Flushed {rows.Count} CSV windows");
+            capture.status = "captured";
+            report.Finish(capture, stats);
+            foreach (object frame in ReleaseWorld()) yield return frame;
+            capture.status = "completed";
+            report.RefreshCapture(capture);
+            lastResult = new Result { capture = capture, measuredRows = measured, geometry = geometry, environment = environment };
+            activeCapture = null;
+        }
+
+        private void ResolveProfiles()
+        {
+            if (workloads != null) return;
+            var profiles = new SimulationStartupProfiles(Application.persistentDataPath);
+            var defaults = startup.SceneStartupDefaults;
+            workloads = new Workload[definitions.Length];
+            for (int i = 0; i < definitions.Length; i++)
+            {
+                var definition = definitions[i];
+                var overrides = settings.For(definition);
+                string name = string.IsNullOrEmpty(overrides?.profile) ? definition.Profile : overrides.profile;
+                SimulationStartupConfig source;
+                string original;
+                try { source = profiles.Load(name, defaults, out _, out original); }
+                catch (Exception exception) when (exception is IOException || exception is InvalidDataException || exception is ArgumentException || exception is UnauthorizedAccessException)
+                {
+                    throw new InvalidDataException($"Cannot load startup profile '{name}' for {definition.Id}. See the benchmark profile migration in the docs.", exception);
+                }
+                SimulationStartupProfiles.WriteNewJson(Path.Combine(report.DirectoryPath, definition.Id + ".original.profile.json"), original);
+                var resolved = source.Clone();
+                resolved.planetSeed = settings.seed;
+                resolved.useRandomSeed = false;
+                resolved.startPaused = false;
+                resolved.simulationSpeedMultiplier = overrides?.speedMultiplier > 0 ? overrides.speedMultiplier : definition.Speed;
+                resolved.enablePerformanceRecording = true;
+                resolved.performanceWriteCsv = true;
+                resolved.performanceAppendTimestampToCsvFileName = false;
+                if (smoke) resolved.performanceSummaryIntervalSeconds = 1;
+                resolved = startup.ResolveBenchmarkConfiguration(resolved);
+                Require(resolved.gridType == PlanetGridType.GeodesicIcosphere, $"Profile '{name}' must use Geodesic Icosphere.");
+                SimulationStartupProfiles.WriteNewJson(Path.Combine(report.DirectoryPath, definition.Id + ".resolved.json"),
+                    SimulationStartupController.SerializeSavedConfig(resolved, prettyPrint: true));
+                workloads[i] = new Workload { profileName = name, profile = source, settings = resolved };
+            }
+        }
+
+        private Camera SetCamera()
+        {
+            Camera camera = Camera.main;
+            Require(camera != null && camera.gameObject.scene == worldScene && camera.isActiveAndEnabled && camera.targetTexture == null &&
+                Camera.allCamerasCount == 1, "PlanetScene requires one enabled main camera rendering to the Game View.");
+            var orbit = camera.GetComponent<CameraRotation>();
+            if (orbit != null) orbit.enabled = false;
+            Vector3 center = planet.transform.position;
+            Vector3 offset = Quaternion.Euler(settings.cameraPitch, settings.cameraYaw, 0) * Vector3.back * settings.cameraDistance;
+            camera.transform.SetPositionAndRotation(center + offset, Quaternion.LookRotation(-offset, Vector3.up));
+            return camera;
+        }
+
+        private void CheckDeadline(string phase)
+        {
+            if (Time.realtimeSinceStartupAsDouble - captureStarted >= settings.maximumCaptureRealSeconds)
+                throw new TimeoutException($"{activeCapture.workload} {activeCapture.backend} repetition {activeCapture.repetition} timed out {phase} after {settings.maximumCaptureRealSeconds}s.");
+        }
+
+        private void StopRecorder()
+        {
+            if (analyzer == null) return;
+            activeCapture.completeWindows = analyzer.LatestCompletedWindow.Number;
+            activeCapture.elapsedRealSeconds = Time.realtimeSinceStartupAsDouble - captureStarted;
+            analyzer.enabled = false;
+            if (!string.IsNullOrEmpty(analyzer.CsvOutputPath))
+            {
+                activeCapture.csvFile = Path.GetFileName(analyzer.CsvOutputPath);
+                activeCapture.configFile = Path.GetFileName(SimulationStartupController.StartupCaptureSnapshotPath(activeCapture.csvFile));
+            }
+        }
+
+        private List<GeodesicBenchmarkMeasurements.Row> ReadCapture()
+        {
+            Require(analyzer != null && !analyzer.CsvWriteFailed, "The recorder could not flush the benchmark CSV.");
+            return GeodesicBenchmarkMeasurements.Read(Path.Combine(report.DirectoryPath, activeCapture.csvFile), activeCapture.completeWindows);
+        }
+
+        private GeodesicBenchmarkMeasurements.Row[] MeasuredRows(List<GeodesicBenchmarkMeasurements.Row> rows) =>
+            activeCapture.firstMeasuredWindow == 0 ? Array.Empty<GeodesicBenchmarkMeasurements.Row>() :
+                rows.Where(row => row.Number >= activeCapture.firstMeasuredWindow && row.Number <= activeCapture.lastMeasuredWindow).ToArray();
+
+        private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            if (scene.path != ScenePath || mode != LoadSceneMode.Additive) return;
+            worldScene = scene;
+            SceneManager.SetActiveScene(scene);
+        }
+
+        private void FindWorldObjects()
+        {
+            startup = Object.FindFirstObjectByType<SimulationStartupController>();
+            manager = Object.FindFirstObjectByType<ReplicatorManager>();
+            planet = Object.FindFirstObjectByType<PlanetGenerator>();
+            music = Object.FindFirstObjectByType<RandomMusicPlayer>();
+        }
+
+        private void ReturnToMenu()
+        {
+            if (startup == null || menuCleared) return;
+            startup.ExitToMainMenu();
+            menuCleared = true;
+            Require((manager == null || (!manager.IsInitializedForSimulation && manager.GeodesicPassiveMovementCapture == null)) &&
+                (planet == null || !planet.HasRuntimeDescriptor) && (analyzer == null || !analyzer.isActiveAndEnabled),
+                "The startup menu did not release the simulation, generated world and recorder.");
+        }
+
+        private IEnumerable<object> ReleaseWorld()
+        {
+            double deadline = Time.realtimeSinceStartupAsDouble + 120;
+            if (sceneOperation != null && !unloading)
+            {
+                foreach (object frame in WaitForCleanup(sceneOperation, deadline)) yield return frame;
+                sceneOperation = null;
+                if (worldScene.isLoaded) FindWorldObjects();
+            }
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            Exception menuFailure = null;
+            try { ReturnToMenu(); }
+            catch (Exception exception) { menuFailure = exception; }
+            if (previousScene.isLoaded) SceneManager.SetActiveScene(previousScene);
+            if (music != null) Object.Destroy(music.gameObject);
+            if (worldScene.isLoaded && sceneOperation == null)
+            {
+                sceneOperation = SceneManager.UnloadSceneAsync(worldScene);
+                unloading = true;
+                Require(sceneOperation != null, "Unity refused to unload the benchmark scene.");
+            }
+            if (sceneOperation != null)
+            {
+                foreach (object frame in WaitForCleanup(sceneOperation, deadline)) yield return frame;
+                sceneOperation = null;
+            }
+            while (music != null)
+            {
+                if (Time.realtimeSinceStartupAsDouble >= deadline) throw new TimeoutException("The benchmark audio object did not finish destruction.");
+                yield return null;
+            }
+            Require(!worldScene.isLoaded && music == null && startup == null && planet == null && manager == null && analyzer == null,
+                "An owned scene object survived benchmark teardown.");
+            if (globalStateOwned)
+            {
+                unloadUnusedAssets ??= Resources.UnloadUnusedAssets();
+                foreach (object frame in WaitForCleanup(unloadUnusedAssets, deadline)) yield return frame;
+                unloadUnusedAssets = null;
+            }
+            RestoreGlobals();
+            worldScene = default;
+            unloading = false;
+            if (activeCapture != null)
+            {
+                activeCapture.cleanup = menuFailure == null ? "completed" : "scene unloaded after menu cleanup error";
+                LogCapture(activeCapture.cleanup);
+            }
+            if (menuFailure != null) throw new InvalidOperationException("The world scene was unloaded after menu teardown failed.", menuFailure);
+        }
+
+        private static IEnumerable<object> WaitForCleanup(AsyncOperation operation, double deadline)
+        {
+            while (!operation.isDone)
+            {
+                if (Time.realtimeSinceStartupAsDouble >= deadline) throw new TimeoutException("Unity scene or asset cleanup exceeded 120 real seconds.");
+                yield return null;
+            }
+        }
+
+        public void Interrupt(string reason)
+        {
+            if (ended || interrupted) return;
+            interrupted = true;
+            if (activeCapture != null)
+            {
+                activeCapture.status = "incomplete";
+                activeCapture.failure = reason;
+                GeodesicBenchmarkMeasurements.Statistics statistics = null;
+                try
+                {
+                    StopRecorder();
+                    if (activeCapture.metrics == null && analyzer != null && File.Exists(Path.Combine(report.DirectoryPath, activeCapture.csvFile)))
+                        statistics = new GeodesicBenchmarkMeasurements.Statistics(MeasuredRows(ReadCapture()));
+                }
+                catch (Exception exception) { activeCapture.failure += " Partial CSV summary failed. " + exception.Message; }
+                try { report.Finish(activeCapture, statistics); }
+                catch (Exception exception) { Debug.LogWarning($"{Tag} Could not save partial capture summary. {exception.Message}"); }
+            }
+            try { report.End("incomplete", reason); }
+            catch (Exception exception) { Debug.LogWarning($"{Tag} Could not checkpoint campaign failure. {exception.Message}"); }
+            Debug.LogWarning($"{Tag} Campaign incomplete. {reason} Output {report.DirectoryPath}");
+        }
+
+        public IEnumerable<object> CleanUpInterrupted()
+        {
+            if (ended) yield break;
+            Interrupt("The test ended before the campaign completed. See the Test Runner result.");
+            try
+            {
+                foreach (object frame in ReleaseWorld()) yield return frame;
+            }
+            finally
+            {
+                RestoreGlobals();
+                if (activeCapture != null)
+                {
+                    if (activeCapture.cleanup == "pending") activeCapture.cleanup = "unconfirmed";
+                    report.RefreshCapture(activeCapture);
+                }
+            }
+        }
+
+        public void Unsubscribe()
+        {
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            Application.quitting -= OnQuitting;
+#if UNITY_EDITOR
+            EditorApplication.playModeStateChanged -= OnPlayModeChanged;
+#endif
+        }
+
+        private void RestoreGlobals()
+        {
+            if (!globalStateOwned) return;
+            Random.state = previousRandom;
+            Time.timeScale = previousTimeScale;
+            globalStateOwned = false;
+        }
+
+        private void OnQuitting()
+        {
+            if (!ended)
+            {
+                Interrupt("Play Mode or the standalone Player stopped during the campaign.");
+                try
+                {
+                    ReturnToMenu();
+                    if (activeCapture != null && activeCapture.cleanup == "pending")
+                    {
+                        activeCapture.cleanup = menuCleared ? "menu cleared during exit" : "unconfirmed during exit";
+                        report.RefreshCapture(activeCapture);
+                    }
+                }
+                catch (Exception exception) { Debug.LogWarning($"{Tag} World cleanup during exit was incomplete. {exception.Message}"); }
+                finally { RestoreGlobals(); }
+            }
+            Unsubscribe();
+        }
+
+#if UNITY_EDITOR
+        private void OnPlayModeChanged(PlayModeStateChange state)
+        {
+            if (state == PlayModeStateChange.ExitingPlayMode) OnQuitting();
+        }
+#endif
+
+        private void LogCapture(string message) => Debug.Log($"{Tag} {activeCapture.workloadIndex}/{activeCapture.workloadCount} {activeCapture.workload} " +
+            $"{activeCapture.backend} repetition {activeCapture.repetition} {message}. Output {report.DirectoryPath}");
+
+        private static void Require(bool condition, string message)
+        {
+            if (!condition) throw new InvalidOperationException(message);
+        }
+    }
+}

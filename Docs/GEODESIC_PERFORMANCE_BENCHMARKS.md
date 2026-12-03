@@ -1,6 +1,73 @@
-# Geodesic performance baselines and manual benchmarks
+# Geodesic performance baselines and benchmarks
 
 The November 30, 2026 Ryzen 7 5700X **Optimized Managed** captures are the provisional active software baseline for P2 passive movement. The November 27–29 campaign remains the post-P1 baseline, and the Ryzen 7 2700 results remain historical hardware and P0/P1 evidence. Formal repeated-run acceptance remains open. [Performance roadmap](GEODESIC_PERFORMANCE_ROADMAP.md) · [Earlier P0 measurements](GEODESIC_PERFORMANCE_ROADMAP.md#preliminary-user-run-p0-measurements)
+
+## Automated P2 benchmarks
+
+Open **Window → General → Test Runner → PlayMode**. Expand **SimulaVit.PlayModeTests → GeodesicPerformanceBenchmarkTests**, select one method by name, and click **Run Selected**. Start with **RunSmokeBenchmark**. It runs a short A1000 Reference/Parallel pair through generation, founder arrival, horizontal dispatch, CSV finalization and world unload. Use it to verify the workflow before launching a long campaign.
+
+All nine methods are explicit and use the `SimulaVitPerformanceBenchmarks` category. Unity Test Framework **1.6.0** sends an exact method-name filter for a selected leaf and skips explicit tests on unfiltered **Run All**. Use the category to find the fixture and select the specific method to run. The two campaign methods schedule every workload internally.
+
+| Test Runner entry | Default source profile | Speed | Recording |
+| --- | --- | ---: | --- |
+| `RunP2_A10000_Basic` | `A_10000_Basic` | 10× | Basic |
+| `RunP2_A10000_Detailed` | `A_10000_Basic` | 10× | Detailed |
+| `RunP2_A1000` | `A_1000_Basic` | 10× | Basic |
+| `RunP2_D2_11000` | `D2_10000_Mixed` | 10× | Basic |
+| `RunP2_D2_33000` | `D2_30000_Mixed` | 1× | Basic |
+| `RunP2_C10000` | `C_10000_Active_Chemotaxis` | 10× | Basic |
+
+`RunP2_ScreeningCampaign` runs these six pairs in table order. `RunP2_FormalAcceptanceCampaign` runs eight pairs by default, with three A10000 Basic pairs in total. The order alternates between Reference Managed first and Burst Parallel first across repetitions. Both use Optimized thermal sampling, Optimized Managed lifecycle thermal execution, native minimum zero, parallel batch size 64 and fixed seed 283. Each capture generates a fresh `PlanetScene` world through New Game startup, with ordinary rendering, HUD, telemetry and generation caches. The main camera is fixed at pitch 15°, yaw 0° and distance 24 scene units by default. Orbit input is locked while the camera renders normally.
+
+### Benchmark profile migration
+
+The table gives the exact base filenames under `Application.persistentDataPath/StartupProfiles`. A10000 Basic and Detailed share the existing A10000 profile. Detailed is applied as a recording override. To install copies from another machine, copy the `.profile.json` files to the folder opened by **New Game → Profiles → Open Profiles Folder**. If the files are unavailable, use the common settings and workload definitions below to create them in New Game.
+
+To save speed in an existing benchmark definition, turn off **Save last-used configuration automatically**, load the named benchmark profile, set **New Game → Planet → Simulation speed multiplier** to the table value, then use **Profiles → Save As** with a new name. Use **Save** only when deliberately updating a dedicated benchmark profile. A saved Detailed copy can include session experiment settings for manual use. When using copies with new names, map their names in `benchmark-settings.json`. Keep the biological values from the benchmark definitions, including Hydrogen → Fermentation **0.02**. The runner reads the original profiles without saving to them and applies the table speeds in memory even when older profiles omit the new field.
+
+### Campaign settings and mature windows
+
+Create `BenchmarkResults/benchmark-settings.json` under `Application.persistentDataPath` to override defaults. Fields omitted from the top-level object use the built-in values. A workload override can point to any compatible named Geodesic profile and can specify a supported positive `speedMultiplier`. An omitted or zero override speed uses the table speed. `includeBurstSequential` adds a third capture per pair and a separate comparison against Reference. Set `revision` to the Git SHA and working-tree description for the run.
+
+For example, use the following file with **RunP2_D2_33000** for a mature campaign. Remove or change the file before returning to the early screening matrix. An example mapping is included for a separately saved A10000 Detailed profile. Omit the mapping unless that profile exists.
+
+```json
+{
+  "seed": 283,
+  "warmupSimulatedAge": 900,
+  "warmupRealSeconds": 5,
+  "targetSimulatedAge": 1100,
+  "minimumMeasuredSimulatedSeconds": 100,
+  "minimumMeasuredRealSeconds": 60,
+  "maximumCaptureRealSeconds": 7200,
+  "repetitions": 3,
+  "includeBurstSequential": false,
+  "cameraPitch": 15,
+  "cameraYaw": 0,
+  "cameraDistance": 24,
+  "guardRegressionPercent": 5,
+  "revision": "",
+  "workloads": [
+    { "id": "A10000_Detailed", "profile": "A_10000_Detailed", "speedMultiplier": 10 }
+  ]
+}
+```
+
+The workload IDs are `A10000_Basic`, `A10000_Detailed`, `A1000_Basic`, `D2_11000`, `D2_33000` and `C10000_Active`. Settings apply to the selected test. The default screen uses a warm-up of 40 simulated seconds and five real seconds, an end age of at least 350 simulated seconds, and at least three complete windows and 60 measured real seconds per capture. The default measured simulated-duration minimum is zero. Generation, warm-up and capture share a per-capture timeout of 3,600 unscaled real seconds. Allow longer for slow cache misses or mature stress captures. Each non-smoke capture records two additional full windows so that trimming to a shared age range can retain enough data. World cleanup has its own 120-second wait budget. A synchronous Unity generation stage must return before the runner can observe a timeout.
+
+### Results, interruption and timing acceptance
+
+Results are written under `Application.persistentDataPath/BenchmarkResults/<campaign-id>/`. On Windows the root is `%USERPROFILE%\AppData\LocalLow\DominikThomas\SimulaVit\BenchmarkResults`. Search the Console for `[SimulaVitBenchmark]` to find the directory and see startup, capture and cleanup progress for each backend. The campaign manifest records settings and capture status. The directory also holds original and resolved profiles, raw CSVs with companion configuration snapshots, per-capture summaries, `paired-comparisons.csv` and `campaign-summary.md`.
+
+- **Completed** means the expected backend processed horizontal inputs, the recorder flushed the valid CSV and configuration, and the owned world was cleaned up. Native success requires actual compiled-backend counters and zero fallback. Regressions and ecological mismatches remain in the reports.
+- **Incomplete** identifies interrupted runs, timeouts and infrastructure failures. The runner stops at the failure and checkpoints any available partial CSV and summary. In Editor, use **Cancel Run**. For a test Player, quit it normally. Unity shutdown can interrupt asynchronous cleanup, so check the cleanup field. After a forced process stop, a **running** manifest or **starting** capture indicates an interrupted run. Earlier files and flushed raw rows remain available.
+- The raw CSV starts when the generated world is ready and includes warm-up and any flushed partial tail. The summary records the first and last eligible complete row numbers. Pairing uses full windows within the shared simulated-age interval, checks at least 90% span overlap, and requires the configured duration and age on both sides. Nominal population (±10%), paired population (5%), and paired locomotion and metabolic shares (5 percentage points) qualify comparisons. A workloads require at least 95% hydrogenotrophs and 95% passive locomotion. The C workload needs at least 60% active locomotion with sensing and integration, and each D2 workload needs at least two metabolisms at 5% each. Review the actual population bands when a target is unattained.
+- `paired-comparisons.csv` includes both age ranges, weighted work and timing metrics, composition, and candidate percentage change. The summary shows cost savings with the opposite sign. Simulation CPU ms/step is step weighted, stage timings are reconstructed from frame-weighted elapsed time, and frame/GC metrics use their own sample counts. Frame-time tails are reported as the range of individual window P95 values. Raw CSVs are the primary evidence.
+- Formal timing requires three qualified A10000 Basic pairs, at least 15% lower total passive cost on each, and a whole-step gain exceeding the spread of repeated Reference runs. The report screens small, active and mixed guards for step and passive cost regressions using `guardRegressionPercent`, with 5% as a provisional review threshold. Review frame tails, GC, retained memory and uncertain guards separately. Numerical acceptance, long-horizon drift, resource conservation and multi-seed ecology remain separate acceptance work. [P2 acceptance contract](GeodesicPassiveHorizontalExperiment.md#approved-numerical-contract)
+
+Use a fixed Game View size, graphics API, Quality preset, VSync and frame-rate settings. Keep the Editor focused on the same view during both captures, and leave the in-game controls untouched. Keep Deep Profile and allocation call stacks off. The per-capture environment records the actual Unity version, Editor or Player context, graphics and display state, camera, quality, Burst state and hardware. For a standalone comparison, use the **Player** tab with the active standalone build target, select the same explicit method and click **Run Selected**. Use a graphical, Burst-enabled Development test Player with `PlanetScene` and the named profiles available in its persistent data path. Keep Editor and Player evidence in separate series.
+
+Before interpreting automated timing against the prior manual baseline, make an A10000 Basic manual pair on the same revision and machine. Use the stored profile and match the frame cap, quality, viewport, telemetry, recorder interval, camera pose and speed. Compare the same post-warm-up simulated ages and population, then record the observed Test Runner overhead or difference. Review both sets of raw captures before combining evidence. Smoke timings are intended for workflow checks.
 
 ## Hardware and project configuration
 

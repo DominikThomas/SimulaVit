@@ -108,12 +108,19 @@ internal sealed class SimulationStartupProfiles
     public void Overwrite(string name, SimulationStartupConfig config, ExperimentSettings? experimentSettings)
     {
         string path = GetExistingPath(name);
-        Read(path, null, out _);
+        Read(File.ReadAllText(path), null, out _);
         WriteJson(path, Serialize(config, experimentSettings), replace: true);
     }
 
     public SimulationStartupConfig Load(string name, SimulationStartupConfig fallback, out ExperimentSettings? experimentSettings) =>
-        Read(GetExistingPath(name), fallback, out experimentSettings);
+        Load(name, fallback, out experimentSettings, out _);
+
+    internal SimulationStartupConfig Load(string name, SimulationStartupConfig fallback, out ExperimentSettings? experimentSettings,
+        out string originalJson)
+    {
+        originalJson = File.ReadAllText(GetExistingPath(name));
+        return Read(originalJson, fallback, out experimentSettings);
+    }
 
     public void Rename(string name, string newName)
     {
@@ -186,11 +193,11 @@ internal sealed class SimulationStartupProfiles
             experimentSettings = experimentSettings.GetValueOrDefault()
         }, true);
 
-    private static SimulationStartupConfig Read(string path, SimulationStartupConfig fallback, out ExperimentSettings? experiments)
+    private static SimulationStartupConfig Read(string json, SimulationStartupConfig fallback, out ExperimentSettings? experiments)
     {
         try
         {
-            var file = JsonUtility.FromJson<ProfileFile>(File.ReadAllText(path));
+            var file = JsonUtility.FromJson<ProfileFile>(json);
             if (file == null || file.profileVersion == 0 || string.IsNullOrWhiteSpace(file.configurationJson))
                 throw new InvalidDataException("This file is missing its startup profile data.");
             if (file.profileVersion != ProfileVersion)

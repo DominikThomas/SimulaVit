@@ -93,7 +93,6 @@ public partial class SimulationStartupController : MonoBehaviour
     private StartupUiState startupUiState;
     private IReadOnlyList<SimulationSaveLoadService.SaveFileInfo> cachedSaveFiles = Array.Empty<SimulationSaveLoadService.SaveFileInfo>();
     private string startScreenStatusMessage;
-    private int resumeStepsPerFrame = 1;
     private bool startupComplete;
     private bool applyingConfig;
     private bool generationFailed;
@@ -217,7 +216,7 @@ public partial class SimulationStartupController : MonoBehaviour
             defaults.geodesicFounderOngoingMeanIntervalSeconds = replicatorManager.geodesicFounderOngoingMeanIntervalSeconds;
             defaults.biology ??= new SimulationStartupBiologyConfig();
             defaults.biology.Capture(replicatorManager);
-            resumeStepsPerFrame = Mathf.Max(1, replicatorManager.ConfiguredSimulationStepsPerFrame);
+            defaults.simulationSpeedMultiplier = Mathf.Max(1, replicatorManager.ConfiguredSimulationStepsPerFrame);
         }
         if (ventVisualizer != null) defaults.ventVisuals = ventVisualizer.CaptureVisualSettings().Normalized();
         CaptureAdditionalSceneDefaults();
@@ -281,6 +280,7 @@ public partial class SimulationStartupController : MonoBehaviour
     private void ShowMainMenu()
     {
         startupUiState = StartupUiState.MainMenu;
+        hasEnteredStartupMenu = true;
         startScreenStatusMessage = null;
         IsSetupActive = !startupComplete || returningToMainMenu;
 
@@ -452,6 +452,7 @@ public partial class SimulationStartupController : MonoBehaviour
         destination.planetSeed = source.planetSeed;
         destination.useRandomSeed = source.useRandomSeed;
         destination.gridType = source.gridType;
+        destination.simulationSpeedMultiplier = source.simulationSpeedMultiplier;
         destination.cubeSphereResolution = source.cubeSphereResolution;
         destination.axisTiltDegrees = source.axisTiltDegrees;
         destination.dayLengthSeconds = source.dayLengthSeconds;
@@ -615,7 +616,7 @@ public partial class SimulationStartupController : MonoBehaviour
 
     private void CompleteGeneratedStartup(bool keepPaused, int configuredSeed, bool configuredUseRandomSeed, bool modifiedSinceProfile)
     {
-        int targetSteps = keepPaused ? 0 : Mathf.Max(1, resumeStepsPerFrame);
+        int targetSteps = InitialRequestedMultiplier(currentConfig, keepPaused, defaults.simulationSpeedMultiplier);
         replicatorManager?.SetSimulationTiming(targetSteps);
         simulationPipeline?.SetSimulationStepsPerFrame(targetSteps);
         FindFirstObjectByType<SimulationSpeedController>()?.RefreshFromSimulationTiming();
@@ -652,7 +653,8 @@ public partial class SimulationStartupController : MonoBehaviour
         replicatorManager?.SetPerformanceAnalyzer(performanceAnalyzer);
         performanceAnalyzer.BeginCapture(currentConfig.performanceWriteCsv, currentConfig.performanceLogSummaryToConsole,
             currentConfig.performanceSummaryIntervalSeconds, currentConfig.performanceAppendTimestampToCsvFileName,
-            detailedGeodesicProfiling && planetGenerator != null && planetGenerator.CurrentGridType == PlanetGridType.GeodesicIcosphere);
+            detailedGeodesicProfiling && planetGenerator != null && planetGenerator.CurrentGridType == PlanetGridType.GeodesicIcosphere,
+            captureOutputDirectory, captureOutputStem);
     }
 
     private void StopPerformanceCapture()
@@ -1187,12 +1189,16 @@ public partial class SimulationStartupController : MonoBehaviour
         builder.AppendLine($"Biology startup parameters (mode={config.gridType}; legacy-only values remain inactive in geodesic): {JsonUtility.ToJson(config.biology)}");
         builder.AppendLine($"Initial Spawn Count: {config.initialSpawnCount}");
         builder.AppendLine($"Start Paused: {startPaused}");
+        builder.AppendLine($"Simulation speed multiplier: {config.simulationSpeedMultiplier}x");
         builder.AppendLine($"Saved Config Path: {SavedStartupConfigPath}");
         Debug.Log(builder.ToString());
     }
 
     internal static string SerializeSavedConfig(SimulationStartupConfig config, bool prettyPrint = false) =>
         JsonUtility.ToJson(SavedStartupConfig.FromConfig(config), prettyPrint);
+
+    internal static int InitialRequestedMultiplier(SimulationStartupConfig config, bool startPaused, float legacyMultiplier) =>
+        startPaused ? 0 : SimulationSpeedController.NormalizeStartupMultiplier(config.simulationSpeedMultiplier, legacyMultiplier);
 
     [Serializable]
     private sealed class SavedStartupConfigHeader
@@ -1214,6 +1220,8 @@ public partial class SimulationStartupController : MonoBehaviour
     {
         SimulationStartupConfig authoritativeFallback = fallback ?? new SimulationStartupConfig();
         SavedStartupConfig saved = SavedStartupConfig.FromDefaults(authoritativeFallback);
+        // A missing speed follows the old unpaused scene startup speed.
+        saved.simulationSpeedMultiplier = SimulationSpeedController.LegacyStartupMultiplier(authoritativeFallback.simulationSpeedMultiplier);
         // Startup files without availability fields retain the previously reachable biology.
         // JSON overwrite preserves explicit empty masks.
         saved.geodesicMetabolismMask = GeodesicBiologyAvailability.CoreMetabolisms;
@@ -1309,6 +1317,7 @@ public partial class SimulationStartupController : MonoBehaviour
         public float mutationGateMinCH4;
         public float mutationGateMinO2ForAerobes;
         public bool startPaused;
+        public float simulationSpeedMultiplier;
         public float approximateThermalIntervalSeconds;
         public float geodesicResourceTransportIntervalSeconds;
         public float chemistryTelemetryIntervalSimSeconds;
@@ -1396,6 +1405,7 @@ public partial class SimulationStartupController : MonoBehaviour
                 mutationGateMinCH4 = config.biology?.mutationGateMinCH4 ?? 0.001f,
                 mutationGateMinO2ForAerobes = config.biology?.mutationGateMinO2ForAerobes ?? 0.01f,
                 startPaused = config.startPaused,
+                simulationSpeedMultiplier = config.simulationSpeedMultiplier,
                 approximateThermalIntervalSeconds = config.approximateThermalIntervalSeconds,
                 geodesicResourceTransportIntervalSeconds = config.geodesicResourceTransportIntervalSeconds,
                 chemistryTelemetryIntervalSimSeconds = config.chemistryTelemetryIntervalSimSeconds,
@@ -1487,6 +1497,7 @@ public partial class SimulationStartupController : MonoBehaviour
             if (version >= 4) { config.ventClustering = ventClustering; config.terrestrialVentFraction = terrestrialVentFraction; }
             config.initialSpawnCount = initialSpawnCount;
             config.startPaused = startPaused;
+            config.simulationSpeedMultiplier = simulationSpeedMultiplier;
             config.approximateThermalIntervalSeconds = approximateThermalIntervalSeconds;
             config.geodesicResourceTransportIntervalSeconds = geodesicResourceTransportIntervalSeconds;
             config.chemistryTelemetryIntervalSimSeconds = version >= 5 ? chemistryTelemetryIntervalSimSeconds : config.chemistryTelemetryIntervalSimSeconds;

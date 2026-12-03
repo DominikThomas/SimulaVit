@@ -33,6 +33,7 @@ public class SimulationStartupProfilesTests
             geodesicFounderEmergenceMode = GeodesicFounderEmergenceMode.Gradual,
             geodesicFounderOngoingEmergence = true,
             initialSpawnCount = 337,
+            simulationSpeedMultiplier = 10f,
             enablePerformanceRecording = true,
             performanceSummaryIntervalSeconds = 7f,
             performanceAppendTimestampToCsvFileName = false
@@ -56,6 +57,7 @@ public class SimulationStartupProfilesTests
         Assert.That(loaded.biology.geodesicAvailability.locomotionMask, Is.Zero);
         Assert.That(loaded.biology.hydrogenToFermentationMutationChance, Is.EqualTo(0.02f));
         Assert.That(loaded.biology.fermentationEnergyPerTick, Is.EqualTo(0.091f));
+        Assert.That(loaded.simulationSpeedMultiplier, Is.EqualTo(10f));
         Assert.That(experiments.HasValue, Is.False);
         SimulationStartupController.NormalizeAtmosphereComposition(loaded);
         Assert.That(SimulationStartupController.SerializeSavedConfig(loaded),
@@ -141,6 +143,7 @@ public class SimulationStartupProfilesTests
         const string oldConfig = "{\"version\":6,\"atmosphericN2Bar\":2,\"atmosphericCO2Bar\":0.5}";
         File.WriteAllText(ProfilePath("Historical"), JsonUtility.ToJson(new HistoricalProfile { configurationJson = oldConfig }));
         var fallback = new SimulationStartupConfig();
+        fallback.simulationSpeedMultiplier = 2f;
         fallback.biology.hydrogenToFermentationMutationChance = 0.027f;
 
         var loaded = profiles.Load("Historical", fallback, out _);
@@ -150,6 +153,7 @@ public class SimulationStartupProfilesTests
         Assert.That(loaded.biology.geodesicAvailability.metabolismMask, Is.EqualTo(GeodesicBiologyAvailability.CoreMetabolisms));
         Assert.That(loaded.biology.geodesicAvailability.locomotionMask, Is.EqualTo(GeodesicBiologyAvailability.AllLocomotions));
         Assert.That(loaded.biology.hydrogenToFermentationMutationChance, Is.EqualTo(0.027f));
+        Assert.That(loaded.simulationSpeedMultiplier, Is.EqualTo(2f));
     }
 
     [Test]

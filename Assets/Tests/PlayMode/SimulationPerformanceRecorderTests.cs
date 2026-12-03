@@ -116,7 +116,10 @@ public sealed class SimulationPerformanceRecorderTests
                 manager.GeodesicLifecycleThermalMode, manager.GeodesicLifecycleThermalExecutionMode,
                 manager.GeodesicPassiveMovementCapture?.Options);
             snapshotPath = SimulationStartupController.StartupCaptureSnapshotPath(path);
-            var configuration = new SimulationStartupConfig { gridType = PlanetGridType.GeodesicIcosphere };
+            var configuration = new SimulationStartupConfig
+            {
+                gridType = PlanetGridType.GeodesicIcosphere, simulationSpeedMultiplier = 10f, startPaused = true
+            };
             SimulationStartupController.WriteStartupCaptureSnapshot(path, configuration, 283, false, null, false, experiments);
             for (int i = 0; i < 3; i++) yield return null;
             // Inject a window delta, independently of whether Burst is available to this recorder fixture.
@@ -161,6 +164,8 @@ public sealed class SimulationPerformanceRecorderTests
             string expectedMode = detailed ? "ReferenceManaged" : "OptimizedManaged";
             Assert.That(row[System.Array.IndexOf(header, "lifecycle_thermal_execution_mode")], Is.EqualTo(expectedMode));
             string json = System.IO.File.ReadAllText(snapshotPath);
+            Assert.That(json, Does.Contain("\"initialRequestedSimulationSpeedMultiplier\": 0"));
+            Assert.That(json, Does.Match("\"simulationSpeedMultiplier\"\\s*:\\s*10(?:\\.0+)?\\s*[,}]"));
             Assert.That(json, Does.Contain($"\"lifecycleThermalExecutionMode\": \"{expectedMode}\""));
             Assert.That(row[System.Array.IndexOf(header, "passive_movement_execution_mode")], Is.EqualTo("BurstParallel"));
             Assert.That(json, Does.Contain("\"passiveMovementExecutionMode\": \"BurstParallel\""));

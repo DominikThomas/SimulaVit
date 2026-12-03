@@ -1,0 +1,204 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using UnityEngine;
+
+internal sealed class GeodesicBenchmarkReport
+{
+    [Serializable]
+    internal sealed class Capture
+    {
+        public string workload, recordingLevel, profile, backend, csvFile, configFile, status, failure, cleanup;
+        public int workloadIndex, workloadCount, repetition, seed, speed, targetPopulation;
+        public int completeWindows, firstMeasuredWindow, lastMeasuredWindow;
+        public double startupRealSeconds, elapsedRealSeconds, simulatedStart, simulatedEnd, realSeconds, warmupSimulatedAge;
+        public float recorderIntervalSeconds;
+        public SimulationStartupProfiles.ExperimentSettings experiments;
+        public GeodesicBenchmarkEnvironment environment;
+        public Metric[] metrics;
+    }
+
+    [Serializable]
+    internal sealed class Metric
+    {
+        public string name;
+        public double value;
+    }
+
+    [Serializable]
+    private sealed class Manifest
+    {
+        public int version = 1;
+        public string id, entry, status, failure, startedUtc, updatedUtc;
+        public string[] workloads;
+        public GeodesicBenchmarkSettings settings;
+        public List<Capture> captures = new();
+    }
+
+    private readonly Manifest manifest;
+    private readonly bool smoke, formal;
+    private readonly List<(Capture Reference, Capture Candidate, GeodesicBenchmarkMeasurements.Comparison Comparison)> comparisons = new();
+    private const string PairFile = "paired-comparisons.csv";
+
+    public readonly string DirectoryPath;
+
+    public GeodesicBenchmarkReport(string root, string entry, GeodesicBenchmarkWorkload[] workloads,
+        GeodesicBenchmarkSettings settings, bool smoke, bool formal)
+    {
+        this.smoke = smoke;
+        this.formal = formal;
+        string id = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) + "_" + entry + "_" + Guid.NewGuid().ToString("N");
+        DirectoryPath = Path.Combine(root, id);
+        Directory.CreateDirectory(DirectoryPath);
+        manifest = new Manifest
+        {
+            id = id, entry = entry, startedUtc = DateTime.UtcNow.ToString("O"), status = "running", settings = settings,
+            workloads = workloads.Select(workload => workload.Id).ToArray()
+        };
+        File.WriteAllText(Path.Combine(DirectoryPath, PairFile), "workload,repetition,candidate_backend,qualification,reference_csv,candidate_csv," +
+            "reference_first_window,reference_last_window,candidate_first_window,candidate_last_window,reference_sim_start,reference_sim_end," +
+            "candidate_sim_start,candidate_sim_end,metric,reference,candidate,candidate_change_percent\n");
+        Save();
+    }
+
+    public void Start(Capture capture)
+    {
+        manifest.captures.Add(capture);
+        Save();
+    }
+
+    public void Finish(Capture capture, GeodesicBenchmarkMeasurements.Statistics statistics)
+    {
+        if (statistics != null && statistics.Rows.Length > 0)
+        {
+            capture.simulatedStart = statistics.Start;
+            capture.simulatedEnd = statistics.End;
+            capture.realSeconds = statistics.Real;
+            capture.metrics = statistics.Metrics.Where(metric => metric.Value.HasValue)
+                .Select(metric => new Metric { name = metric.Key, value = metric.Value.Value }).ToArray();
+        }
+        RefreshCapture(capture);
+    }
+
+    public void RefreshCapture(Capture capture)
+    {
+        Replace(Path.GetFileNameWithoutExtension(capture.csvFile) + ".summary.json", JsonUtility.ToJson(capture, true));
+        Save();
+    }
+
+    public void Pair(Capture reference, Capture candidate, GeodesicBenchmarkMeasurements.Comparison comparison)
+    {
+        comparisons.Add((reference, candidate, comparison));
+        var a = comparison.Reference;
+        var b = comparison.Candidate;
+        var metrics = a.Metrics.Keys.Union(b.Metrics.Keys).ToArray();
+        string prefix = string.Join(",", reference.workload, reference.repetition.ToString(CultureInfo.InvariantCulture), candidate.backend,
+            Csv(comparison.Qualification), reference.csvFile, candidate.csvFile, First(a), Last(a), First(b), Last(b),
+            StartAge(a), EndAge(a), StartAge(b), EndAge(b)) + ",";
+        var text = new StringBuilder();
+        if (metrics.Length == 0) text.Append(prefix).AppendLine(",,,");
+        foreach (string metric in metrics)
+        {
+            a.Metrics.TryGetValue(metric, out double? x);
+            b.Metrics.TryGetValue(metric, out double? y);
+            double? change = x is > 0 && y.HasValue ? (y.Value - x.Value) / x.Value * 100 : null;
+            text.Append(prefix).Append(metric).Append(',').Append(Number(x)).Append(',').Append(Number(y)).Append(',').AppendLine(Number(change));
+        }
+        File.AppendAllText(Path.Combine(DirectoryPath, PairFile), text.ToString());
+        Save();
+    }
+
+    public void End(string status, string failure = null)
+    {
+        manifest.status = status;
+        manifest.failure = failure;
+        Save();
+    }
+
+    private void Save()
+    {
+        manifest.updatedUtc = DateTime.UtcNow.ToString("O");
+        Replace("campaign-manifest.json", JsonUtility.ToJson(manifest, true));
+        var summary = new StringBuilder("# SimulaVit benchmark results\n\n");
+        summary.AppendLine($"**{manifest.entry}** · Infrastructure status **{manifest.status}** · Seed **{manifest.settings.seed}**");
+        if (!string.IsNullOrEmpty(manifest.failure)) summary.AppendLine().AppendLine(manifest.failure);
+        summary.AppendLine().AppendLine(PerformanceStatus());
+        summary.AppendLine().AppendLine("| Workload | Repetition | Backend | Capture | Cleanup | Measured age (sim s) | Measured real s |")
+            .AppendLine("| --- | ---: | --- | --- | --- | --- | ---: |");
+        foreach (Capture capture in manifest.captures)
+        {
+            string ages = capture.firstMeasuredWindow > 0
+                ? $"{Number(capture.simulatedStart)}–{Number(capture.simulatedEnd)}" : "—";
+            summary.AppendLine($"| {capture.workload} | {capture.repetition} | {capture.backend} | {capture.status} | {capture.cleanup} | {ages} | {Number(capture.realSeconds)} |");
+        }
+        summary.AppendLine().AppendLine("| Workload | Repetition | Candidate | Qualification | Reference / candidate age (sim s) | Passive saving | Whole-step saving |")
+            .AppendLine("| --- | ---: | --- | --- | --- | ---: | ---: |");
+        foreach (var pair in comparisons)
+        {
+            var comparison = pair.Comparison;
+            string referenceAge = $"{StartAge(comparison.Reference)}–{EndAge(comparison.Reference)}";
+            string candidateAge = $"{StartAge(comparison.Candidate)}–{EndAge(comparison.Candidate)}";
+            summary.AppendLine($"| {pair.Reference.workload} | {pair.Reference.repetition} | {pair.Candidate.backend} | {comparison.Qualification} | {referenceAge} / {candidateAge} | {Percent(Saving(comparison, "passive_ms_per_step"))} | {Percent(Saving(comparison, "simulation_ms_per_step"))} |");
+        }
+        summary.AppendLine().AppendLine("Positive savings mean lower candidate cost. The paired CSV gives candidate percentage change and the raw window numbers.");
+        Replace("campaign-summary.md", summary.ToString());
+    }
+
+    private string PerformanceStatus()
+    {
+        if (smoke) return "Smoke results verify infrastructure only.";
+        if (!formal) return "Timing screen. Formal P2 review requires three matched A10000 Basic pairs and the workload guards.";
+        if (manifest.status != "completed") return "Timing decision pending campaign completion.";
+
+        var parallel = comparisons.Where(pair => pair.Candidate.backend == nameof(PassiveMovementExecutionMode.BurstParallel)).ToArray();
+        var basic = parallel.Where(pair => pair.Reference.workload == "A10000_Basic" && pair.Comparison.Qualification == "matched")
+            .Select(pair => pair.Comparison).ToArray();
+        if (basic.Length < 3) return "Timing inconclusive. Fewer than three A10000 Basic pairs qualified.";
+        var runs = basic.SelectMany(pair => new[] { pair.Reference, pair.Candidate }).ToArray();
+        if (runs.Min(run => run.End) - runs.Max(run => run.Start) < 0.90 * runs.Max(run => run.End - run.Start))
+            return "Timing inconclusive. The A10000 Basic repetitions cover different simulated ages.";
+
+        double[] referenceCosts = basic.Select(pair => pair.Reference.Metrics["simulation_ms_per_step"].GetValueOrDefault()).ToArray();
+        double spread = (referenceCosts.Max() - referenceCosts.Min()) / referenceCosts.Average() * 100;
+        bool passive = basic.All(pair => Saving(pair, "passive_ms_per_step") is >= 15);
+        bool whole = basic.All(pair => Saving(pair, "simulation_ms_per_step") is double saving && saving > spread);
+        bool guardCoverage = parallel.Where(pair => IsGuard(pair.Reference.workload)).All(pair => pair.Comparison.Qualification == "matched");
+        bool guardCosts = parallel.Where(pair => IsGuard(pair.Reference.workload) && pair.Comparison.Qualification == "matched")
+            .All(pair => Saving(pair.Comparison, "simulation_ms_per_step") is double step && step >= -manifest.settings.guardRegressionPercent &&
+                Saving(pair.Comparison, "passive_ms_per_step") is double movement && movement >= -manifest.settings.guardRegressionPercent);
+        string outcome = !passive || !whole || !guardCosts ? "Timing gates missed" : guardCoverage ? "Timing gates met" : "Timing inconclusive";
+        return $"**{outcome}.** A10000 passive 15% gate {(passive ? "met" : "missed")}. Whole-step gain above reference spread of {Percent(spread)} " +
+            $"{(whole ? "met" : "missed")}. Workload guard coverage {(guardCoverage ? "complete" : "incomplete")} with a regression limit of " +
+            $"{Percent(manifest.settings.guardRegressionPercent)} on assessed pairs. Guard cost gate {(guardCosts ? "met on assessed pairs" : "missed")}. " +
+            "Review frame tails and allocations, repeat any uncertain guards, and complete numerical and ecological acceptance independently.";
+    }
+
+    private static bool IsGuard(string workload) => workload is "A1000_Basic" or "D2_11000" or "D2_33000" or "C10000_Active";
+
+    private static double? Saving(GeodesicBenchmarkMeasurements.Comparison comparison, string metric)
+    {
+        comparison.Reference.Metrics.TryGetValue(metric, out double? reference);
+        comparison.Candidate.Metrics.TryGetValue(metric, out double? candidate);
+        return reference is > 0 && candidate.HasValue ? (1 - candidate.Value / reference.Value) * 100 : null;
+    }
+
+    private static string First(GeodesicBenchmarkMeasurements.Statistics data) => data.Rows.Length == 0 ? "" : data.Rows[0].Number.ToString(CultureInfo.InvariantCulture);
+    private static string Last(GeodesicBenchmarkMeasurements.Statistics data) => data.Rows.Length == 0 ? "" : data.Rows[data.Rows.Length - 1].Number.ToString(CultureInfo.InvariantCulture);
+    private static string StartAge(GeodesicBenchmarkMeasurements.Statistics data) => data.Rows.Length == 0 ? "" : Number(data.Start);
+    private static string EndAge(GeodesicBenchmarkMeasurements.Statistics data) => data.Rows.Length == 0 ? "" : Number(data.End);
+    private static string Number(double? value) => value?.ToString("0.######", CultureInfo.InvariantCulture) ?? "";
+    private static string Percent(double? value) => value.HasValue ? Number(value) + "%" : "—";
+    private static string Csv(string value) => "\"" + value.Replace("\"", "\"\"") + "\"";
+
+    private void Replace(string name, string content)
+    {
+        string path = Path.Combine(DirectoryPath, name);
+        string temporary = path + ".tmp";
+        File.WriteAllText(temporary, content);
+        if (File.Exists(path)) File.Replace(temporary, path, null);
+        else File.Move(temporary, path);
+    }
+}

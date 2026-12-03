@@ -21,8 +21,9 @@ public class SimulationSpeedController : MonoBehaviour
         public int requestedMultiplier;
     }
 
-    [SerializeField]
-    private SpeedOption[] speedOptions =
+    internal const int DefaultRequestedMultiplier = 1;
+
+    internal static readonly SpeedOption[] DefaultSpeedOptions =
     {
         new SpeedOption { label = "0x", requestedMultiplier = 0 },
         new SpeedOption { label = "1x", requestedMultiplier = 1 },
@@ -33,6 +34,18 @@ public class SimulationSpeedController : MonoBehaviour
         new SpeedOption { label = "50x", requestedMultiplier = 50 },
         new SpeedOption { label = "100x", requestedMultiplier = 100 }
     };
+
+    [SerializeField] private SpeedOption[] speedOptions = (SpeedOption[])DefaultSpeedOptions.Clone();
+
+    internal static int NormalizeStartupMultiplier(float value, float legacyMultiplier = DefaultRequestedMultiplier)
+    {
+        foreach (SpeedOption option in DefaultSpeedOptions)
+            if (value == option.requestedMultiplier) return option.requestedMultiplier;
+        return LegacyStartupMultiplier(legacyMultiplier);
+    }
+
+    internal static int LegacyStartupMultiplier(float value) =>
+        value > 0f && value < int.MaxValue && value == (int)value ? (int)value : DefaultRequestedMultiplier;
 
     [SerializeField] private int selectedOptionIndex = 1;
 

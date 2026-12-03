@@ -97,8 +97,11 @@ public class SimulationStartupConfig
 
     [Header("Population")]
     [Min(0)] public int initialSpawnCount = 100;
-    public bool startPaused;
     public SimulationStartupBiologyConfig biology = new SimulationStartupBiologyConfig();
+
+    [Header("Simulation")]
+    public bool startPaused;
+    public float simulationSpeedMultiplier = SimulationSpeedController.DefaultRequestedMultiplier;
 
     [Header("Advanced Geodesic Ocean")]
     [Tooltip("Prevents small enclosed terrain depressions below global sea level from automatically becoming ocean. These basins can later support proper lakes.")]

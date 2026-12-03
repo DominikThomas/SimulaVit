@@ -130,6 +130,16 @@ public partial class SimulationStartupController
 
     private void DrawPlanetTab()
     {
+        SetupSection("Simulation");
+        GUILayout.Label("Simulation speed multiplier", setupHelpStyle);
+        GUILayout.BeginHorizontal();
+        foreach (var option in SimulationSpeedController.DefaultSpeedOptions)
+        {
+            bool selected = currentConfig.simulationSpeedMultiplier == option.requestedMultiplier;
+            if (GUILayout.Button(option.label, selected ? selectedSetupTabStyle : setupTabStyle, GUILayout.Height(28f)))
+                currentConfig.simulationSpeedMultiplier = option.requestedMultiplier;
+        }
+        GUILayout.EndHorizontal();
         SetupSection("Planet and rotation");
         SetupFloat("Axis Tilt (degrees)", ref currentConfig.axisTiltDegrees, AxisTiltMinDegrees, AxisTiltMaxDegrees, true);
         SetupFloat("Day Length (simulated seconds)", ref currentConfig.dayLengthSeconds, DayLengthMinSeconds, DayLengthMaxSeconds, true);
