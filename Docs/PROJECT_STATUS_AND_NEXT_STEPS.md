@@ -1,6 +1,16 @@
 # Project status and next steps
 
-Reviewed **2026-11-20** against the local source at `f0b4b01`. This page is an entry point. The **[Geodesic migration roadmap](GEODESIC_MIGRATION_ROADMAP.md)** is the single authority for current status, priorities, dependencies and completion gates.
+The [Geodesic migration roadmap](GEODESIC_MIGRATION_ROADMAP.md) tracks migration milestones. The [Geodesic performance roadmap](GEODESIC_PERFORMANCE_ROADMAP.md) tracks optimization baselines and acceptance.
+
+## December 3 performance status
+
+P2 passive horizontal movement is provisionally accepted. Burst Parallel is the production default with native minimum **0** and batch size **64**. Editor and Windows Mono Player correctness passed, and the formal Editor campaign met the timing gates for six tested workloads. P2 multi-seed ecology, systematic performance below 1,000 organisms and standalone performance remain open. [Formal timing baseline](GEODESIC_PERFORMANCE_BENCHMARKS.md#p2-formal-editor-campaign) · [Correctness evidence and limitations](GeodesicPassiveHorizontalExperiment.md#latest-user-run-evidence)
+
+P2b's managed radial/pose experiment is implemented with Reference Managed as its default and Optimized Managed available as a session setting. Exact parity and timing await user-run checks. The existing river visible-grade hydrology failure and ComputeBuffer shutdown warning remain open. [P2b verification sequence](GeodesicPassiveRadialPoseExperiment.md#user-run-verification) · [ComputeBuffer investigation](GeodesicTestSuiteMaintenance.md)
+
+## November 20 migration checkpoint
+
+The following migration snapshot was reviewed against `f0b4b01` on **2026-11-20**.
 
 The geodesic environment has terrain/bathymetry, layered ocean chemistry/temperature, global atmosphere and greenhouse forcing, TIN rivers/static lakes, mineral settling and generation caches. Hydrogenotrophy, sulfur chemosynthesis and fermentation are normally reachable, with recorded execution evidence at earlier checkpoints. Active locomotion/taxis, reserve-based growth/division visuals, gradual founders and position-dependent vent temperature are wired; acceptance of the latest thermal/coverage behavior, visuals and ecological balance remains pending. Source and fixtures do not establish a fully validated world.
 

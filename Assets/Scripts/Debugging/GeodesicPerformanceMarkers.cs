@@ -5,7 +5,7 @@ using Unity.Profiling;
 internal static class GeodesicPerformanceMarkers
 {
     internal const int SlotSampleStride = 64;
-    internal const int PassiveHorizontalStageCount = 4;
+    internal const int PassiveMovementExperimentStageCount = 6;
     private const string Prefix = "GeodesicBiology.";
 
     internal static readonly Stage LifecycleTemperature = new Stage("Lifecycle.TemperatureAndVents", true);
@@ -24,6 +24,8 @@ internal static class GeodesicPerformanceMarkers
     internal static readonly Stage PassiveDispatch = new Stage("PassiveMovement.Horizontal.Dispatch");
     internal static readonly Stage PassiveWait = new Stage("PassiveMovement.Horizontal.Wait");
     internal static readonly Stage PassiveApply = new Stage("PassiveMovement.Horizontal.Apply");
+    internal static readonly Stage PassiveRadialValidation = new Stage("PassiveMovement.RadialPose.Validation", true);
+    internal static readonly Stage PassiveRadialWritePose = new Stage("PassiveMovement.RadialPose.RadiusAndPosition", true);
     internal static readonly Stage ActiveIntegration = new Stage("ActiveMovement.Integration", true);
     internal static readonly Stage ActiveMapping = new Stage("ActiveMovement.SpatialMapping", true);
 
@@ -63,6 +65,8 @@ internal static class GeodesicPerformanceMarkers
         stages.Add(PassiveDispatch);
         stages.Add(PassiveWait);
         stages.Add(PassiveApply);
+        stages.Add(PassiveRadialValidation);
+        stages.Add(PassiveRadialWritePose);
         return stages.ToArray();
     }
 

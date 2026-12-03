@@ -244,10 +244,29 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         CompareOrderedLifecycleAcrossVariableSteps((PassiveMovementExecutionMode)executionMode);
     }
 
-    private static void CompareOrderedLifecycleAcrossVariableSteps(PassiveMovementExecutionMode? passiveMode)
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    [Category("P2bRadialPose")]
+    public void RadialPoseModesMatchReactionsAndOrderedLifecycle(int executionMode)
+    {
+        if (executionMode >= (int)PassiveMovementExecutionMode.BurstSequential && !GeodesicBiologyRuntime.PassiveBurstAvailable)
+            Assert.Inconclusive("Burst is unavailable. Run with Burst enabled for native replay coverage.");
+        CompareOrderedLifecycleAcrossVariableSteps((PassiveMovementExecutionMode)executionMode, compareRadialPose: true);
+    }
+
+    private static void CompareOrderedLifecycleAcrossVariableSteps(PassiveMovementExecutionMode? passiveMode, bool compareRadialPose = false)
     {
         using var reference = new Fixture(1d, 1d, withVents: true);
         using var optimized = new Fixture(1d, 1d, withVents: true);
+        reference.SetPassiveMode(compareRadialPose ? passiveMode.Value : PassiveMovementExecutionMode.ReferenceManaged);
+        optimized.SetPassiveMode(passiveMode ?? PassiveMovementExecutionMode.ReferenceManaged);
+        if (compareRadialPose)
+        {
+            reference.SetRadialPoseMode(PassiveRadialPoseExecutionMode.ReferenceManaged);
+            optimized.SetRadialPoseMode(PassiveRadialPoseExecutionMode.OptimizedManaged);
+        }
         var settings = GeodesicBiologyTemperatureSettings.Default;
         settings.HeatExposureDeathSeconds = .0625f;
         settings.ReplicationMinEfficiency = .75f;
@@ -258,7 +277,6 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         {
             var f = fixtures[i];
             f.EnableThermalExecution(passiveMode.HasValue || i != 0);
-            if (i != 0 && passiveMode.HasValue) f.SetPassiveMode(passiveMode.Value);
             f.SetThermalMode(optimized: true);
             f.PublishVentSource(130f);
             f.SeedInventory(GeodesicOceanResource.CO2, 1, 1d);
@@ -324,9 +342,74 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
             Assert.That(fixtures[i].TotalCarbonAcrossLayers, Is.EqualTo(carbonBefore[i]).Within(1e-7));
         }
         if (passiveMode.HasValue) AssertPassiveBackend(optimized.PassiveWork, passiveMode.Value);
+        if (compareRadialPose)
+        {
+            AssertPassiveBackend(reference.PassiveWork, passiveMode.Value);
+            Assert.That(optimized.NextLifecycleRandomValues(), Is.EqualTo(reference.NextLifecycleRandomValues()));
+        }
     }
 
 #if UNITY_EDITOR
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    [Category("P2bRadialPose")]
+    public void RadialPoseRevalidatesAfterActiveSteeringCallback(int executionMode)
+    {
+        var horizontal = (PassiveMovementExecutionMode)executionMode;
+        if (executionMode >= (int)PassiveMovementExecutionMode.BurstSequential && !GeodesicBiologyRuntime.PassiveBurstAvailable)
+            Assert.Inconclusive("Burst is unavailable. Run with Burst enabled for native boundary coverage.");
+        using var reference = new Fixture(1d, 1d, withVents: true);
+        using var optimized = new Fixture(1d, 1d, withVents: true);
+        reference.SetRadialPoseMode(PassiveRadialPoseExecutionMode.ReferenceManaged);
+        optimized.SetRadialPoseMode(PassiveRadialPoseExecutionMode.OptimizedManaged);
+        var settings = GeodesicBiologyTemperatureSettings.Default;
+        foreach (var f in new[] { reference, optimized })
+        {
+            f.EnableThermalExecution(true);
+            f.SetThermalMode(true);
+            f.SetPassiveMode(horizontal);
+            Vector3 oldPosition = f.WorldCellPosition(0, 1);
+            for (int i = 0; i < 3; i++) f.AddVentAgent(oldPosition);
+            f.State.Locomotion[0] = LocomotionType.PassiveDrift;
+            f.State.Locomotion[1] = LocomotionType.Amoeboid;
+            var oldDirection = oldPosition.normalized;
+            f.State.PassiveDriftDirection[0] = oldDirection;
+            f.State.PassiveDriftTangent[0] = GeodesicBiologyRuntime.CreateInitialPassiveTangent(oldDirection, 5u);
+            f.State.PassiveVisualRadius[0] = oldPosition.magnitude;
+            bool observed = false;
+            f.SetSteeringOverride((slot, state, observation) =>
+            {
+                if (observed) return observation;
+                observed = true;
+                Assert.That(slot, Is.EqualTo(1));
+                Assert.That(state.PassiveDriftDirection[0], Is.Not.EqualTo(oldDirection));
+                Assert.That(state.Position[0], Is.EqualTo(oldPosition));
+                Assert.That(state.CurrentOceanLayerIndex[0], Is.EqualTo(1));
+                state.PassiveDriftDirection[0] = Vector3.zero;
+                state.PassiveDriftTangent[0] = new Vector3(float.NaN, 0f, 0f);
+                state.PassiveVisualRadius[0] = float.PositiveInfinity;
+                state.CurrentOceanLayerIndex[0] = 0;
+                state.NextPassiveVerticalDriftTime[0] = 10f;
+                // This slot missed the due horizontal batch because it was anchored.
+                state.Locomotion[2] = LocomotionType.PassiveDrift;
+                return observation;
+            });
+            f.Step(.1f, 0f, 10, settings);
+            Assert.That(observed, Is.True);
+            Assert.That(f.State.PreferredOceanLayerIndex[0], Is.Zero);
+            Assert.That(f.State.PassiveVisualRadius[0], Is.GreaterThan(oldPosition.magnitude));
+            Assert.That(f.State.PassiveDriftDirection[2].sqrMagnitude, Is.GreaterThan(.9f));
+            Assert.That(f.RadialPoseRepairs, Is.EqualTo(2));
+            AssertPassiveBackend(f.PassiveWork, horizontal, expectedBatches: 1);
+        }
+        AssertLifecycleStateMatches(reference, optimized, horizontal, 1, .1f);
+        Assert.That(optimized.State.ActiveMovement[1].sequence, Is.EqualTo(reference.State.ActiveMovement[1].sequence));
+        PassiveHorizontalEditModeAssertions.AssertVectorBits(optimized.State.MoveDirection[1], reference.State.MoveDirection[1],
+            "Active heading after the callback", allowNaN: false);
+    }
+
     [TestCase(0)]
     [TestCase(1)]
     [TestCase(2)]
@@ -419,7 +502,12 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         string context = $"requested {passiveMode ?? PassiveMovementExecutionMode.ReferenceManaged}, step {step}, dt {dt:R}, "
             + PassiveHorizontalEditModeAssertions.DescribeBackends(passiveWork);
         if (passiveMode.HasValue)
-            AssertPassiveBackend(passiveWork, passiveMode.Value, context, reference.PassiveWork.ReferenceBatches);
+        {
+            var referenceWork = reference.PassiveWork;
+            long expectedBatches = referenceWork.ReferenceBatches + referenceWork.StagedBatches
+                + referenceWork.BurstSequentialBatches + referenceWork.BurstParallelBatches;
+            AssertPassiveBackend(passiveWork, passiveMode.Value, context, expectedBatches);
+        }
         Assert.That(optimized.Deaths, Is.EqualTo(reference.Deaths));
         Assert.That(optimized.State.Count, Is.EqualTo(reference.State.Count));
         var expected = reference.State;
@@ -493,6 +581,11 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
 
         public void SetPassiveMode(PassiveMovementExecutionMode mode) =>
             runtime.SetPassiveMovementOptions(new PassiveMovementOptions { Mode = mode });
+
+        public void SetRadialPoseMode(PassiveRadialPoseExecutionMode mode) => runtime.SetPassiveRadialPoseMode(mode);
+        public long RadialPoseRepairs => runtime.MovementPerformance.PassiveRadialRepairs;
+        public (int Reproduction, int TemperatureMutation) NextLifecycleRandomValues() =>
+            (((System.Random)Get(runtime, "reproductionRandom")).Next(), ((System.Random)Get(runtime, "temperatureMutationRandom")).Next());
 
 #if UNITY_EDITOR
         public void SetSteeringOverride(Func<int, ReplicatorPopulationState, GeodesicTaxisObservation, GeodesicTaxisObservation> hook) =>

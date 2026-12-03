@@ -165,40 +165,45 @@ public class SimulationStartupProfilesTests
             new SimulationStartupProfiles.ExperimentSettings(true, LifecycleThermalSamplingMode.Reference,
                 LifecycleThermalExecutionMode.ReferenceManaged, new PassiveMovementOptions
                 {
-                    Mode = PassiveMovementExecutionMode.BurstParallel, BatchSize = 128, MinimumNativeCount = 250
-                }));
+                    Mode = PassiveMovementExecutionMode.StagedManaged, BatchSize = 128, MinimumNativeCount = 250
+                }, PassiveRadialPoseExecutionMode.OptimizedManaged));
 
         profiles.Load("Detailed", null, out var detailedSettings);
         bool detailed = false;
         var mode = LifecycleThermalSamplingMode.Optimized;
         var execution = LifecycleThermalExecutionMode.OptimizedManaged;
         var passive = PassiveMovementOptions.Default;
-        SimulationStartupController.ResolveProfileExperiments(false, detailedSettings, ref detailed, ref mode, ref execution, ref passive);
+        var radial = PassiveRadialPoseExecutionMode.ReferenceManaged;
+        SimulationStartupController.ResolveProfileExperiments(false, detailedSettings, ref detailed, ref mode, ref execution, ref passive, ref radial);
         Assert.That(detailed, Is.False);
         Assert.That(mode, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
         Assert.That(execution, Is.EqualTo(LifecycleThermalExecutionMode.OptimizedManaged));
-        Assert.That(passive.Mode, Is.EqualTo(PassiveMovementExecutionMode.ReferenceManaged));
+        Assert.That(passive.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
+        Assert.That(radial, Is.EqualTo(PassiveRadialPoseExecutionMode.ReferenceManaged));
 
-        SimulationStartupController.ResolveProfileExperiments(true, detailedSettings, ref detailed, ref mode, ref execution, ref passive);
+        SimulationStartupController.ResolveProfileExperiments(true, detailedSettings, ref detailed, ref mode, ref execution, ref passive, ref radial);
         Assert.That(detailed, Is.True);
         Assert.That(mode, Is.EqualTo(LifecycleThermalSamplingMode.Reference));
         Assert.That(execution, Is.EqualTo(LifecycleThermalExecutionMode.ReferenceManaged));
-        Assert.That(passive.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
+        Assert.That(passive.Mode, Is.EqualTo(PassiveMovementExecutionMode.StagedManaged));
         Assert.That(passive.BatchSize, Is.EqualTo(128));
         Assert.That(passive.MinimumNativeCount, Is.EqualTo(250));
+        Assert.That(radial, Is.EqualTo(PassiveRadialPoseExecutionMode.OptimizedManaged));
 
         var loaded = profiles.Load("Basic", null, out var missingSettings);
-        SimulationStartupController.ResolveProfileExperiments(false, missingSettings, ref detailed, ref mode, ref execution, ref passive);
+        SimulationStartupController.ResolveProfileExperiments(false, missingSettings, ref detailed, ref mode, ref execution, ref passive, ref radial);
         Assert.That(detailed, Is.False);
         Assert.That(mode, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
         Assert.That(execution, Is.EqualTo(LifecycleThermalExecutionMode.OptimizedManaged));
-        Assert.That(passive.Mode, Is.EqualTo(PassiveMovementExecutionMode.ReferenceManaged));
+        Assert.That(passive.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
         Assert.That(passive.BatchSize, Is.EqualTo(64));
         Assert.That(passive.MinimumNativeCount, Is.Zero);
+        Assert.That(radial, Is.EqualTo(PassiveRadialPoseExecutionMode.ReferenceManaged));
         StringAssert.DoesNotContain("lifecycleThermalSamplingMode", SimulationStartupController.SerializeSavedConfig(loaded));
         StringAssert.DoesNotContain("lifecycleThermalExecutionMode", SimulationStartupController.SerializeSavedConfig(loaded));
         StringAssert.DoesNotContain("detailedGeodesicProfiling", SimulationStartupController.SerializeSavedConfig(loaded));
         StringAssert.DoesNotContain("passiveMovementExecutionMode", SimulationStartupController.SerializeSavedConfig(loaded));
+        StringAssert.DoesNotContain("passiveRadialPoseExecutionMode", SimulationStartupController.SerializeSavedConfig(loaded));
     }
 
     [TestCase("", true)]
@@ -217,13 +222,16 @@ public class SimulationStartupProfilesTests
         var sampling = LifecycleThermalSamplingMode.Optimized;
         var execution = expectOptimized ? LifecycleThermalExecutionMode.ReferenceManaged : LifecycleThermalExecutionMode.OptimizedManaged;
         var passive = new PassiveMovementOptions { Mode = PassiveMovementExecutionMode.BurstSequential };
-        SimulationStartupController.ResolveProfileExperiments(true, experiments, ref detailed, ref sampling, ref execution, ref passive);
+        var radial = PassiveRadialPoseExecutionMode.OptimizedManaged;
+        SimulationStartupController.ResolveProfileExperiments(true, experiments, ref detailed, ref sampling, ref execution, ref passive, ref radial);
         Assert.That(detailed, Is.True);
         Assert.That(sampling, Is.EqualTo(LifecycleThermalSamplingMode.Reference));
         Assert.That(execution, Is.EqualTo(expectOptimized
             ? LifecycleThermalExecutionMode.OptimizedManaged : LifecycleThermalExecutionMode.ReferenceManaged));
-        Assert.That(passive.Mode, Is.EqualTo(PassiveMovementExecutionMode.ReferenceManaged));
+        Assert.That(passive.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
         Assert.That(passive.BatchSize, Is.EqualTo(64));
+        Assert.That(passive.MinimumNativeCount, Is.Zero);
+        Assert.That(radial, Is.EqualTo(PassiveRadialPoseExecutionMode.ReferenceManaged));
     }
 
     [Test]
@@ -240,42 +248,102 @@ public class SimulationStartupProfilesTests
             var sampling = type.GetField("lifecycleThermalSampling", instance);
             var execution = type.GetField("lifecycleThermalExecution", instance);
             var passive = type.GetField("passiveMovement", instance);
+            var radialPose = type.GetField("passiveRadialPose", instance);
             Assert.That(detailed.GetValue(controller), Is.False);
             Assert.That(sampling.GetValue(controller), Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
             Assert.That(execution.GetValue(controller), Is.EqualTo(LifecycleThermalExecutionMode.OptimizedManaged));
-            Assert.That(((PassiveMovementOptions)passive.GetValue(controller)).Mode, Is.EqualTo(PassiveMovementExecutionMode.ReferenceManaged));
+            var fresh = (PassiveMovementOptions)passive.GetValue(controller);
+            Assert.That(fresh.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
+            Assert.That(fresh.BatchSize, Is.EqualTo(64));
+            Assert.That(fresh.MinimumNativeCount, Is.Zero);
+            Assert.That(radialPose.GetValue(controller), Is.EqualTo(PassiveRadialPoseExecutionMode.ReferenceManaged));
             detailed.SetValue(controller, true);
             sampling.SetValue(controller, LifecycleThermalSamplingMode.Reference);
             execution.SetValue(controller, LifecycleThermalExecutionMode.ReferenceManaged);
+            radialPose.SetValue(controller, PassiveRadialPoseExecutionMode.OptimizedManaged);
             passive.SetValue(controller, new PassiveMovementOptions
             {
-                Mode = PassiveMovementExecutionMode.BurstParallel, BatchSize = 256, MinimumNativeCount = 900
+                Mode = PassiveMovementExecutionMode.ReferenceManaged, BatchSize = 256, MinimumNativeCount = 900
             });
             controller.ResetAdvancedToDefaults();
             Assert.That(detailed.GetValue(controller), Is.False);
             Assert.That(sampling.GetValue(controller), Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
             Assert.That(execution.GetValue(controller), Is.EqualTo(LifecycleThermalExecutionMode.OptimizedManaged));
             var reset = (PassiveMovementOptions)passive.GetValue(controller);
-            Assert.That(reset.Mode, Is.EqualTo(PassiveMovementExecutionMode.ReferenceManaged));
+            Assert.That(reset.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
             Assert.That(reset.BatchSize, Is.EqualTo(64));
             Assert.That(reset.MinimumNativeCount, Is.Zero);
+            Assert.That(radialPose.GetValue(controller), Is.EqualTo(PassiveRadialPoseExecutionMode.ReferenceManaged));
         }
         finally { UnityEngine.Object.DestroyImmediate(owner); }
     }
 
-    [Test]
-    public void UnknownPassiveModeFallsBackAndNormalizesInvalidControls()
+    [TestCase(0, "ReferenceManaged")]
+    [TestCase(1, "StagedManaged")]
+    [TestCase(2, "BurstSequential")]
+    [TestCase(3, "BurstParallel")]
+    public void NamedProfilesRoundTripExplicitPassiveModes(int value, string modeName)
+    {
+        var savedMode = (PassiveMovementExecutionMode)value;
+        profiles.Create("Explicit mode", new SimulationStartupConfig(),
+            new SimulationStartupProfiles.ExperimentSettings(false, LifecycleThermalSamplingMode.Optimized,
+                LifecycleThermalExecutionMode.OptimizedManaged, new PassiveMovementOptions
+                {
+                    Mode = savedMode, BatchSize = 128, MinimumNativeCount = 17
+                }));
+        profiles.Load("Explicit mode", null, out var saved);
+        Assert.That(saved.Value.passiveMovementExecutionMode, Is.EqualTo(modeName));
+        bool detailed = false;
+        var sampling = LifecycleThermalSamplingMode.Optimized;
+        var execution = LifecycleThermalExecutionMode.OptimizedManaged;
+        var movement = PassiveMovementOptions.Default;
+        var radial = PassiveRadialPoseExecutionMode.OptimizedManaged;
+        SimulationStartupController.ResolveProfileExperiments(true, saved, ref detailed, ref sampling, ref execution, ref movement, ref radial);
+        Assert.That(movement.Mode, Is.EqualTo(savedMode));
+        Assert.That(movement.BatchSize, Is.EqualTo(128));
+        Assert.That(movement.MinimumNativeCount, Is.EqualTo(17));
+        Assert.That(radial, Is.EqualTo(PassiveRadialPoseExecutionMode.ReferenceManaged));
+    }
+
+    [TestCase(null, false)]
+    [TestCase("", false)]
+    [TestCase("FutureMode", false)]
+    [TestCase("ReferenceManaged", false)]
+    [TestCase("OptimizedManaged", true)]
+    public void NamedProfileRadialPoseMetadataPreservesOrdinarySettings(string mode, bool optimized)
+    {
+        var config = new SimulationStartupConfig { simulationSpeedMultiplier = 5f };
+        config.biology.hydrogenToFermentationMutationChance = .02f;
+        var experiments = new SimulationStartupProfiles.ExperimentSettings(false, LifecycleThermalSamplingMode.Optimized,
+            LifecycleThermalExecutionMode.OptimizedManaged, PassiveMovementOptions.Default)
+        {
+            passiveRadialPoseExecutionMode = mode
+        };
+        profiles.Create("Radial pose", config, experiments);
+        var loaded = profiles.Load("Radial pose", new SimulationStartupConfig(), out var saved);
+        Assert.That(saved.Value.PassiveRadialPose, Is.EqualTo(optimized
+            ? PassiveRadialPoseExecutionMode.OptimizedManaged : PassiveRadialPoseExecutionMode.ReferenceManaged));
+        Assert.That(saved.Value.PassiveMovement.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
+        Assert.That(loaded.simulationSpeedMultiplier, Is.EqualTo(5f));
+        Assert.That(loaded.biology.hydrogenToFermentationMutationChance, Is.EqualTo(.02f));
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("n/a")]
+    [TestCase("FutureMode")]
+    public void MissingOrUnknownPassiveModeFallsBackAndNormalizesInvalidControls(string savedMode)
     {
         var experiments = new SimulationStartupProfiles.ExperimentSettings(true, LifecycleThermalSamplingMode.Optimized,
             LifecycleThermalExecutionMode.OptimizedManaged)
         {
-            passiveMovementExecutionMode = "FutureMode",
+            passiveMovementExecutionMode = savedMode,
             passiveMovementParallelBatchSize = -3,
             passiveMovementMinimumNativeCount = -1
         };
         profiles.Create("Unknown", new SimulationStartupConfig(), experiments);
         profiles.Load("Unknown", null, out var saved);
-        Assert.That(saved.Value.PassiveMovement.Mode, Is.EqualTo(PassiveMovementExecutionMode.ReferenceManaged));
+        Assert.That(saved.Value.PassiveMovement.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
         Assert.That(saved.Value.PassiveMovement.BatchSize, Is.EqualTo(64));
         Assert.That(saved.Value.PassiveMovement.MinimumNativeCount, Is.Zero);
     }

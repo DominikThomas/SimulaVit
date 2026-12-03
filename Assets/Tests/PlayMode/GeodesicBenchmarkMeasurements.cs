@@ -37,7 +37,8 @@ internal static class GeodesicBenchmarkMeasurements
         PassiveHorizontal + "reference_fallback_batches", PassiveHorizontal + "staged_fallback_batches",
         PassiveHorizontal + "due_inputs", PassiveHorizontal + "processed_inputs", PassiveHorizontal + "searches",
         PassiveHorizontal + "neighbor_visits", PassiveHorizontal + "crossings", PassiveHorizontal + "coast_rejections",
-        PassiveHorizontal + "layer_remaps"
+        PassiveHorizontal + "layer_remaps", "passive_radial_pose_updates", "passive_radial_pose_fast_paths",
+        "passive_radial_pose_full_paths", "passive_radial_pose_repairs"
     };
 
     internal sealed class Row
@@ -103,7 +104,8 @@ internal static class GeodesicBenchmarkMeasurements
         return rows;
     }
 
-    public static void CheckBackend(List<Row> rows, PassiveMovementExecutionMode backend, int speed, bool detailed)
+    public static void CheckBackend(List<Row> rows, PassiveMovementExecutionMode backend, int speed, bool detailed,
+        PassiveRadialPoseExecutionMode radialPose)
     {
         string expected = backend switch
         {
@@ -118,6 +120,7 @@ internal static class GeodesicBenchmarkMeasurements
             double due = row.Required(PassiveHorizontal + "due_inputs");
             double batches = row.Required(PassiveHorizontal + expected);
             if (row.Text("passive_movement_execution_mode") != backend.ToString() ||
+                row.Text("passive_radial_pose_execution_mode") != radialPose.ToString() ||
                 row.Text("lifecycle_thermal_sampling_mode") != nameof(LifecycleThermalSamplingMode.Optimized) ||
                 row.Text("lifecycle_thermal_execution_mode") != nameof(LifecycleThermalExecutionMode.OptimizedManaged) ||
                 row.Required("passive_movement_parallel_batch_size") != 64 || row.Required("passive_movement_minimum_native_count") != 0 ||
@@ -129,6 +132,16 @@ internal static class GeodesicBenchmarkMeasurements
                 row.Required(PassiveHorizontal + "staged_fallback_batches") != 0 ||
                 batchColumns.Any(column => column != expected && row.Required(PassiveHorizontal + column) != 0))
                 throw new InvalidDataException($"Unexpected {backend} batch, incomplete work or fallback in window {row.Number}.");
+            if (detailed)
+            {
+                double updates = row.Required("passive_radial_pose_updates");
+                double fastPaths = row.Required("passive_radial_pose_fast_paths");
+                double fullPaths = row.Required("passive_radial_pose_full_paths");
+                double repairs = row.Required("passive_radial_pose_repairs");
+                if (updates != fastPaths + fullPaths || fastPaths < 0 || repairs < 0 || repairs > fullPaths ||
+                    (radialPose == PassiveRadialPoseExecutionMode.ReferenceManaged && fastPaths != 0))
+                    throw new InvalidDataException($"Unexpected {radialPose} work counts in window {row.Number}.");
+            }
         }
     }
 

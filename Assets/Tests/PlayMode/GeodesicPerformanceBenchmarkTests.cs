@@ -21,6 +21,8 @@ public sealed class GeodesicPerformanceBenchmarkTests
 {
     private const string OptIn = "Select this test by name and click Run Selected to start a rendered benchmark.";
     private const int FrameworkTimeoutMs = int.MaxValue;
+    private const PassiveMovementExecutionMode Reference = PassiveMovementExecutionMode.ReferenceManaged;
+    private const PassiveMovementExecutionMode Parallel = PassiveMovementExecutionMode.BurstParallel;
     private BenchmarkCampaign campaign;
 
     [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
@@ -50,9 +52,54 @@ public sealed class GeodesicPerformanceBenchmarkTests
     [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
     public IEnumerator RunP2_FormalAcceptanceCampaign() => Run(nameof(RunP2_FormalAcceptanceCampaign), GeodesicBenchmarkWorkload.Matrix, formal: true);
 
-    private IEnumerator Run(string entry, GeodesicBenchmarkWorkload[] workloads, bool smoke = false, bool formal = false)
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP2b_A10000_Basic() => Run(nameof(RunP2b_A10000_Basic),
+        new[] { GeodesicBenchmarkWorkload.A10000Basic }, axis: GeodesicBenchmarkAxis.PassiveRadialPose);
+
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP2b_A10000_Detailed() => Run(nameof(RunP2b_A10000_Detailed),
+        new[] { GeodesicBenchmarkWorkload.A10000Detailed }, axis: GeodesicBenchmarkAxis.PassiveRadialPose);
+
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP2b_ScreeningCampaign() => Run(nameof(RunP2b_ScreeningCampaign),
+        GeodesicBenchmarkWorkload.Matrix, axis: GeodesicBenchmarkAxis.PassiveRadialPose);
+
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP2b_FormalAcceptanceCampaign() => Run(nameof(RunP2b_FormalAcceptanceCampaign),
+        GeodesicBenchmarkWorkload.Matrix, formal: true, axis: GeodesicBenchmarkAxis.PassiveRadialPose);
+
+    internal static PassiveMovementExecutionMode[] CaptureOrder(bool includeSequential, int repetition)
     {
-        campaign = new BenchmarkCampaign(entry, workloads, smoke, formal);
+        var order = includeSequential ? new[] { Reference, Parallel, PassiveMovementExecutionMode.BurstSequential } : new[] { Reference, Parallel };
+        if (repetition % 2 == 0) Array.Reverse(order);
+        return order;
+    }
+
+    internal static SimulationStartupProfiles.ExperimentSettings CaptureExperiments(bool detailed, PassiveMovementExecutionMode backend,
+        PassiveRadialPoseExecutionMode radialPose = PassiveRadialPoseExecutionMode.ReferenceManaged) =>
+        new SimulationStartupProfiles.ExperimentSettings(detailed, LifecycleThermalSamplingMode.Optimized,
+            LifecycleThermalExecutionMode.OptimizedManaged, new PassiveMovementOptions { Mode = backend, BatchSize = 64, MinimumNativeCount = 0 },
+            radialPose);
+
+    internal static IEnumerable<SimulationStartupProfiles.ExperimentSettings> CaptureVariants(GeodesicBenchmarkAxis axis,
+        bool detailed, bool includeSequential, int repetition)
+    {
+        if (axis == GeodesicBenchmarkAxis.PassiveRadialPose)
+        {
+            var order = new[] { PassiveRadialPoseExecutionMode.ReferenceManaged, PassiveRadialPoseExecutionMode.OptimizedManaged };
+            if (repetition % 2 == 0) Array.Reverse(order);
+            foreach (var radialPose in order) yield return CaptureExperiments(detailed, Parallel, radialPose);
+        }
+        else
+        {
+            foreach (var backend in CaptureOrder(includeSequential, repetition)) yield return CaptureExperiments(detailed, backend);
+        }
+    }
+
+    private IEnumerator Run(string entry, GeodesicBenchmarkWorkload[] workloads, bool smoke = false, bool formal = false,
+        GeodesicBenchmarkAxis axis = GeodesicBenchmarkAxis.PassiveHorizontal)
+    {
+        campaign = new BenchmarkCampaign(entry, workloads, smoke, formal, axis);
         using var run = campaign.Execute().GetEnumerator();
         while (true)
         {
@@ -85,9 +132,6 @@ public sealed class GeodesicPerformanceBenchmarkTests
     {
         private const string ScenePath = "Assets/PlanetScene.unity";
         private const string Tag = "[SimulaVitBenchmark]";
-        private static readonly PassiveMovementExecutionMode Reference = PassiveMovementExecutionMode.ReferenceManaged;
-        private static readonly PassiveMovementExecutionMode Parallel = PassiveMovementExecutionMode.BurstParallel;
-        private static readonly PassiveMovementExecutionMode Sequential = PassiveMovementExecutionMode.BurstSequential;
         private const int AlignmentWindows = 2;
 
         private sealed class Workload
@@ -106,7 +150,9 @@ public sealed class GeodesicPerformanceBenchmarkTests
         private readonly GeodesicBenchmarkWorkload[] definitions;
         private readonly GeodesicBenchmarkSettings settings;
         private readonly GeodesicBenchmarkReport report;
+        private readonly GeodesicBenchmarkAxis axis;
         private readonly bool smoke, formal;
+        private bool ComparesRadialPose => axis == GeodesicBenchmarkAxis.PassiveRadialPose;
         private Workload[] workloads;
         private Result lastResult;
         private GeodesicBenchmarkReport.Capture activeCapture;
@@ -123,14 +169,15 @@ public sealed class GeodesicPerformanceBenchmarkTests
         private float previousTimeScale;
         private double captureStarted;
 
-        public BenchmarkCampaign(string entry, GeodesicBenchmarkWorkload[] definitions, bool smoke, bool formal)
+        public BenchmarkCampaign(string entry, GeodesicBenchmarkWorkload[] definitions, bool smoke, bool formal, GeodesicBenchmarkAxis axis)
         {
             this.definitions = definitions;
             this.smoke = smoke;
             this.formal = formal;
+            this.axis = axis;
             string root = Path.Combine(Application.persistentDataPath, "BenchmarkResults");
             settings = GeodesicBenchmarkSettings.Load(root, smoke);
-            report = new GeodesicBenchmarkReport(root, entry, definitions, settings, smoke, formal);
+            report = new GeodesicBenchmarkReport(root, entry, definitions, settings, smoke, formal, axis);
             Application.quitting += OnQuitting;
 #if UNITY_EDITOR
             EditorApplication.playModeStateChanged += OnPlayModeChanged;
@@ -145,23 +192,25 @@ public sealed class GeodesicPerformanceBenchmarkTests
             for (int index = 0; index < definitions.Length; index++)
             {
                 var definition = definitions[index];
-                int repetitions = formal && definition == GeodesicBenchmarkWorkload.A10000Basic ? Math.Max(3, settings.repetitions) : settings.repetitions;
+                int repetitions = settings.repetitions;
+                if (formal && definition == GeodesicBenchmarkWorkload.A10000Basic)
+                    repetitions = ComparesRadialPose ? 3 : Math.Max(3, repetitions);
                 for (int repeat = 0; repeat < repetitions; repeat++)
                 {
                     int repetition = repeat + 1;
                     var results = new List<Result>(3);
-                    var order = settings.includeBurstSequential ? new[] { Reference, Parallel, Sequential } : new[] { Reference, Parallel };
-                    if (repetition % 2 == 0) Array.Reverse(order);
-                    foreach (var backend in order)
+                    foreach (var experiments in CaptureVariants(axis, definition.Detailed, settings.includeBurstSequential, repetition))
                     {
-                        foreach (object frame in RunCapture(index, repetition, backend)) yield return frame;
+                        foreach (object frame in RunCapture(index, repetition, experiments)) yield return frame;
                         results.Add(lastResult);
                     }
-                    Result reference = results.Single(result => result.capture.backend == Reference.ToString());
+                    Result reference = results.Single(result => ComparesRadialPose
+                        ? result.capture.experiments.PassiveRadialPose == PassiveRadialPoseExecutionMode.ReferenceManaged
+                        : result.capture.experiments.PassiveMovement.Mode == Reference);
                     foreach (Result candidate in results.Where(result => result != reference))
                     {
                         Require(reference.geometry == candidate.geometry && reference.environment == candidate.environment,
-                            $"{definition.Id} repetition {repetition} changed geometry or runtime environment between backends.");
+                            $"{definition.Id} repetition {repetition} changed geometry or runtime environment between captures.");
                         var comparison = GeodesicBenchmarkMeasurements.Compare(reference.measuredRows, candidate.measuredRows, definition, settings, smoke);
                         report.Pair(reference.capture, candidate.capture, comparison);
                     }
@@ -172,22 +221,25 @@ public sealed class GeodesicPerformanceBenchmarkTests
             Debug.Log($"{Tag} Campaign completed. Output {report.DirectoryPath}");
         }
 
-        private IEnumerable<object> RunCapture(int index, int repetition, PassiveMovementExecutionMode backend)
+        private IEnumerable<object> RunCapture(int index, int repetition, SimulationStartupProfiles.ExperimentSettings experiments)
         {
             var definition = definitions[index];
             var overrides = settings.For(definition);
             string profileName = string.IsNullOrEmpty(overrides?.profile) ? definition.Profile : overrides.profile;
-            int speed = overrides?.speedMultiplier > 0 ? overrides.speedMultiplier : definition.Speed;
+            int speed = CaptureSpeed(definition, overrides?.speedMultiplier ?? 0);
             string level = definition.Detailed ? "Detailed" : "Basic";
-            string stem = FormattableString.Invariant($"{definition.Id}_{backend}_r{repetition:D2}_seed{settings.seed}_{level}");
+            var backend = experiments.PassiveMovement.Mode;
+            var radialPose = experiments.PassiveRadialPose;
+            string variant = ComparesRadialPose ? radialPose.ToString() : backend.ToString();
+            string stem = FormattableString.Invariant($"{definition.Id}_{variant}_r{repetition:D2}_seed{settings.seed}_{level}");
             var capture = new GeodesicBenchmarkReport.Capture
             {
                 workload = definition.Id, workloadIndex = index + 1, workloadCount = definitions.Length, repetition = repetition,
                 profile = profileName, recordingLevel = level, backend = backend.ToString(), seed = settings.seed, speed = speed,
+                radialPose = radialPose.ToString(),
                 targetPopulation = definition.TargetPopulation,
                 csvFile = stem + ".csv", configFile = stem + ".config.json", status = "starting", cleanup = "pending",
-                experiments = new SimulationStartupProfiles.ExperimentSettings(definition.Detailed, LifecycleThermalSamplingMode.Optimized,
-                    LifecycleThermalExecutionMode.OptimizedManaged, new PassiveMovementOptions { Mode = backend, BatchSize = 64, MinimumNativeCount = 0 })
+                experiments = experiments
             };
             activeCapture = capture;
             captureStarted = Time.realtimeSinceStartupAsDouble;
@@ -292,7 +344,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
             string geometry = SimulationStartupController.ReadGeodesicCaptureGeometry(Path.Combine(report.DirectoryPath, capture.csvFile),
                 workload.settings, workload.profileName, capture.experiments);
             var rows = ReadCapture();
-            GeodesicBenchmarkMeasurements.CheckBackend(rows, backend, speed, definition.Detailed);
+            GeodesicBenchmarkMeasurements.CheckBackend(rows, backend, speed, definition.Detailed, radialPose);
             var measured = MeasuredRows(rows);
             var stats = new GeodesicBenchmarkMeasurements.Statistics(measured);
             Require(stats.Real + 0.00005 * measured.Length >= settings.minimumMeasuredRealSeconds && stats.Steps > 0 && stats.Simulated > 0 &&
@@ -332,7 +384,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
                 resolved.planetSeed = settings.seed;
                 resolved.useRandomSeed = false;
                 resolved.startPaused = false;
-                resolved.simulationSpeedMultiplier = overrides?.speedMultiplier > 0 ? overrides.speedMultiplier : definition.Speed;
+                resolved.simulationSpeedMultiplier = CaptureSpeed(definition, overrides?.speedMultiplier ?? 0);
                 resolved.enablePerformanceRecording = true;
                 resolved.performanceWriteCsv = true;
                 resolved.performanceAppendTimestampToCsvFileName = false;
@@ -344,6 +396,9 @@ public sealed class GeodesicPerformanceBenchmarkTests
                 workloads[i] = new Workload { profileName = name, profile = source, settings = resolved };
             }
         }
+
+        private int CaptureSpeed(GeodesicBenchmarkWorkload definition, int speedOverride) =>
+            !ComparesRadialPose && speedOverride > 0 ? speedOverride : definition.Speed;
 
         private Camera SetCamera()
         {
@@ -361,7 +416,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
         private void CheckDeadline(string phase)
         {
             if (Time.realtimeSinceStartupAsDouble - captureStarted >= settings.maximumCaptureRealSeconds)
-                throw new TimeoutException($"{activeCapture.workload} {activeCapture.backend} repetition {activeCapture.repetition} timed out {phase} after {settings.maximumCaptureRealSeconds}s.");
+                throw new TimeoutException($"{activeCapture.workload} {CaptureVariant} repetition {activeCapture.repetition} timed out {phase} after {settings.maximumCaptureRealSeconds}s.");
         }
 
         private void StopRecorder()
@@ -558,8 +613,10 @@ public sealed class GeodesicPerformanceBenchmarkTests
         }
 #endif
 
+        private string CaptureVariant => ComparesRadialPose ? activeCapture.radialPose : activeCapture.backend;
+
         private void LogCapture(string message) => Debug.Log($"{Tag} {activeCapture.workloadIndex}/{activeCapture.workloadCount} {activeCapture.workload} " +
-            $"{activeCapture.backend} repetition {activeCapture.repetition} {message}. Output {report.DirectoryPath}");
+            $"{CaptureVariant} repetition {activeCapture.repetition} {message}. Output {report.DirectoryPath}");
 
         private static void Require(bool condition, string message)
         {

@@ -404,7 +404,11 @@ public sealed class GeodesicLocomotionEcologyExperiments
         { if (!methods.TryGetValue(name, out MethodInfo method)) methods.Add(name, method = typeof(GeodesicBiologyRuntime).GetMethod(name, Private)); method.Invoke(runtime, values); }
         private object CallResult(string name, params object[] values)
         { if (!methods.TryGetValue(name, out MethodInfo method)) methods.Add(name, method = typeof(GeodesicBiologyRuntime).GetMethod(name, Private)); return method.Invoke(runtime, values); }
-        public void Dispose() => UnityEngine.Object.DestroyImmediate(root);
+        public void Dispose()
+        {
+            runtime.ReleasePassiveMovementStorage();
+            UnityEngine.Object.DestroyImmediate(root);
+        }
     }
 
     internal static ReplicatorSteeringSystem.Settings Steering() => new ReplicatorSteeringSystem.Settings {

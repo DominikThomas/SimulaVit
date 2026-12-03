@@ -912,7 +912,8 @@ public class ReplicatorManager : MonoBehaviour
             GeodesicBiologyRuntime.DefaultLifecycleThermalExecution, PassiveMovementOptions.Default);
 
     internal bool InitializeForSimulation(bool spawnInitialPopulation, LifecycleThermalSamplingMode thermalSampling,
-        LifecycleThermalExecutionMode thermalExecution, PassiveMovementOptions passiveMovement)
+        LifecycleThermalExecutionMode thermalExecution, PassiveMovementOptions passiveMovement,
+        PassiveRadialPoseExecutionMode passiveRadialPose = PassiveRadialPoseExecutionMode.ReferenceManaged)
     {
         ResolvePlanetResourceMapReference();
         geodesicBiology?.ReleasePassiveMovementStorage();
@@ -999,6 +1000,7 @@ public class ReplicatorManager : MonoBehaviour
             SetLifecycleThermalSamplingMode(thermalSampling);
             geodesicBiology.SetLifecycleThermalExecutionMode(thermalExecution);
             geodesicBiology.SetPassiveMovementOptions(passiveMovement);
+            geodesicBiology.SetPassiveRadialPoseMode(passiveRadialPose);
             isInitialized = true;
             EnsureDeathCauseCounters();
             return true;
@@ -1195,6 +1197,7 @@ public class ReplicatorManager : MonoBehaviour
     internal LifecycleThermalSamplingMode? GeodesicLifecycleThermalMode => geodesicBiology?.ThermalSamplingMode;
     internal LifecycleThermalExecutionMode? GeodesicLifecycleThermalExecutionMode => geodesicBiology?.ThermalExecutionMode;
     internal GeodesicBiologyRuntime.PassiveMovementCapture? GeodesicPassiveMovementCapture => geodesicBiology?.PassiveCapture;
+    internal PassiveRadialPoseExecutionMode? GeodesicPassiveRadialPoseMode => geodesicBiology?.PassiveRadialPoseMode;
     internal double GeodesicLifecycleThermalLookupSetupMilliseconds =>
         geodesicBiology?.LifecycleThermalLookupSetupMilliseconds ?? 0d;
 

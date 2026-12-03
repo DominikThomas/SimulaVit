@@ -285,7 +285,11 @@ public sealed class GeodesicSulfurRuntimeTests
             Assert.That((long)Get(diagnostics, "transferViolations"), Is.Zero);
         }
 
-        public void Dispose() => UnityEngine.Object.DestroyImmediate(root);
+        public void Dispose()
+        {
+            runtime.ReleasePassiveMovementStorage();
+            UnityEngine.Object.DestroyImmediate(root);
+        }
     }
 
     private static void Set(object target, string name, object value) => target.GetType().GetField(name, Private).SetValue(target, value);

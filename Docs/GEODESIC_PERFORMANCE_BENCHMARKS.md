@@ -1,12 +1,12 @@
 # Geodesic performance baselines and benchmarks
 
-The November 30, 2026 Ryzen 7 5700X **Optimized Managed** captures are the provisional active software baseline for P2 passive movement. The November 27–29 campaign remains the post-P1 baseline, and the Ryzen 7 2700 results remain historical hardware and P0/P1 evidence. Formal repeated-run acceptance remains open. [Performance roadmap](GEODESIC_PERFORMANCE_ROADMAP.md) · [Earlier P0 measurements](GEODESIC_PERFORMANCE_ROADMAP.md#preliminary-user-run-p0-measurements)
+The December 3, 2026 **Burst Parallel** Editor campaign established the provisional software baseline for subsequent performance phases. It meets the P2 timing gates for the tested workloads. The November 30 Optimized Managed measurements and the November 27–29 captures record the P1b and post-P1 baselines. [Performance roadmap](GEODESIC_PERFORMANCE_ROADMAP.md) · [Earlier P0 measurements](GEODESIC_PERFORMANCE_ROADMAP.md#preliminary-user-run-p0-measurements)
 
 ## Automated P2 benchmarks
 
 Open **Window → General → Test Runner → PlayMode**. Expand **SimulaVit.PlayModeTests → GeodesicPerformanceBenchmarkTests**, select one method by name, and click **Run Selected**. Start with **RunSmokeBenchmark**. It runs a short A1000 Reference/Parallel pair through generation, founder arrival, horizontal dispatch, CSV finalization and world unload. Use it to verify the workflow before launching a long campaign.
 
-All nine methods are explicit and use the `SimulaVitPerformanceBenchmarks` category. Unity Test Framework **1.6.0** sends an exact method-name filter for a selected leaf and skips explicit tests on unfiltered **Run All**. Use the category to find the fixture and select the specific method to run. The two campaign methods schedule every workload internally.
+The benchmark methods are explicit and use the `SimulaVitPerformanceBenchmarks` category. Unity Test Framework **1.6.0** sends an exact method-name filter for a selected leaf and skips explicit tests on unfiltered **Run All**. Use the category to find the fixture and select the specific method to run. Campaign methods schedule every workload internally.
 
 | Test Runner entry | Default source profile | Speed | Recording |
 | --- | --- | ---: | --- |
@@ -17,7 +17,7 @@ All nine methods are explicit and use the `SimulaVitPerformanceBenchmarks` categ
 | `RunP2_D2_33000` | `D2_30000_Mixed` | 1× | Basic |
 | `RunP2_C10000` | `C_10000_Active_Chemotaxis` | 10× | Basic |
 
-`RunP2_ScreeningCampaign` runs these six pairs in table order. `RunP2_FormalAcceptanceCampaign` runs eight pairs by default, with three A10000 Basic pairs in total. The order alternates between Reference Managed first and Burst Parallel first across repetitions. Both use Optimized thermal sampling, Optimized Managed lifecycle thermal execution, native minimum zero, parallel batch size 64 and fixed seed 283. Each capture generates a fresh `PlanetScene` world through New Game startup, with ordinary rendering, HUD, telemetry and generation caches. The main camera is fixed at pitch 15°, yaw 0° and distance 24 scene units by default. Orbit input is locked while the camera renders normally.
+`RunP2_ScreeningCampaign` runs these six pairs in table order. `RunP2_FormalAcceptanceCampaign` runs eight pairs by default, with three A10000 Basic pairs in total. The harness explicitly selects Reference Managed and Burst Parallel horizontal execution and reverses the order on alternating repetitions. Both use Reference Managed radial/pose execution, Optimized thermal sampling, Optimized Managed lifecycle thermal execution, native minimum zero, parallel batch size 64 and fixed seed 283. Each capture generates a fresh `PlanetScene` world through New Game startup, with ordinary rendering, HUD, telemetry and generation caches. The main camera is fixed at pitch 15°, yaw 0° and distance 24 scene units by default. Orbit input is locked while the camera renders normally.
 
 ### Benchmark profile migration
 
@@ -63,11 +63,28 @@ Results are written under `Application.persistentDataPath/BenchmarkResults/<camp
 - **Incomplete** identifies interrupted runs, timeouts and infrastructure failures. The runner stops at the failure and checkpoints any available partial CSV and summary. In Editor, use **Cancel Run**. For a test Player, quit it normally. Unity shutdown can interrupt asynchronous cleanup, so check the cleanup field. After a forced process stop, a **running** manifest or **starting** capture indicates an interrupted run. Earlier files and flushed raw rows remain available.
 - The raw CSV starts when the generated world is ready and includes warm-up and any flushed partial tail. The summary records the first and last eligible complete row numbers. Pairing uses full windows within the shared simulated-age interval, checks at least 90% span overlap, and requires the configured duration and age on both sides. Nominal population (±10%), paired population (5%), and paired locomotion and metabolic shares (5 percentage points) qualify comparisons. A workloads require at least 95% hydrogenotrophs and 95% passive locomotion. The C workload needs at least 60% active locomotion with sensing and integration, and each D2 workload needs at least two metabolisms at 5% each. Review the actual population bands when a target is unattained.
 - `paired-comparisons.csv` includes both age ranges, weighted work and timing metrics, composition, and candidate percentage change. The summary shows cost savings with the opposite sign. Simulation CPU ms/step is step weighted, stage timings are reconstructed from frame-weighted elapsed time, and frame/GC metrics use their own sample counts. Frame-time tails are reported as the range of individual window P95 values. Raw CSVs are the primary evidence.
-- Formal timing requires three qualified A10000 Basic pairs, at least 15% lower total passive cost on each, and a whole-step gain exceeding the spread of repeated Reference runs. The report screens small, active and mixed guards for step and passive cost regressions using `guardRegressionPercent`, with 5% as a provisional review threshold. Review frame tails, GC, retained memory and uncertain guards separately. Numerical acceptance, long-horizon drift, resource conservation and multi-seed ecology remain separate acceptance work. [P2 acceptance contract](GeodesicPassiveHorizontalExperiment.md#approved-numerical-contract)
+- Formal timing requires three qualified A10000 Basic pairs, at least 15% lower total passive cost on each, and a whole-step gain exceeding the spread of repeated Reference runs. The report screens small, active and mixed guards for step and passive cost regressions using `guardRegressionPercent`, with 5% as a provisional review threshold. Review frame tails, GC, retained memory and uncertain guards alongside independent numerical, conservation and ecological evidence. [P2 acceptance contract](GeodesicPassiveHorizontalExperiment.md#approved-numerical-contract)
 
 Use a fixed Game View size, graphics API, Quality preset, VSync and frame-rate settings. Keep the Editor focused on the same view during both captures, and leave the in-game controls untouched. Keep Deep Profile and allocation call stacks off. The per-capture environment records the actual Unity version, Editor or Player context, graphics and display state, camera, quality, Burst state and hardware. For a standalone comparison, use the **Player** tab with the active standalone build target, select the same explicit method and click **Run Selected**. Use a graphical, Burst-enabled Development test Player with `PlanetScene` and the named profiles available in its persistent data path. Keep Editor and Player evidence in separate series.
 
 Before interpreting automated timing against the prior manual baseline, make an A10000 Basic manual pair on the same revision and machine. Use the stored profile and match the frame cap, quality, viewport, telemetry, recorder interval, camera pose and speed. Compare the same post-warm-up simulated ages and population, then record the observed Test Runner overhead or difference. Review both sets of raw captures before combining evidence. Smoke timings are intended for workflow checks.
+
+## Automated P2b benchmarks
+
+Use the same explicit PlayMode fixture and select a P2b method directly. Both captures run **Burst Parallel** horizontal movement with native minimum **0** and batch size **64**, **Optimized** thermal sampling and **Optimized Managed** lifecycle thermal execution. The pair changes only **Passive radial/pose execution**, comparing **Reference Managed** and **Optimized Managed**.
+
+| Test Runner entry | Workloads |
+| --- | --- |
+| `RunP2b_A10000_Basic` | A10000 at 10×, Basic |
+| `RunP2b_A10000_Detailed` | A10000 at 10×, Detailed |
+| `RunP2b_ScreeningCampaign` | A1000 Basic, A10000 Basic and Detailed, C10000 Basic and D2 11000 Basic at 10×, and D2 33000 Basic at 1× |
+| `RunP2b_FormalAcceptanceCampaign` | Same workloads with three A10000 Basic pairs in total |
+
+P2b uses the same profiles, warm-up, matched-age qualification, duration, seed, camera, environment checks, output preservation and cleanup as P2. Profile name overrides still apply. The radial/pose campaigns use the table speeds and two captures per pair. The existing extra Sequential capture and speed overrides apply to the horizontal campaigns. The formal P2b campaign fixes A10000 Basic at three repeats and uses the configured repetition count for the other workloads. It alternates capture order by repetition.
+
+The manifest records `optimizationAxis` and both effective movement modes per capture. The paired CSV records `optimization_axis` and both radial mode values, alongside the horizontal candidate backend. The `radial_pose_ms_per_step` row includes `radial_pose_improvement_percent`, where positive means faster. Its source is the existing inclusive `GeodesicBiology.PassiveMovement.VisualTarget_avg_ms` marker. The raw CSV and companion configuration carry the effective radial/pose mode. Detailed adds sampled validation and combined radius/position timings and the aggregate fast-path, full-path and actual-repair counts.
+
+The provisional P2b gate is at least **20%** lower inclusive radial/pose CPU at A10000 Basic, with whole-step gains above the repeated reference spread. The report checks A1000, C10000 and both D2 workloads for regressions in whole-step and radial/pose cost against the existing guard threshold. Review GC, frame tails, memory and exact correctness independently. [P2b verification and open results](GeodesicPassiveRadialPoseExperiment.md#correctness-and-measurement)
 
 ## Hardware and project configuration
 
@@ -91,7 +108,38 @@ This campaign measures the combined CPU, memory configuration, and cooling upgra
 
 ## Active simulation baseline
 
-The P1b campaign uses the Ryzen 7 5700X, seed **283**, Geodesic simulation subdivision **6**, render subdivision **7**, and **Optimized** lifecycle thermal sampling for both execution modes. Results below are externally analysed, user-provided comparisons of the selected windows. The Optimized Managed column supplies the provisional baseline for later P2 comparisons. Run both P2 variants with identical thermal sampling and execution settings, ordinarily **Optimized** and **Optimized Managed**. Use fresh matched A/B captures for acceptance.
+### P2 formal Editor campaign
+
+Campaign `20261203_073204_RunP2_FormalAcceptanceCampaign_354e4884354a4086825865e6c999cca4` is archived under `Application.persistentDataPath/BenchmarkResults/`. The user ran it in Unity **6000.3.29f1 Editor PlayMode**, on a **Ryzen 7 5700X** with **Direct3D 11**. It used seed **283**, simulation subdivision **6**, render subdivision **7**, Optimized thermal sampling and Optimized Managed thermal execution. Its shared simulated-age windows are approximately matched. The bounds for each side are recorded in `paired-comparisons.csv`. The Windows Mono Player results cover correctness. Standalone performance remains unmeasured by this campaign.
+
+All six workloads, eight comparison pairs and sixteen captures completed. Every world cleaned up successfully. The campaign reported zero unexpected fallback batches and zero unprocessed due inputs. The three A10000 Basic pairs reduced total passive cost by **29.88%, 30.78% and 30.25%**, each exceeding the **15%** gate. Whole-step savings in those pairs were **8.33%, 9.97% and 9.32%**, above the **0.78%** Reference spread. The mean actual simulation speed improved by **8.97%**.
+
+| Workload | Horizontal CPU reduction | Total passive CPU reduction | Simulation CPU reduction |
+| --- | ---: | ---: | ---: |
+| A10000 Basic, mean of three pairs | 63.58% | 30.30% | 9.21% |
+| A1000 Basic | 58.0% | 12.8% | 1.5% |
+| A10000 Detailed | 63.5% | 30.5% | 9.2% |
+| D2 11000 | 62.8% | 28.7% | 6.8% |
+| D2 33000 | 63.3% | 27.2% | 7.9% |
+| C10000 Active | 59.1% | 23.5% | 0.8% |
+
+D2 33000 total simulation cost fell from **26.986 to 24.857 ms/step**. C10000 matched-window GC rose from about **51,843 to 66,960 bytes/frame** in one pair; the allocation result remains inconclusive. The campaign satisfies performance acceptance for the tested workloads. Systematic measurements below 1,000 organisms and multi-seed ecological equivalence remain open. The provisional production baseline is the Burst Parallel column, with Reference Managed supported for comparisons. [Numerical acceptance and evidence limits](GeodesicPassiveHorizontalExperiment.md#latest-user-run-evidence)
+
+### A10000 Detailed attribution after P2
+
+| Burst Parallel scope | CPU ms/step |
+| --- | ---: |
+| Remaining horizontal movement | 0.481 |
+| Input preparation | 0.339 |
+| Output application | 0.103 |
+| Main-thread job waiting | 0.037 |
+| Radial/pose update | 1.333 |
+
+The horizontal total includes the preparation, application and waiting scopes. The separate radial/pose scope is larger than the entire remaining horizontal pass. This makes radial/pose optimization the next implementation candidate for P2b. [Phase order](GEODESIC_PERFORMANCE_ROADMAP.md#phases-and-decision-gates)
+
+## P1b comparison baseline
+
+The November 30 P1b campaign uses the Ryzen 7 5700X, seed **283**, Geodesic simulation subdivision **6**, render subdivision **7**, and **Optimized** lifecycle thermal sampling for both execution modes. The results are user-provided comparisons of selected windows. The Optimized Managed column was the thermal execution baseline for P2. Keep thermal settings matched when comparing passive movement backends.
 
 | Benchmark | Reference Managed simulation ms/step | Optimized Managed simulation ms/step | Reference Managed lifecycle ms/step | Optimized Managed lifecycle ms/step |
 | --- | ---: | ---: | ---: | ---: |
@@ -267,7 +315,7 @@ The saved A, B, C, and D2 profiles and matched procedure below support both form
 
 For a P1b repeat, use **Optimized** thermal sampling in both runs and vary **Lifecycle thermal execution** between **Reference Managed** and **Optimized Managed**. For P2, keep both thermal mode selections identical across variants, and check the effective values in each configuration snapshot. [P1b settings and capture matrix](GeodesicLifecycleThermalManagedExperiment.md#user-run-benchmarks)
 
-The latest P2 screen measured **1.2890 → 0.4751 ms/step** horizontal, **2.687 → 1.872 ms/step** total passive, and **8.809 → 7.980 ms/step** whole simulation. Actual speed went from **3.427× to 3.716×**. This is one A10000 Basic pair after the accumulated precision corrections and before the coastline-only change. The earlier four-backend screen is retained as historical evidence. [Latest P2 screen](GeodesicPassiveHorizontalExperiment.md#a10000-basic-screen-after-the-accumulated-precision-corrections) · [Pre-correction captures](GeodesicPassiveHorizontalExperiment.md#pre-correction-evidence)
+The pre-coastline P2 screen measured **1.2890 → 0.4751 ms/step** horizontal, **2.687 → 1.872 ms/step** total passive, and **8.809 → 7.980 ms/step** whole simulation. Actual speed went from **3.427× to 3.716×**. Keep this single pair and the earlier four-backend screen as historical evidence. [Pre-coastline screen](GeodesicPassiveHorizontalExperiment.md#a10000-basic-screen-after-the-accumulated-precision-corrections) · [Pre-correction captures](GeodesicPassiveHorizontalExperiment.md#pre-correction-evidence)
 
 ## Keep benchmark settings separate
 
@@ -326,7 +374,11 @@ A and C use extra vent H₂ to help establish their controlled cohorts. C uses a
 
 Use `sum(simulated_seconds) / sum(real_seconds)` for actual throughput and `sum(frames) / sum(real_seconds)` for FPS across selected windows. Divide total stage CPU milliseconds by total executed steps for CPU ms/step, and by total simulated seconds for CPU ms per simulated second. Report mean simulation-step duration as simulated seconds divided by total steps. For `_avg_ms` columns, multiply by frame count before summing. Report mean frame time and per-window p95 ranges or compute a pooled p95 from frame-level timings. `simulation_cpu_ms_per_step` includes the existing biology/pipeline, resource Update and surface-temperature Update roots, averaged over biology steps. Main-thread frame timing also contains engine work and waits.
 
-## P2 remaining performance validation
+<a id="p2-remaining-performance-validation"></a>
+
+## P2 performance repeats and follow-ups
+
+The [formal Editor campaign](#p2-formal-editor-campaign) completed the initial matrix. Use the procedure below for repeat measurements, mature ecosystem windows and new environments. Preserve the Editor and Player results as separate series.
 
 Pair current **Reference Managed** and **Burst Parallel** in the same build and on the same hardware. Lock **Optimized** thermal sampling and **Optimized Managed** thermal execution. Use seed 283 for the performance series, with matched founder configuration, biology settings, simulation/render subdivisions, requested speed, camera, resolution and observers. Use the same steady simulated-age and population windows. Use 10× for the A10000 screen, native minimum zero, and parallel batch size 64. Exclude initialization and Burst warm-up from steady timing. Retain the CSV and its `.config.json`. [P2 setup and fields](GeodesicPassiveHorizontalExperiment.md#user-run-correctness-and-measurement)
 

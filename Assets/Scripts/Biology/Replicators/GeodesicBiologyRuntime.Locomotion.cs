@@ -52,6 +52,7 @@ public sealed partial class GeodesicBiologyRuntime
         public long IntegrationSteps, Senses, BoundarySearches, NeighborEvaluations, HabitatObservations;
         public long CellCrossings, VerticalTrials;
         internal PassiveHorizontalWork PassiveHorizontal;
+        internal long PassiveRadialFastPaths, PassiveRadialFullPaths, PassiveRadialRepairs;
         public long ActiveSteps => AmoeboidSteps + FlagellarSteps;
 
         public void AddSince(in MovementWork current, in MovementWork previous)
@@ -68,6 +69,9 @@ public sealed partial class GeodesicBiologyRuntime
             CellCrossings += Delta(current.CellCrossings, previous.CellCrossings);
             VerticalTrials += Delta(current.VerticalTrials, previous.VerticalTrials);
             PassiveHorizontal.AddSince(current.PassiveHorizontal, previous.PassiveHorizontal);
+            PassiveRadialFastPaths += Delta(current.PassiveRadialFastPaths, previous.PassiveRadialFastPaths);
+            PassiveRadialFullPaths += Delta(current.PassiveRadialFullPaths, previous.PassiveRadialFullPaths);
+            PassiveRadialRepairs += Delta(current.PassiveRadialRepairs, previous.PassiveRadialRepairs);
         }
 
         private static long Delta(long current, long previous) => Math.Max(0, current - previous);

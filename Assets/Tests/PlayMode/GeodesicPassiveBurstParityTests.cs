@@ -232,11 +232,17 @@ public sealed partial class GeodesicPassiveBurstParityTests
     {
         if (GeodesicBiologyRuntime.PassiveBurstAvailable)
             Assert.Ignore("This case exercises the disabled-Burst setting. Run it separately with Burst disabled.");
-        using var f = new Fixture(PassiveMovementExecutionMode.BurstParallel);
+        using var f = new Fixture();
+        Assert.That(f.Runtime.PassiveMovement.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
+        Assert.That(f.Runtime.PassiveMovement.MinimumNativeCount, Is.Zero);
         f.Move(.1f);
         var work = f.Runtime.MovementPerformance.PassiveHorizontal;
         Assert.That(work.ReferenceFallbackBatches, Is.EqualTo(1));
+        Assert.That(work.ReferenceBatches, Is.EqualTo(1));
+        Assert.That(work.StagedBatches, Is.Zero);
         Assert.That(work.BurstParallelBatches, Is.Zero);
+        Assert.That(work.DueInputs, Is.GreaterThan(0));
+        Assert.That(work.ProcessedInputs, Is.EqualTo(work.DueInputs));
         Assert.That(f.Runtime.PassiveStagingCapacity, Is.Zero);
     }
 
@@ -316,7 +322,7 @@ public sealed partial class GeodesicPassiveBurstParityTests
 
     private static long OrderedBits(int bits) => bits < 0 ? (long)int.MinValue - bits : bits;
 
-    private sealed class Fixture : IDisposable
+    private sealed partial class Fixture : IDisposable
     {
         private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
         private static readonly MethodInfo RunMovement = typeof(GeodesicBiologyRuntime).GetMethod("RunGeodesicMovement", Private);
@@ -325,10 +331,10 @@ public sealed partial class GeodesicPassiveBurstParityTests
         private int nextOrdinal;
         internal readonly GeodesicBiologyRuntime Runtime = new GeodesicBiologyRuntime();
         internal readonly ReplicatorPopulationState State = new ReplicatorPopulationState();
-        internal readonly GeodesicOceanLayerGrid Grid;
+        internal GeodesicOceanLayerGrid Grid { get; private set; }
         internal Matrix4x4 WorldToLocal => root.transform.worldToLocalMatrix;
 
-        internal Fixture(PassiveMovementExecutionMode mode, int population = 70, int batchSize = 64, bool forceBoundaryStarts = true)
+        internal Fixture(PassiveMovementExecutionMode? mode = null, int population = 70, int batchSize = 64, bool forceBoundaryStarts = true)
         {
             root.SetActive(false);
             root.transform.SetPositionAndRotation(new Vector3(-3f, 5f, 1f), Quaternion.Euler(38f, 8f, -23f));
@@ -346,7 +352,8 @@ public sealed partial class GeodesicPassiveBurstParityTests
                 new[] { 0f, .5f, 1f });
             typeof(GeodesicBiologyRuntime).GetField("planet", Private).SetValue(Runtime, planet);
             typeof(GeodesicBiologyRuntime).GetField("grid", Private).SetValue(Runtime, Grid);
-            Runtime.SetPassiveMovementOptions(new PassiveMovementOptions { Mode = mode, BatchSize = batchSize });
+            if (mode.HasValue)
+                Runtime.SetPassiveMovementOptions(new PassiveMovementOptions { Mode = mode.Value, BatchSize = batchSize });
             Runtime.DetailedPerformanceEnabled = true;
             while (State.Count < population) AddResident(forceBoundaryStarts);
         }

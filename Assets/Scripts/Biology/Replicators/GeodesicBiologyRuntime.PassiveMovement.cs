@@ -17,17 +17,21 @@ internal enum PassiveMovementExecutionMode
 
 internal struct PassiveMovementOptions
 {
+    internal const PassiveMovementExecutionMode DefaultMode = PassiveMovementExecutionMode.BurstParallel;
     internal const int DefaultBatchSize = 64;
     internal const int MaximumBatchSize = 1024;
     internal PassiveMovementExecutionMode Mode;
     internal int BatchSize, MinimumNativeCount;
 
-    internal static PassiveMovementOptions Default => new PassiveMovementOptions { BatchSize = DefaultBatchSize };
+    internal static PassiveMovementOptions Default => new PassiveMovementOptions
+    {
+        Mode = DefaultMode, BatchSize = DefaultBatchSize, MinimumNativeCount = 0
+    };
 
     internal PassiveMovementOptions Normalized() => new PassiveMovementOptions
     {
         Mode = (uint)Mode <= (uint)PassiveMovementExecutionMode.BurstParallel
-            ? Mode : PassiveMovementExecutionMode.ReferenceManaged,
+            ? Mode : DefaultMode,
         BatchSize = BatchSize <= 0 ? DefaultBatchSize : Mathf.Min(BatchSize, MaximumBatchSize),
         MinimumNativeCount = Mathf.Max(0, MinimumNativeCount)
     };

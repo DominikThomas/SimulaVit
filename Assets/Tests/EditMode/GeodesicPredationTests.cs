@@ -60,6 +60,7 @@ public sealed class GeodesicPredationTests
             Assert.Inconclusive("Burst is unavailable. Run with Burst enabled for native replay coverage.");
         using var reference = new Fixture();
         using var candidate = new Fixture();
+        reference.Runtime.SetPassiveMovementOptions(new PassiveMovementOptions { Mode = PassiveMovementExecutionMode.ReferenceManaged });
         candidate.Runtime.SetPassiveMovementOptions(new PassiveMovementOptions { Mode = (PassiveMovementExecutionMode)executionMode });
         foreach (var f in new[] { reference, candidate })
         {

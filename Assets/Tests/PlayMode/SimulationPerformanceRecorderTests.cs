@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using Unity.Profiling;
 using UnityEngine.TestTools;
@@ -7,6 +8,53 @@ using UnityEngine;
 
 public sealed class SimulationPerformanceRecorderTests
 {
+    [Test]
+    public void P2BenchmarkCapturesPinBothBackendsAndNativeControls()
+    {
+        const PassiveMovementExecutionMode reference = PassiveMovementExecutionMode.ReferenceManaged;
+        const PassiveMovementExecutionMode parallel = PassiveMovementExecutionMode.BurstParallel;
+        const PassiveMovementExecutionMode sequential = PassiveMovementExecutionMode.BurstSequential;
+        var firstPair = GeodesicPerformanceBenchmarkTests.CaptureOrder(false, 1);
+        Assert.That(firstPair, Is.EqualTo(new[] { reference, parallel }));
+        Assert.That(GeodesicPerformanceBenchmarkTests.CaptureOrder(false, 2), Is.EqualTo(new[] { parallel, reference }));
+        Assert.That(GeodesicPerformanceBenchmarkTests.CaptureOrder(true, 1), Is.EqualTo(new[] { reference, parallel, sequential }));
+
+        foreach (var backend in firstPair)
+        {
+            var experiments = GeodesicPerformanceBenchmarkTests.CaptureExperiments(false, backend);
+            Assert.That(experiments.PassiveMovement.Mode, Is.EqualTo(backend));
+            Assert.That(experiments.PassiveMovement.BatchSize, Is.EqualTo(64));
+            Assert.That(experiments.PassiveMovement.MinimumNativeCount, Is.Zero);
+            Assert.That(experiments.ThermalMode, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
+            Assert.That(experiments.ThermalExecutionMode, Is.EqualTo(LifecycleThermalExecutionMode.OptimizedManaged));
+            Assert.That(experiments.PassiveRadialPose, Is.EqualTo(PassiveRadialPoseExecutionMode.ReferenceManaged));
+        }
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void P2bBenchmarkPairsChangeOnlyRadialPose(bool detailed)
+    {
+        var firstPair = GeodesicPerformanceBenchmarkTests.CaptureVariants(GeodesicBenchmarkAxis.PassiveRadialPose,
+            detailed, includeSequential: true, repetition: 1).ToArray();
+        var secondPair = GeodesicPerformanceBenchmarkTests.CaptureVariants(GeodesicBenchmarkAxis.PassiveRadialPose,
+            detailed, includeSequential: true, repetition: 2).ToArray();
+        Assert.That(firstPair.Select(settings => settings.PassiveRadialPose), Is.EqualTo(new[]
+        {
+            PassiveRadialPoseExecutionMode.ReferenceManaged, PassiveRadialPoseExecutionMode.OptimizedManaged
+        }));
+        Assert.That(secondPair, Is.EqualTo(firstPair.Reverse()));
+        foreach (var capture in firstPair)
+        {
+            Assert.That(capture.PassiveMovement.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
+            Assert.That(capture.PassiveMovement.BatchSize, Is.EqualTo(64));
+            Assert.That(capture.PassiveMovement.MinimumNativeCount, Is.Zero);
+            Assert.That(capture.ThermalMode, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
+            Assert.That(capture.ThermalExecutionMode, Is.EqualTo(LifecycleThermalExecutionMode.OptimizedManaged));
+            Assert.That(capture.detailedGeodesicProfiling, Is.EqualTo(detailed));
+        }
+    }
+
     [Test]
     public void StartupCapturesWithoutTimestampsUseSeparateFiles()
     {
@@ -75,6 +123,7 @@ public sealed class SimulationPerformanceRecorderTests
             typeof(ReplicatorManager).GetField("simulationTimeSeconds", flags).SetValue(manager, 123.5d);
             var runtime = new GeodesicBiologyRuntime();
             if (detailed) runtime.SetLifecycleThermalExecutionMode((LifecycleThermalExecutionMode)99);
+            runtime.SetPassiveRadialPoseMode(detailed ? PassiveRadialPoseExecutionMode.OptimizedManaged : (PassiveRadialPoseExecutionMode)99);
             runtime.SetPassiveMovementOptions(new PassiveMovementOptions
             {
                 Mode = PassiveMovementExecutionMode.BurstParallel, BatchSize = 128, MinimumNativeCount = 42
@@ -114,7 +163,7 @@ public sealed class SimulationPerformanceRecorderTests
             path = analyzer.CsvOutputPath;
             var experiments = new SimulationStartupProfiles.ExperimentSettings(analyzer.DetailedGeodesicProfilingActive,
                 manager.GeodesicLifecycleThermalMode, manager.GeodesicLifecycleThermalExecutionMode,
-                manager.GeodesicPassiveMovementCapture?.Options);
+                manager.GeodesicPassiveMovementCapture?.Options, manager.GeodesicPassiveRadialPoseMode);
             snapshotPath = SimulationStartupController.StartupCaptureSnapshotPath(path);
             var configuration = new SimulationStartupConfig
             {
@@ -125,6 +174,9 @@ public sealed class SimulationPerformanceRecorderTests
             // Inject a window delta, independently of whether Burst is available to this recorder fixture.
             var movement = new GeodesicBiologyRuntime.MovementWork
             {
+                PassiveRadialFastPaths = detailed ? 40 : 0,
+                PassiveRadialFullPaths = detailed ? 8 : 0,
+                PassiveRadialRepairs = detailed ? 3 : 0,
                 PassiveHorizontal = new GeodesicBiologyRuntime.PassiveHorizontalWork
                 {
                     DueInputs = 45, ProcessedInputs = 45, ReferenceBatches = 1, ReferenceFallbackBatches = 1,
@@ -171,6 +223,15 @@ public sealed class SimulationPerformanceRecorderTests
             Assert.That(json, Does.Contain("\"passiveMovementExecutionMode\": \"BurstParallel\""));
             Assert.That(json, Does.Contain("\"passiveMovementParallelBatchSize\": 128"));
             Assert.That(json, Does.Contain("\"passiveMovementMinimumNativeCount\": 42"));
+            string radialPose = detailed ? "OptimizedManaged" : "ReferenceManaged";
+            Assert.That(json, Does.Contain($"\"passiveRadialPoseExecutionMode\": \"{radialPose}\""));
+            Assert.That(row[System.Array.IndexOf(header, "passive_radial_pose_execution_mode")], Is.EqualTo(radialPose));
+            Assert.That(row[System.Array.IndexOf(header, "passive_radial_pose_updates")], Is.EqualTo(detailed ? "48" : "n/a"));
+            Assert.That(row[System.Array.IndexOf(header, "passive_radial_pose_fast_paths")], Is.EqualTo(detailed ? "40" : "n/a"));
+            Assert.That(row[System.Array.IndexOf(header, "passive_radial_pose_full_paths")], Is.EqualTo(detailed ? "8" : "n/a"));
+            Assert.That(row[System.Array.IndexOf(header, "passive_radial_pose_repairs")], Is.EqualTo(detailed ? "3" : "n/a"));
+            Assert.That(row[System.Array.IndexOf(header, "GeodesicBiology.PassiveMovement.RadialPose.Validation_estimated_avg_ms")],
+                Is.EqualTo("n/a"));
             Assert.That(ReadColumn("passive_movement_parallel_batch_size"), Is.EqualTo(128));
             Assert.That(ReadColumn("passive_movement_minimum_native_count"), Is.EqualTo(42));
             Assert.That(ReadColumn("passive_horizontal_burst_parallel_batches"), Is.EqualTo(1));

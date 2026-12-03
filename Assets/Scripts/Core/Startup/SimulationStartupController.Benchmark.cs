@@ -31,6 +31,7 @@ public partial class SimulationStartupController
         lifecycleThermalSampling = experiments.ThermalMode;
         lifecycleThermalExecution = experiments.ThermalExecutionMode;
         passiveMovement = experiments.PassiveMovement;
+        passiveRadialPose = experiments.PassiveRadialPose;
         captureOutputDirectory = outputDirectory;
         captureOutputStem = outputStem;
         StartSimulation();

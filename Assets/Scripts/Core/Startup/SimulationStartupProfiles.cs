@@ -31,9 +31,11 @@ internal sealed class SimulationStartupProfiles
         public string passiveMovementExecutionMode;
         public int passiveMovementParallelBatchSize;
         public int passiveMovementMinimumNativeCount;
+        public string passiveRadialPoseExecutionMode;
 
         public ExperimentSettings(bool detailed, LifecycleThermalSamplingMode? thermalMode, LifecycleThermalExecutionMode? executionMode,
-            PassiveMovementOptions? passiveMovement = null)
+            PassiveMovementOptions? passiveMovement = null,
+            PassiveRadialPoseExecutionMode? passiveRadialPose = PassiveRadialPoseExecutionMode.ReferenceManaged)
         {
             detailedGeodesicProfiling = detailed;
             lifecycleThermalSamplingMode = thermalMode?.ToString() ?? "n/a";
@@ -41,7 +43,12 @@ internal sealed class SimulationStartupProfiles
             passiveMovementExecutionMode = passiveMovement?.Mode.ToString() ?? "n/a";
             passiveMovementParallelBatchSize = passiveMovement?.BatchSize ?? 0;
             passiveMovementMinimumNativeCount = passiveMovement?.MinimumNativeCount ?? 0;
+            passiveRadialPoseExecutionMode = passiveRadialPose?.ToString() ?? "n/a";
         }
+
+        public PassiveRadialPoseExecutionMode PassiveRadialPose =>
+            passiveRadialPoseExecutionMode == nameof(PassiveRadialPoseExecutionMode.OptimizedManaged)
+                ? PassiveRadialPoseExecutionMode.OptimizedManaged : PassiveRadialPoseExecutionMode.ReferenceManaged;
 
         public LifecycleThermalSamplingMode ThermalMode =>
             lifecycleThermalSamplingMode == nameof(LifecycleThermalSamplingMode.Optimized)
@@ -59,10 +66,11 @@ internal sealed class SimulationStartupProfiles
         {
             Mode = passiveMovementExecutionMode switch
             {
+                nameof(PassiveMovementExecutionMode.ReferenceManaged) => PassiveMovementExecutionMode.ReferenceManaged,
                 nameof(PassiveMovementExecutionMode.StagedManaged) => PassiveMovementExecutionMode.StagedManaged,
                 nameof(PassiveMovementExecutionMode.BurstSequential) => PassiveMovementExecutionMode.BurstSequential,
                 nameof(PassiveMovementExecutionMode.BurstParallel) => PassiveMovementExecutionMode.BurstParallel,
-                _ => PassiveMovementExecutionMode.ReferenceManaged
+                _ => PassiveMovementOptions.DefaultMode
             },
             BatchSize = passiveMovementParallelBatchSize,
             MinimumNativeCount = passiveMovementMinimumNativeCount

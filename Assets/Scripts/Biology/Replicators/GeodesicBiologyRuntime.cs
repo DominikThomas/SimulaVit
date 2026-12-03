@@ -1350,22 +1350,11 @@ public sealed partial class GeodesicBiologyRuntime
 
         using (MovementVisual.Auto())
         {
-            for (int i = 0; i < state.Count; i++)
-            {
-                if (state.Locomotion[i] != LocomotionType.PassiveDrift) continue;
-                // Newborns can reach this visual update before the next kinematic tick.
-                // Recover their local direction/radius while the inherited world position is valid.
-                EnsurePassiveKinematicState(i, state, worldToLocal);
-                int cell = state.GeodesicCellIndex[i];
-                int layer = state.CurrentOceanLayerIndex[i];
-                float targetRadius = grid.LayerCenterRadius[grid.GetNodeIndex(cell, layer)];
-                float visualRadius = state.PassiveVisualRadius[i];
-                if (!(visualRadius > 0f)) visualRadius = targetRadius;
-                visualRadius = Mathf.MoveTowards(visualRadius, targetRadius, Mathf.Max(0.01f, grid.MaximumOceanDepth) * dt * 2f);
-                state.PassiveVisualRadius[i] = visualRadius;
-                Vector3 localDirection = state.PassiveDriftDirection[i];
-                state.Position[i] = localToWorld.MultiplyPoint3x4(localDirection * visualRadius);
-            }
+            // The reference loop defers geometry access until it finds a passive slot.
+            if (PassiveRadialPoseMode == PassiveRadialPoseExecutionMode.OptimizedManaged && grid != null)
+                RunOptimizedPassiveRadialPose(dt, state, worldToLocal, localToWorld, sampleOffset);
+            else
+                RunReferencePassiveRadialPose(dt, state, worldToLocal, localToWorld, sampleOffset);
         }
     }
 
@@ -1415,10 +1404,11 @@ public sealed partial class GeodesicBiologyRuntime
         return elapsed;
     }
 
-    private void EnsurePassiveKinematicState(int index, ReplicatorPopulationState state, Matrix4x4 worldToLocal)
+    private bool EnsurePassiveKinematicState(int index, ReplicatorPopulationState state, Matrix4x4 worldToLocal)
     {
         // Spawn may already have supplied direction/radius without a travel tangent.
         // Validate each part independently so partial state cannot disable horizontal drift.
+        bool repaired = false;
         Vector3 direction = state.PassiveDriftDirection[index];
         if (!GeodesicBiologyDiagnostics.FinitePosition(direction) || !(direction.sqrMagnitude > 0.9f))
         {
@@ -1429,12 +1419,14 @@ public sealed partial class GeodesicBiologyRuntime
                 movementCorrections++;
             }
             state.PassiveDriftDirection[index] = direction;
+            repaired = true;
         }
         if (Mathf.Abs(direction.sqrMagnitude - 1f) > 1e-4f)
         {
             direction.Normalize();
             state.PassiveDriftDirection[index] = direction;
             movementCorrections++;
+            repaired = true;
         }
         Vector3 tangent = state.PassiveDriftTangent[index];
         if (!GeodesicBiologyDiagnostics.FinitePosition(tangent) || !(tangent.sqrMagnitude > 0.9f) || Mathf.Abs(Vector3.Dot(direction, tangent)) > 1e-4f)
@@ -1443,9 +1435,14 @@ public sealed partial class GeodesicBiologyRuntime
             state.PassiveDriftTangent[index] = tangent.sqrMagnitude > 1e-10f
                 ? tangent.normalized
                 : CreateInitialPassiveTangent(direction, MovementSeedBits(state.MovementSeed[index]));
+            repaired = true;
         }
         if (!float.IsFinite(state.PassiveVisualRadius[index]) || !(state.PassiveVisualRadius[index] > 0f))
+        {
             state.PassiveVisualRadius[index] = worldToLocal.MultiplyPoint3x4(state.Position[index]).magnitude;
+            repaired = true;
+        }
+        return repaired;
     }
 
     public static int FindCloserRealNeighbor(int currentCell, Vector3 continuousDirection, Vector3[] cellDirections,
@@ -1826,6 +1823,7 @@ public sealed partial class GeodesicBiologyRuntime
     {
         ReleasePassiveMovementStorage();
         PassiveMovement = PassiveMovementOptions.Default;
+        PassiveRadialPoseMode = PassiveRadialPoseExecutionMode.ReferenceManaged;
         PassiveFirstNativeDispatchMilliseconds = null;
 #if UNITY_EDITOR
         DiagnosticSteeringObservationOverride = null;

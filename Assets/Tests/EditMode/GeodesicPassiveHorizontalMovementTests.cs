@@ -196,16 +196,35 @@ public sealed class GeodesicPassiveHorizontalMovementTests
         f.SetWorld(0);
         f.Move(.1f);
         Assert.That(f.Simulation.PassiveWorldMirrorBytes, Is.EqualTo(12 * 38));
-        f.Simulation.SetPassiveMovementOptions(PassiveMovementOptions.Default);
+        f.Simulation.SetPassiveMovementOptions(new PassiveMovementOptions { Mode = PassiveMovementExecutionMode.ReferenceManaged });
         Assert.That(f.Simulation.PassiveStagingCapacity, Is.Zero);
         Assert.That(f.Simulation.PassiveWorldMirrorBytes, Is.Zero);
         f.Simulation.Clear();
         f.Simulation.Clear();
         Assert.That(f.Simulation.PassiveNativeStagingBytes, Is.Zero);
+        Assert.That(f.Simulation.PassiveMovement.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
         f.SetWorld(1);
         f.Simulation.SetPassiveMovementOptions(new PassiveMovementOptions { Mode = PassiveMovementExecutionMode.StagedManaged });
         f.Move(.1f);
         Assert.That(f.Simulation.PassiveStagingCapacity, Is.EqualTo(1));
+    }
+
+    [TestCase(-1)]
+    [TestCase(4)]
+    public void FreshRuntimeAndInvalidModeUseBurstParallelDefaults(int invalidMode)
+    {
+        var runtime = new Runtime();
+        Assert.That(runtime.PassiveMovement.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
+        Assert.That(runtime.PassiveMovement.BatchSize, Is.EqualTo(64));
+        Assert.That(runtime.PassiveMovement.MinimumNativeCount, Is.Zero);
+
+        runtime.SetPassiveMovementOptions(new PassiveMovementOptions
+        {
+            Mode = (PassiveMovementExecutionMode)invalidMode, BatchSize = -1, MinimumNativeCount = -1
+        });
+        Assert.That(runtime.PassiveMovement.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
+        Assert.That(runtime.PassiveMovement.BatchSize, Is.EqualTo(64));
+        Assert.That(runtime.PassiveMovement.MinimumNativeCount, Is.Zero);
     }
 
     private static Runtime.PassiveHorizontalOutput Execute(Vector3[] centers, int[] neighbors, byte[] counts,

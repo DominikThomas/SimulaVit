@@ -6,12 +6,18 @@ using System.Linq;
 using System.Text;
 using UnityEngine;
 
+internal enum GeodesicBenchmarkAxis
+{
+    PassiveHorizontal,
+    PassiveRadialPose
+}
+
 internal sealed class GeodesicBenchmarkReport
 {
     [Serializable]
     internal sealed class Capture
     {
-        public string workload, recordingLevel, profile, backend, csvFile, configFile, status, failure, cleanup;
+        public string workload, recordingLevel, profile, backend, radialPose, csvFile, configFile, status, failure, cleanup;
         public int workloadIndex, workloadCount, repetition, seed, speed, targetPopulation;
         public int completeWindows, firstMeasuredWindow, lastMeasuredWindow;
         public double startupRealSeconds, elapsedRealSeconds, simulatedStart, simulatedEnd, realSeconds, warmupSimulatedAge;
@@ -31,8 +37,8 @@ internal sealed class GeodesicBenchmarkReport
     [Serializable]
     private sealed class Manifest
     {
-        public int version = 1;
-        public string id, entry, status, failure, startedUtc, updatedUtc;
+        public int version = 2;
+        public string id, entry, status, failure, startedUtc, updatedUtc, optimizationAxis;
         public string[] workloads;
         public GeodesicBenchmarkSettings settings;
         public List<Capture> captures = new();
@@ -40,27 +46,31 @@ internal sealed class GeodesicBenchmarkReport
 
     private readonly Manifest manifest;
     private readonly bool smoke, formal;
+    private readonly GeodesicBenchmarkAxis axis;
+    private bool ComparesRadialPose => axis == GeodesicBenchmarkAxis.PassiveRadialPose;
     private readonly List<(Capture Reference, Capture Candidate, GeodesicBenchmarkMeasurements.Comparison Comparison)> comparisons = new();
     private const string PairFile = "paired-comparisons.csv";
 
     public readonly string DirectoryPath;
 
     public GeodesicBenchmarkReport(string root, string entry, GeodesicBenchmarkWorkload[] workloads,
-        GeodesicBenchmarkSettings settings, bool smoke, bool formal)
+        GeodesicBenchmarkSettings settings, bool smoke, bool formal, GeodesicBenchmarkAxis axis)
     {
         this.smoke = smoke;
         this.formal = formal;
+        this.axis = axis;
         string id = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) + "_" + entry + "_" + Guid.NewGuid().ToString("N");
         DirectoryPath = Path.Combine(root, id);
         Directory.CreateDirectory(DirectoryPath);
         manifest = new Manifest
         {
             id = id, entry = entry, startedUtc = DateTime.UtcNow.ToString("O"), status = "running", settings = settings,
-            workloads = workloads.Select(workload => workload.Id).ToArray()
+            workloads = workloads.Select(workload => workload.Id).ToArray(), optimizationAxis = axis.ToString()
         };
         File.WriteAllText(Path.Combine(DirectoryPath, PairFile), "workload,repetition,candidate_backend,qualification,reference_csv,candidate_csv," +
             "reference_first_window,reference_last_window,candidate_first_window,candidate_last_window,reference_sim_start,reference_sim_end," +
-            "candidate_sim_start,candidate_sim_end,metric,reference,candidate,candidate_change_percent\n");
+            "candidate_sim_start,candidate_sim_end,metric,reference,candidate,candidate_change_percent," +
+            "optimization_axis,reference_radial_pose,candidate_radial_pose,radial_pose_improvement_percent\n");
         Save();
     }
 
@@ -98,14 +108,16 @@ internal sealed class GeodesicBenchmarkReport
         string prefix = string.Join(",", reference.workload, reference.repetition.ToString(CultureInfo.InvariantCulture), candidate.backend,
             Csv(comparison.Qualification), reference.csvFile, candidate.csvFile, First(a), Last(a), First(b), Last(b),
             StartAge(a), EndAge(a), StartAge(b), EndAge(b)) + ",";
+        string suffix = $",{manifest.optimizationAxis},{reference.radialPose},{candidate.radialPose},";
         var text = new StringBuilder();
-        if (metrics.Length == 0) text.Append(prefix).AppendLine(",,,");
+        if (metrics.Length == 0) text.Append(prefix).Append(",,,").AppendLine(suffix);
         foreach (string metric in metrics)
         {
             a.Metrics.TryGetValue(metric, out double? x);
             b.Metrics.TryGetValue(metric, out double? y);
             double? change = x is > 0 && y.HasValue ? (y.Value - x.Value) / x.Value * 100 : null;
-            text.Append(prefix).Append(metric).Append(',').Append(Number(x)).Append(',').Append(Number(y)).Append(',').AppendLine(Number(change));
+            text.Append(prefix).Append(metric).Append(',').Append(Number(x)).Append(',').Append(Number(y)).Append(',')
+                .Append(Number(change)).Append(suffix).AppendLine(metric == "radial_pose_ms_per_step" ? Number(-change) : "");
         }
         File.AppendAllText(Path.Combine(DirectoryPath, PairFile), text.ToString());
         Save();
@@ -126,22 +138,24 @@ internal sealed class GeodesicBenchmarkReport
         summary.AppendLine($"**{manifest.entry}** · Infrastructure status **{manifest.status}** · Seed **{manifest.settings.seed}**");
         if (!string.IsNullOrEmpty(manifest.failure)) summary.AppendLine().AppendLine(manifest.failure);
         summary.AppendLine().AppendLine(PerformanceStatus());
-        summary.AppendLine().AppendLine("| Workload | Repetition | Backend | Capture | Cleanup | Measured age (sim s) | Measured real s |")
-            .AppendLine("| --- | ---: | --- | --- | --- | --- | ---: |");
+        summary.AppendLine().AppendLine($"Optimization axis **{manifest.optimizationAxis}**");
+        summary.AppendLine().AppendLine("| Workload | Repetition | Horizontal | Radial/pose | Capture | Cleanup | Measured age (sim s) | Measured real s |")
+            .AppendLine("| --- | ---: | --- | --- | --- | --- | --- | ---: |");
         foreach (Capture capture in manifest.captures)
         {
             string ages = capture.firstMeasuredWindow > 0
                 ? $"{Number(capture.simulatedStart)}–{Number(capture.simulatedEnd)}" : "—";
-            summary.AppendLine($"| {capture.workload} | {capture.repetition} | {capture.backend} | {capture.status} | {capture.cleanup} | {ages} | {Number(capture.realSeconds)} |");
+            summary.AppendLine($"| {capture.workload} | {capture.repetition} | {capture.backend} | {capture.radialPose} | {capture.status} | {capture.cleanup} | {ages} | {Number(capture.realSeconds)} |");
         }
-        summary.AppendLine().AppendLine("| Workload | Repetition | Candidate | Qualification | Reference / candidate age (sim s) | Passive saving | Whole-step saving |")
-            .AppendLine("| --- | ---: | --- | --- | --- | ---: | ---: |");
+        summary.AppendLine().AppendLine("| Workload | Repetition | Candidate | Qualification | Reference / candidate age (sim s) | Passive saving | Radial/pose saving | Whole-step saving |")
+            .AppendLine("| --- | ---: | --- | --- | --- | ---: | ---: | ---: |");
         foreach (var pair in comparisons)
         {
             var comparison = pair.Comparison;
             string referenceAge = $"{StartAge(comparison.Reference)}–{EndAge(comparison.Reference)}";
             string candidateAge = $"{StartAge(comparison.Candidate)}–{EndAge(comparison.Candidate)}";
-            summary.AppendLine($"| {pair.Reference.workload} | {pair.Reference.repetition} | {pair.Candidate.backend} | {comparison.Qualification} | {referenceAge} / {candidateAge} | {Percent(Saving(comparison, "passive_ms_per_step"))} | {Percent(Saving(comparison, "simulation_ms_per_step"))} |");
+            string variant = ComparesRadialPose ? pair.Candidate.radialPose : pair.Candidate.backend;
+            summary.AppendLine($"| {pair.Reference.workload} | {pair.Reference.repetition} | {variant} | {comparison.Qualification} | {referenceAge} / {candidateAge} | {Percent(Saving(comparison, "passive_ms_per_step"))} | {Percent(Saving(comparison, "radial_pose_ms_per_step"))} | {Percent(Saving(comparison, "simulation_ms_per_step"))} |");
         }
         summary.AppendLine().AppendLine("Positive savings mean lower candidate cost. The paired CSV gives candidate percentage change and the raw window numbers.");
         Replace("campaign-summary.md", summary.ToString());
@@ -150,11 +164,13 @@ internal sealed class GeodesicBenchmarkReport
     private string PerformanceStatus()
     {
         if (smoke) return "Smoke results verify infrastructure only.";
-        if (!formal) return "Timing screen. Formal P2 review requires three matched A10000 Basic pairs and the workload guards.";
+        if (!formal) return "Timing screen. Formal review requires three matched A10000 Basic pairs and the workload guards.";
         if (manifest.status != "completed") return "Timing decision pending campaign completion.";
 
-        var parallel = comparisons.Where(pair => pair.Candidate.backend == nameof(PassiveMovementExecutionMode.BurstParallel)).ToArray();
-        var basic = parallel.Where(pair => pair.Reference.workload == "A10000_Basic" && pair.Comparison.Qualification == "matched")
+        var candidates = comparisons.Where(pair => ComparesRadialPose
+            ? pair.Candidate.radialPose == nameof(PassiveRadialPoseExecutionMode.OptimizedManaged)
+            : pair.Candidate.backend == nameof(PassiveMovementExecutionMode.BurstParallel)).ToArray();
+        var basic = candidates.Where(pair => pair.Reference.workload == "A10000_Basic" && pair.Comparison.Qualification == "matched")
             .Select(pair => pair.Comparison).ToArray();
         if (basic.Length < 3) return "Timing inconclusive. Fewer than three A10000 Basic pairs qualified.";
         var runs = basic.SelectMany(pair => new[] { pair.Reference, pair.Candidate }).ToArray();
@@ -163,14 +179,17 @@ internal sealed class GeodesicBenchmarkReport
 
         double[] referenceCosts = basic.Select(pair => pair.Reference.Metrics["simulation_ms_per_step"].GetValueOrDefault()).ToArray();
         double spread = (referenceCosts.Max() - referenceCosts.Min()) / referenceCosts.Average() * 100;
-        bool passive = basic.All(pair => Saving(pair, "passive_ms_per_step") is >= 15);
+        string movementMetric = ComparesRadialPose ? "radial_pose_ms_per_step" : "passive_ms_per_step";
+        string movementLabel = ComparesRadialPose ? "radial/pose" : "passive";
+        int target = ComparesRadialPose ? 20 : 15;
+        bool movementGate = basic.All(pair => Saving(pair, movementMetric) >= target);
         bool whole = basic.All(pair => Saving(pair, "simulation_ms_per_step") is double saving && saving > spread);
-        bool guardCoverage = parallel.Where(pair => IsGuard(pair.Reference.workload)).All(pair => pair.Comparison.Qualification == "matched");
-        bool guardCosts = parallel.Where(pair => IsGuard(pair.Reference.workload) && pair.Comparison.Qualification == "matched")
+        bool guardCoverage = candidates.Where(pair => IsGuard(pair.Reference.workload)).All(pair => pair.Comparison.Qualification == "matched");
+        bool guardCosts = candidates.Where(pair => IsGuard(pair.Reference.workload) && pair.Comparison.Qualification == "matched")
             .All(pair => Saving(pair.Comparison, "simulation_ms_per_step") is double step && step >= -manifest.settings.guardRegressionPercent &&
-                Saving(pair.Comparison, "passive_ms_per_step") is double movement && movement >= -manifest.settings.guardRegressionPercent);
-        string outcome = !passive || !whole || !guardCosts ? "Timing gates missed" : guardCoverage ? "Timing gates met" : "Timing inconclusive";
-        return $"**{outcome}.** A10000 passive 15% gate {(passive ? "met" : "missed")}. Whole-step gain above reference spread of {Percent(spread)} " +
+                Saving(pair.Comparison, movementMetric) is double movement && movement >= -manifest.settings.guardRegressionPercent);
+        string outcome = !movementGate || !whole || !guardCosts ? "Timing gates missed" : guardCoverage ? "Timing gates met" : "Timing inconclusive";
+        return $"**{outcome}.** A10000 {movementLabel} {target}% gate {(movementGate ? "met" : "missed")}. Whole-step gain above reference spread of {Percent(spread)} " +
             $"{(whole ? "met" : "missed")}. Workload guard coverage {(guardCoverage ? "complete" : "incomplete")} with a regression limit of " +
             $"{Percent(manifest.settings.guardRegressionPercent)} on assessed pairs. Guard cost gate {(guardCosts ? "met on assessed pairs" : "missed")}. " +
             "Review frame tails and allocations, repeat any uncertain guards, and complete numerical and ecological acceptance independently.";
