@@ -1,4 +1,5 @@
 using UnityEngine;
+using static LifecycleAttributionCounters.Counter;
 
 public struct GeodesicBiologyTemperatureSettings
 {
@@ -123,7 +124,8 @@ public static class GeodesicBiologyTemperaturePolicy
     }
 
     internal static LifecycleResult EvaluateLifecycle(float temperature, float optimumMin, float optimumMax,
-        float margin, float coldExposure, float heatExposure, in LifecycleSettings settings)
+        float margin, float coldExposure, float heatExposure, in LifecycleSettings settings,
+        LifecycleAttributionCounters attribution = null)
     {
         bool valid = float.IsFinite(temperature) && float.IsFinite(optimumMin) && float.IsFinite(optimumMax)
             && float.IsFinite(margin) && margin > 0f && optimumMax >= optimumMin;
@@ -131,19 +133,36 @@ public static class GeodesicBiologyTemperaturePolicy
         if (valid)
         {
             if (temperature >= optimumMin && temperature <= optimumMax)
+            {
                 performance = 1f;
+                attribution?.Record(Optimal);
+            }
             else
             {
-                float distance = temperature < optimumMin ? optimumMin - temperature : temperature - optimumMax;
+                bool belowOptimum = temperature < optimumMin;
+                float distance = belowOptimum ? optimumMin - temperature : temperature - optimumMax;
                 float shoulder = Mathf.Clamp01(1f - distance / margin);
                 performance = shoulder > 0f ? Mathf.Max(shoulder, settings.DormancyFloor) : 0f;
+                if (attribution != null) attribution.Record(belowOptimum ? BelowOptimum : AboveOptimum);
             }
         }
+        else attribution?.Record(InvalidThermalInputs);
         bool canReproduce = float.IsFinite(performance) && performance > 0f && performance >= settings.ReplicationThreshold;
 
         // Damage disabled clears timers even on invalid inputs. With damage enabled, an
         // invalid duration suppresses timer updates but leaves temperature performance intact.
-        if (!settings.DirectDamageEnabled) return new LifecycleResult(performance, canReproduce, 0f, 0f, true);
+        if (!settings.DirectDamageEnabled)
+        {
+            attribution?.Record(DamageDisabled);
+            return new LifecycleResult(performance, canReproduce, 0f, 0f, true);
+        }
+        if (attribution != null)
+        {
+            if (!settings.AdvanceTimers) attribution.Record(InvalidDuration);
+            if (!settings.ColdEnabled) attribution.Record(ColdTimerDisabled);
+            if (!settings.HeatEnabled) attribution.Record(HeatTimerDisabled);
+            if (!float.IsFinite(coldExposure) || !float.IsFinite(heatExposure)) attribution.Record(InvalidTimers);
+        }
         if (!valid || !settings.AdvanceTimers)
             return new LifecycleResult(performance, canReproduce, coldExposure, heatExposure, false);
 
@@ -160,6 +179,15 @@ public static class GeodesicBiologyTemperaturePolicy
         {
             float extreme = settings.ExtremeHeatKelvin > 0f ? Mathf.Max(heatEdge, settings.ExtremeHeatKelvin) : optimumMax + 2f * margin;
             heatSeverity = Mathf.Clamp01((temperature - heatEdge) / Mathf.Max(0.0001f, extreme - heatEdge));
+        }
+        if (attribution != null)
+        {
+            if (coldSeverity > 0f) attribution.Record(ColdStress);
+            if (heatSeverity > 0f) attribution.Record(HeatStress);
+            if (settings.Recovery > 0f &&
+                ((settings.ColdEnabled && !(coldSeverity > 0f) && coldExposure > 0f) ||
+                 (settings.HeatEnabled && !(heatSeverity > 0f) && heatExposure > 0f)))
+                attribution.Record(Recovery);
         }
         coldExposure = settings.ColdEnabled
             ? (coldSeverity > 0f ? Mathf.Max(0f, coldExposure) + coldSeverity * settings.DeltaTime

@@ -239,6 +239,33 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
     public void ActiveModesMatchReactionsAndOrderedLifecycle() =>
         CompareOrderedLifecycleAcrossVariableSteps(null, compareActive: true);
 
+    [Test]
+    public void LifecycleAttributionPreservesOrderedStateAndRandomStreams() =>
+        CompareOrderedLifecycleAcrossVariableSteps(null, compareAttribution: true);
+
+    [Test]
+    public void ColorAttributionObservesTheArrayUsedByTheOriginalAssignment()
+    {
+        using var fixture = new Fixture(1d, 1d);
+        fixture.AddAgent();
+        fixture.AddAgent();
+        fixture.EnableThermalExecution(true);
+        fixture.SetupAttributionReplay(detailed: true);
+        var originalColors = fixture.State.Color;
+        fixture.SetColorResolver((_, _, _, _) =>
+        {
+            fixture.State.Color = Array.Empty<Color>();
+            fixture.SetColorResolver(null);
+            return Color.red;
+        });
+
+        fixture.Step(.03125f, 0f, 2, GeodesicBiologyTemperatureSettings.Default);
+
+        Assert.That(originalColors[1], Is.EqualTo(Color.red));
+        Assert.That(fixture.State.Color, Is.Empty);
+        Assert.That(fixture.AttributionCounts[(int)LifecycleAttributionCounters.Counter.UnchangedPackedColor], Is.Zero);
+    }
+
     [TestCase(1)]
     [TestCase(2)]
     [TestCase(3)]
@@ -262,7 +289,7 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
     }
 
     private static void CompareOrderedLifecycleAcrossVariableSteps(PassiveMovementExecutionMode? passiveMode,
-        bool compareRadialPose = false, bool compareActive = false)
+        bool compareRadialPose = false, bool compareActive = false, bool compareAttribution = false)
     {
         using var reference = new Fixture(1d, 1d, withVents: true);
         using var optimized = new Fixture(1d, 1d, withVents: true);
@@ -281,7 +308,8 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         for (int i = 0; i < fixtures.Length; i++)
         {
             var f = fixtures[i];
-            f.EnableThermalExecution(compareActive || passiveMode.HasValue || i != 0);
+            f.EnableThermalExecution(compareActive || passiveMode.HasValue || compareAttribution || i != 0);
+            if (compareAttribution) f.SetupAttributionReplay(i != 0);
             f.SetThermalMode(optimized: true);
             f.PublishVentSource(130f);
             f.SeedInventory(GeodesicOceanResource.CO2, 1, 1d);
@@ -358,6 +386,15 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         if (compareActive)
         {
             Assert.That(optimized.ActiveWork.ActiveOptimizedSlots, Is.Positive);
+            Assert.That(optimized.NextLifecycleRandomValues(), Is.EqualTo(reference.NextLifecycleRandomValues()));
+        }
+        if (compareAttribution)
+        {
+            Assert.That(reference.AttributionCounts, Is.Null);
+            Assert.That(optimized.AttributionCounts[(int)LifecycleAttributionCounters.Counter.Optimal], Is.Positive);
+            Assert.That(optimized.AttributionCounts[(int)LifecycleAttributionCounters.Counter.UnchangedPackedColor], Is.Positive);
+            Assert.That(optimized.AttributionCounts[(int)LifecycleAttributionCounters.Counter.DivisionTrials], Is.Positive);
+            Assert.That(optimized.ThermalWork.Evaluated, Is.EqualTo(reference.ThermalWork.Evaluated));
             Assert.That(optimized.NextLifecycleRandomValues(), Is.EqualTo(reference.NextLifecycleRandomValues()));
         }
     }
@@ -708,6 +745,16 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         public readonly ReplicatorPopulationState State = new ReplicatorPopulationState();
         public readonly List<DeathCause> Deaths = new List<DeathCause>();
         public GeodesicBiologyRuntime.LifecycleThermalWork ThermalWork => runtime.PerformanceWorkTotals.LifecycleThermal;
+        public long[] AttributionCounts => runtime.LifecycleAttributionTotals;
+
+        public void SetupAttributionReplay(bool detailed)
+        {
+            runtime.DetailedPerformanceEnabled = detailed;
+            runtime.BenchmarkWorkCountersEnabled = true;
+            // The first step hashes ordinal 76 to slot 1, the parent that divides.
+            Set(runtime, "biologySteps", 75L);
+            runtime.SetMetabolicColorResolver((_, _, _, _) => Color.white);
+        }
         public GeodesicBiologyRuntime.PassiveHorizontalWork PassiveWork => runtime.MovementPerformance.PassiveHorizontal;
 
         public void SetPassiveMode(PassiveMovementExecutionMode mode) =>

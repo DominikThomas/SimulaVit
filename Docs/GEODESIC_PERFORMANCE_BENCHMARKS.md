@@ -6,6 +6,26 @@ The [local launcher](AUTOMATED_LOCAL_TESTING.md) selects the same explicit metho
 
 The December 4 local A10000 Basic screen qualified in both the headless Editor and the graphical Windows test Player. Radial/pose CPU fell 46.06% and 46.11%, respectively. Whole-step CPU fell 8.97% and 7.27%. The headless pair matched exact step and recorded work counts. The Player pair qualified under the rendered age and ecology rules. [Local validation evidence](AUTOMATED_LOCAL_TESTING.md#local-validation--2026-12-04)
 
+## P3b headless lifecycle baselines
+
+The December 4 A10000 and D2 33000 single-capture entries qualified in Null-device Editor PlayMode at the fixed 1/30-second step. The archived C10000 Detailed ReferenceManaged capture supplies the active-heavy comparison. All three use seed 283 and the accepted production optimization stack.
+
+| Qualified Detailed headless baseline | Lifecycle / simulation CPU ms/step | Lifecycle share | Sampled temperature / exposure / maintenance / gate CPU ms/step |
+| --- | ---: | ---: | --- |
+| A10000 passive | 4.556 / 7.363 | 61.9% | 2.377 / 1.364 / 0.651 / 0.688 |
+| C10000 active-heavy, archived | 4.476 / 10.428 | 42.9% | 2.422 / 1.282 / 0.650 / 0.734 |
+| D2 33000 early mixed | 11.315 / 22.362 | 50.6% | 3.999 / 3.997 / 2.160 / 2.457 |
+
+D2 qualified over 9,300 steps from simulated age 44.97–354.97 s. It recorded mixed metabolic and locomotion participation, 62 chemistry and transport ticks, 310 simulated seconds of thermal integration, 2,264 predation captures and 3,100 passive Burst Parallel batches. All due passive horizontal inputs were processed and there were zero unexpected fallbacks. Both new captures completed cleanup and startup file checks. Single-capture qualification establishes workload evidence for early mixed headless profiling. Paired equivalence and optimization acceptance require their own comparisons.
+
+Lifecycle is the directly timed loop. The four Detailed child scopes use sampled extrapolation, and their sum can exceed the parent. Rendered early D2 remains a separate baseline at **12.017 lifecycle CPU ms/step**. Older mature D2 also remains separate given its different production stack and ecological composition. [Qualified windows, work counts and raw artifacts](GeodesicLifecycleOptimizationFeasibility.md#qualified-headless-profiles) · [Single-capture launcher entries](AUTOMATED_LOCAL_TESTING.md#p3b-single-capture-profiling)
+
+### Phase A2 final attribution
+
+The final early D2 Basic and Detailed single captures matched all compared work across 9,300 steps from simulated age 44.97–354.97 s. Basic recorded **12.027 lifecycle / 23.049 simulation CPU ms/step** and Detailed recorded **12.532 / 23.606**. The increase was **4.2%** in inclusive lifecycle and **2.4%** overall. Nested sampled parent estimates were about 1.8–2.6× the earlier same-work Phase A estimates. Treat them as instrumented envelopes.
+
+The empty-range route accounted for **76.5%** of temperature samples. Only **0.33%** of accesses to the coarse cache reached an ocean field read. Vent influence and blending were the larger measured child of the prepared miss. Thermal response was optimal in **85.4%** of sampled evaluations. The built-in color callback produced an unchanged packed value in **77.9%** of its samples, which bounds the potential frequency of a shortcut and leaves exact eligibility unmeasured. [A2 branches, tests and raw data](GeodesicLifecycleOptimizationFeasibility.md#phase-a2-targeted-lifecycle-attribution)
+
 ## Automated P2 benchmarks
 
 Open **Window → General → Test Runner → PlayMode**. Expand **SimulaVit.PlayModeTests → GeodesicPerformanceBenchmarkTests**, select one method by name, and click **Run Selected**. Start with **RunSmokeBenchmark**. It runs a short A1000 Reference/Parallel pair through generation, founder arrival, horizontal dispatch, CSV finalization and world unload. Use it to verify the workflow before launching a long campaign.

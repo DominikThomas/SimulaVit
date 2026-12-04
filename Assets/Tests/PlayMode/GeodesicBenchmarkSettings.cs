@@ -9,6 +9,8 @@ internal sealed class GeodesicBenchmarkWorkload
     public static readonly GeodesicBenchmarkWorkload A1000 = new("A1000_Basic", "A_1000_Basic", 1000, 10);
     public static readonly GeodesicBenchmarkWorkload D2Mixed = new("D2_11000", "D2_10000_Mixed", 11000, 10, mixed: true);
     public static readonly GeodesicBenchmarkWorkload D2Stress = new("D2_33000", "D2_30000_Mixed", 33000, 1, mixed: true);
+    public static readonly GeodesicBenchmarkWorkload D2StressDetailed =
+        new("D2_33000_Detailed", D2Stress.Profile, D2Stress.TargetPopulation, D2Stress.Speed, detailed: true, mixed: true);
     public static readonly GeodesicBenchmarkWorkload C10000 = new("C10000_Active", "C_10000_Active_Chemotaxis", 10000, 10, activeHeavy: true);
     public static readonly GeodesicBenchmarkWorkload C10000Detailed =
         new("C10000_Active_Detailed", C10000.Profile, 10000, 10, detailed: true, activeHeavy: true);
@@ -61,12 +63,12 @@ internal sealed class GeodesicBenchmarkSettings
         public int speedMultiplier;
     }
 
-    public static GeodesicBenchmarkSettings Load(string directory, bool smoke, bool headlessScreen = false)
+    public static GeodesicBenchmarkSettings Load(string directory, bool smoke, bool headlessScreen = false, bool useOverrides = true)
     {
         var settings = new GeodesicBenchmarkSettings();
         if (headlessScreen) settings.minimumMeasuredRealSeconds = 20;
         string path = Path.Combine(directory, "benchmark-settings.json");
-        if (File.Exists(path)) JsonUtility.FromJsonOverwrite(File.ReadAllText(path), settings);
+        if (useOverrides && File.Exists(path)) JsonUtility.FromJsonOverwrite(File.ReadAllText(path), settings);
         if (smoke)
         {
             settings.warmupSimulatedAge = 32;

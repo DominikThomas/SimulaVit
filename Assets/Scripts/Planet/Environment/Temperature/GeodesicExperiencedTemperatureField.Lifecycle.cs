@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using UnityEngine;
+using static GeodesicPerformanceMarkers;
 
 public sealed partial class GeodesicExperiencedTemperatureField
 {
@@ -79,10 +80,13 @@ public sealed partial class GeodesicExperiencedTemperatureField
         {
             evaluations = 0;
             if (!float.IsFinite(coarseKelvin)) return coarseKelvin;
+            if (countWork) VentTransform.Begin();
             Vector3 local = planetTransform.InverseTransformPoint(worldPosition);
+            if (countWork) VentTransform.End();
             if (!float.IsFinite(local.x) || !float.IsFinite(local.y) || !float.IsFinite(local.z)) return coarseKelvin;
             if (countWork) evaluations = end - start;
 
+            if (countWork) VentInfluence.Begin();
             float falloff = field.ventMicrothermalFalloffDistance;
             bool validFalloff = float.IsFinite(falloff) && falloff > 0f;
             float strongest = 0f;
@@ -102,7 +106,9 @@ public sealed partial class GeodesicExperiencedTemperatureField
             }
 
             // A finite nearest candidate still goes through the reference zero-influence blend.
-            return hasFiniteDistance ? field.BlendOceanTemperature(coarseKelvin, strongest) : coarseKelvin;
+            float kelvin = hasFiniteDistance ? field.BlendOceanTemperature(coarseKelvin, strongest) : coarseKelvin;
+            if (countWork) VentInfluence.End();
+            return kelvin;
         }
 
         private readonly struct Column

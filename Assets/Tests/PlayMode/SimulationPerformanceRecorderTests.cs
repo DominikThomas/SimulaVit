@@ -121,6 +121,46 @@ public sealed class SimulationPerformanceRecorderTests
         }
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void P3bProfilePinsOneProductionStackCapture(bool detailed)
+    {
+        var capture = GeodesicPerformanceBenchmarkTests.CaptureVariants(GeodesicBenchmarkAxis.LifecycleProfile,
+            detailed, includeSequential: true, repetition: 1).Single();
+        Assert.That(capture.PassiveMovement.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
+        Assert.That(capture.PassiveMovement.BatchSize, Is.EqualTo(64));
+        Assert.That(capture.PassiveMovement.MinimumNativeCount, Is.Zero);
+        Assert.That(capture.PassiveRadialPose, Is.EqualTo(PassiveRadialPoseExecutionMode.OptimizedManaged));
+        Assert.That(capture.ActiveMovement, Is.EqualTo(ActiveMovementExecutionMode.ReferenceManaged));
+        Assert.That(capture.ThermalMode, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
+        Assert.That(capture.ThermalExecutionMode, Is.EqualTo(LifecycleThermalExecutionMode.OptimizedManaged));
+        Assert.That(capture.detailedGeodesicProfiling, Is.EqualTo(detailed));
+    }
+
+    [TestCase("active_reference_slots")]
+    [TestCase("lifecycle_births")]
+    [TestCase("lifecycle_thermal_evaluated")]
+    [TestCase("predation_searches")]
+    [TestCase("lifecycle_thermal_captured_prey_bypassed")]
+    public void MixedLifecycleProfileRejectsMissingWork(string field)
+    {
+        var metrics = new Dictionary<string, double?>
+        {
+            ["lifecycle_loop_ms_per_step"] = 13, ["reactions_ms_per_step"] = 3, ["chemistry_ticks"] = 1,
+            ["lifecycle_thermal_evaluated"] = 4949999, ["passive_horizontal_burst_parallel_batches"] = 50,
+            ["GeodesicBiology.Lifecycle.TemperatureAndVents_samples"] = 77343,
+            ["GeodesicBiology.Lifecycle.ThermalExposureAndEligibility_samples"] = 77343,
+            ["lifecycle_births"] = 12, ["lifecycle_deaths"] = 12, ["active_reference_slots"] = 1000,
+            ["active_integration_steps"] = 1000, ["active_locomotion_share"] = 0.25, ["passive_avg"] = 25000,
+            ["predation_avg"] = 1, ["predation_searches"] = 3, ["predation_captures"] = 1,
+            ["lifecycle_thermal_captured_prey_bypassed"] = 1
+        };
+        Assert.DoesNotThrow(() => GeodesicBenchmarkMeasurements.CheckLifecycleProfileWork(metrics, mixed: true));
+        metrics[field] = 0;
+        Assert.Throws<System.IO.InvalidDataException>(() =>
+            GeodesicBenchmarkMeasurements.CheckLifecycleProfileWork(metrics, mixed: true));
+    }
+
     [Test]
     public void StartupCapturesWithoutTimestampsUseSeparateFiles()
     {
@@ -322,6 +362,9 @@ public sealed class SimulationPerformanceRecorderTests
             Assert.That(row[System.Array.IndexOf(header, "GeodesicBiology.PassiveMovement.Integration_estimated_avg_ms")], Is.EqualTo("n/a"));
             foreach (string counter in new[] { "lifecycle_thermal_cache_hits_sampled", "lifecycle_thermal_evaluated", "lifecycle_thermal_captured_prey_bypassed" })
                 Assert.That(row[System.Array.IndexOf(header, counter)], Is.EqualTo(detailed ? "0" : "n/a"));
+            Assert.That(row[System.Array.IndexOf(header, "lifecycle_attribution_Optimal_sampled")], Is.EqualTo(detailed ? "0" : "n/a"));
+            Assert.That(row[System.Array.IndexOf(header, "GeodesicBiology.Lifecycle.Attribution.EmptyBoundary_estimated_avg_ms")],
+                Is.EqualTo("n/a"));
             Assert.That(analyzer.LatestSummary, Does.Contain("end_simulated_seconds=123.5 "));
         }
         finally

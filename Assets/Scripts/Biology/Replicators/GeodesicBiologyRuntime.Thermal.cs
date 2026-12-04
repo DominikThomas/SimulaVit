@@ -1,5 +1,7 @@
 using System;
 using UnityEngine;
+using static GeodesicPerformanceMarkers;
+using static LifecycleAttributionCounters.Counter;
 
 internal enum LifecycleThermalSamplingMode
 {
@@ -27,6 +29,8 @@ public sealed partial class GeodesicBiologyRuntime
     private BiologicalThermalCache[] biologicalThermalCache=Array.Empty<BiologicalThermalCache>();
     private int biologicalThermalStep=1;
     private LifecycleThermalWork lifecycleThermalWork;
+    private LifecycleAttributionCounters lifecycleAttribution;
+    internal long[] LifecycleAttributionTotals => lifecycleAttribution?.Counts;
 
     internal LifecycleThermalSamplingMode ThermalSamplingMode { get; private set; }
     internal LifecycleThermalExecutionMode ThermalExecutionMode { get; private set; } = DefaultLifecycleThermalExecution;
@@ -86,37 +90,63 @@ public sealed partial class GeodesicBiologyRuntime
     private float GetBiologicalTemperature(int index, ReplicatorPopulationState state,
         GeodesicExperiencedTemperatureField.LifecycleOceanVentLookup preparedVents = null, bool countWork = false)
     {
-        int cell = state.GeodesicCellIndex[index], layer = state.CurrentOceanLayerIndex[index];
-        if (!grid.IsNodeActive(cell, layer)) return float.NaN;
-        int node = grid.GetNodeIndex(cell, layer);
-        Vector3 position = state.Position[index];
+        var attribution = countWork ? lifecycleAttribution : null;
+        int cell, layer, node;
+        Vector3 position;
         int start = 0, end = 0;
+        if (countWork) TemperatureInputs.Begin();
+        cell = state.GeodesicCellIndex[index];
+        layer = state.CurrentOceanLayerIndex[index];
+        if (!grid.IsNodeActive(cell, layer))
+        {
+            attribution?.Record(InvalidHabitat);
+            if (countWork) TemperatureInputs.End();
+            return float.NaN;
+        }
+        node = grid.GetNodeIndex(cell, layer);
+        position = state.Position[index];
+        if (preparedVents == null) attribution?.Record(GenericLookup);
         bool hasCandidates = preparedVents != null ? preparedVents.TryGetCandidateRange(cell, out start, out end)
             : experiencedTemperature != null && experiencedTemperature.HasLocalInfluenceCandidates(cell, layer);
+        if (countWork) TemperatureInputs.End();
         if (!hasCandidates)
         {
-            float background = GetHabitatTemperatureAtNode(node, cell, layer);
-            return GeodesicBiologyDiagnostics.FinitePosition(position) ? background : float.NaN;
+            if (countWork) TemperatureBackground.Begin();
+            float background = GetHabitatTemperatureAtNode(node, cell, layer, attribution);
+            bool finitePosition = GeodesicBiologyDiagnostics.FinitePosition(position);
+            if (!finitePosition) attribution?.Record(InvalidWorldPosition);
+            if (countWork) TemperatureBackground.End();
+            return finitePosition ? background : float.NaN;
         }
 
         if (biologicalThermalCache.Length <= index)
             Array.Resize(ref biologicalThermalCache, Mathf.NextPowerOfTwo(Mathf.Max(1, state.Count)));
         ref var cached = ref biologicalThermalCache[index];
-        if (cached.step != biologicalThermalStep || cached.coarseEpoch != temperatureGeneration
-            || cached.node != node || !cached.position.Equals(position))
+        if (countWork) TemperatureSlotProbe.Begin();
+        bool miss = cached.step != biologicalThermalStep || cached.coarseEpoch != temperatureGeneration
+            || cached.node != node || !cached.position.Equals(position);
+        if (countWork) TemperatureSlotProbe.End();
+        if (miss)
         {
-            float background = GetHabitatTemperatureAtNode(node, cell, layer);
+            if (countWork) TemperatureSlotMiss.Begin();
+            float background = GetHabitatTemperatureAtNode(node, cell, layer, attribution);
             int candidates = 0, evaluations = 0;
             if (!GeodesicBiologyDiagnostics.FinitePosition(position))
+            {
+                attribution?.Record(InvalidWorldPosition);
                 cached.kelvin = float.NaN;
+            }
             else if (preparedVents != null)
             {
                 cached.kelvin = preparedVents.SampleTemperature(start, end, position, background, countWork, out evaluations);
                 candidates = evaluations;
             }
             else
+            {
+                attribution?.Record(GenericVentSample);
                 cached.kelvin = experiencedTemperature.SampleKnownOceanTemperature(cell, layer, position, background,
                     countWork, out candidates, out evaluations);
+            }
 
             if (countWork)
             {
@@ -129,6 +159,7 @@ public sealed partial class GeodesicBiologyRuntime
             cached.coarseEpoch = temperatureGeneration;
             cached.node = node;
             cached.position = position;
+            if (countWork) TemperatureSlotMiss.End();
         }
         else if (countWork)
             lifecycleThermalWork.CacheHits++;
@@ -142,5 +173,6 @@ public sealed partial class GeodesicBiologyRuntime
         ThermalSamplingMode = LifecycleThermalSamplingMode.Reference;
         ThermalExecutionMode = DefaultLifecycleThermalExecution;
         lifecycleThermalWork = default;
+        lifecycleAttribution = null;
     }
 }

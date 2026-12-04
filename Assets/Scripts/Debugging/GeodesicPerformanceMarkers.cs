@@ -51,6 +51,30 @@ internal static class GeodesicPerformanceMarkers
     internal static readonly Stage PredationSearch = new Stage("Predation.CandidateSearch", true);
     internal static readonly Stage PredationResolution = new Stage("Predation.CaptureResolution", true);
 
+    internal static readonly Stage TemperatureInputs = new Stage("Lifecycle.Attribution.TemperatureInputs", true);
+    internal static readonly Stage TemperatureBackground = new Stage("Lifecycle.Attribution.TemperatureBackground", true);
+    internal static readonly Stage TemperatureSlotProbe = new Stage("Lifecycle.Attribution.TemperatureSlotProbe", true);
+    internal static readonly Stage TemperatureSlotMiss = new Stage("Lifecycle.Attribution.TemperatureSlotMiss", true);
+    internal static readonly Stage TemperatureCoarseRead = new Stage("Lifecycle.Attribution.TemperatureCoarseRead", true);
+    internal static readonly Stage VentTransform = new Stage("Lifecycle.Attribution.VentTransform", true);
+    internal static readonly Stage VentInfluence = new Stage("Lifecycle.Attribution.VentInfluence", true);
+    internal static readonly Stage ThermalEvaluate = new Stage("Lifecycle.Attribution.ThermalEvaluate", true);
+    internal static readonly Stage ThermalPublish = new Stage("Lifecycle.Attribution.ThermalPublish", true);
+    internal static readonly Stage MaintenanceArithmetic = new Stage("Lifecycle.Attribution.MaintenanceArithmetic", true);
+    internal static readonly Stage AgeAndDivision = new Stage("Lifecycle.Attribution.AgeAndDivision", true);
+    internal static readonly Stage LifecycleObservers = new Stage("Lifecycle.Attribution.Observers", true);
+    internal static readonly Stage ColorPublication = new Stage("Lifecycle.Attribution.ColorPublication", true);
+    internal static readonly Stage BeforeDivisionTrial = new Stage("Lifecycle.Attribution.BeforeDivisionTrial", true);
+    internal static readonly Stage EmptyBoundary = new Stage("Lifecycle.Attribution.EmptyBoundary", true);
+
+    private static readonly Stage[] LifecycleAttributionStages =
+    {
+        TemperatureInputs, TemperatureBackground, TemperatureSlotProbe, TemperatureSlotMiss, TemperatureCoarseRead,
+        VentTransform, VentInfluence, ThermalEvaluate, ThermalPublish, MaintenanceArithmetic,
+        AgeAndDivision, LifecycleObservers, ColorPublication, BeforeDivisionTrial, EmptyBoundary
+    };
+    internal static int LifecycleAttributionStageCount => LifecycleAttributionStages.Length;
+
     internal static readonly Stage[] RecordedStages = CreateRecordedStages();
 
     private static Stage[] CreateRecordedStages()
@@ -72,6 +96,7 @@ internal static class GeodesicPerformanceMarkers
         stages.Add(PassiveRadialWritePose);
         stages.Add(ActiveEntry);
         stages.Add(ActivePose);
+        stages.AddRange(LifecycleAttributionStages);
         return stages.ToArray();
     }
 
@@ -90,6 +115,8 @@ internal static class GeodesicPerformanceMarkers
 
         internal ProfilerMarker.AutoScope Auto() => marker.Auto();
         internal Scope Measure(bool collect) => new Scope(marker, collect);
+        internal void Begin() => marker.Begin();
+        internal void End() => marker.End();
     }
 
     internal readonly struct Scope : IDisposable
@@ -109,4 +136,21 @@ internal static class GeodesicPerformanceMarkers
             if (collect) marker.End();
         }
     }
+}
+
+internal sealed class LifecycleAttributionCounters
+{
+    internal enum Counter
+    {
+        InvalidHabitat, InvalidWorldPosition, NonfiniteTemperature, GenericLookup, GenericVentSample, CoarseCacheHits,
+        Optimal, BelowOptimum, AboveOptimum, InvalidThermalInputs, DamageDisabled, InvalidDuration,
+        ColdTimerDisabled, HeatTimerDisabled, ColdStress, HeatStress, Recovery, InvalidTimers,
+        PolicyRefresh, UnchangedPackedColor, DivisionTrials
+    }
+
+    internal static readonly string[] Columns = Array.ConvertAll(Enum.GetNames(typeof(Counter)),
+        name => "lifecycle_attribution_" + name + "_sampled");
+
+    internal readonly long[] Counts = new long[Columns.Length];
+    internal void Record(Counter counter) => Counts[(int)counter]++;
 }

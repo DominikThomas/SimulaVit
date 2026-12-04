@@ -141,6 +141,8 @@ public sealed partial class GeodesicBiologyRuntime
     public static LocomotionType NormalFounderLocomotion => LocomotionType.PassiveDrift;
 
     internal bool DetailedPerformanceEnabled { get; set; }
+    internal bool BenchmarkWorkCountersEnabled { get; set; }
+    private bool LifecycleWorkCountersEnabled => DetailedPerformanceEnabled || BenchmarkWorkCountersEnabled;
 
     // Use the existing step ordinal to vary the sampled slots without touching any RNG stream.
     private int PerformanceSampleOffset => DetailedPerformanceEnabled
@@ -891,6 +893,7 @@ public sealed partial class GeodesicBiologyRuntime
     {
         bool observeEvolution = evolutionDiagnostics.Enabled;
         int sampleOffset = PerformanceSampleOffset;
+        if (sampleOffset >= 0) lifecycleAttribution ??= new LifecycleAttributionCounters();
         var preparedVents = ThermalSamplingMode == LifecycleThermalSamplingMode.Optimized && experiencedTemperature != null
             ? experiencedTemperature.GetLifecycleOceanVentLookup(grid) : null;
         bool optimizedThermal = ThermalExecutionMode == LifecycleThermalExecutionMode.OptimizedManaged;
@@ -901,12 +904,21 @@ public sealed partial class GeodesicBiologyRuntime
         for (int i = initialCount - 1; i >= 0; i--)
         {
             bool sample = IsPerformanceSample(i, sampleOffset);
+            var attribution = sample ? lifecycleAttribution : null;
+            if (sample)
+            {
+                EmptyBoundary.Begin();
+                EmptyBoundary.End();
+            }
+            bool sampleObservers = sample && (observeEvolution || chemotaxisABDiagnosticsEnabled || recordReactions);
+            if (sampleObservers) LifecycleObservers.Begin();
             if (observeEvolution)
                 evolutionDiagnostics.Observe(i, agents[i].DiagnosticId, state.Locomotion[i], dt, abSimulationTime);
             if (chemotaxisABDiagnosticsEnabled) ObserveABOrganismTime(i, state, dt);
             // Original request indices still match here, before any reverse-loop swap-back or birth.
             // Fold accounting into this existing pass rather than scanning the population again.
             if (recordReactions) RecordReactionAccounting(i);
+            if (sampleObservers) LifecycleObservers.End();
             if (preyIndexReady && preyIndex.IsConsumed(i, agents[i].DiagnosticId))
             {
                 capturedPreyBypassed++;
@@ -915,12 +927,15 @@ public sealed partial class GeodesicBiologyRuntime
                     CommitLifecycleRemoval(i, DeathCause.Predation, agents, state, observeEvolution, registerDeathCause);
                 continue;
             }
+            if (sample) AgeAndDivision.Begin();
             ReplicatorVisualGrowth.AdvanceDivision(ref state.VisualGrowth[i], dt);
             state.Age[i] += dt;
+            if (sample) AgeAndDivision.End();
             float temperature, performance;
             DeathCause exposureCause;
             using (LifecycleTemperature.Measure(sample))
                 temperature = GetBiologicalTemperature(i, state, preparedVents, countWork: sample);
+            if (sample && !float.IsFinite(temperature)) attribution.Record(LifecycleAttributionCounters.Counter.NonfiniteTemperature);
             using (LifecycleExposure.Measure(sample))
             {
                 if (optimizedThermal)
@@ -929,19 +944,24 @@ public sealed partial class GeodesicBiologyRuntime
                     // settings with this pass's dt, just as the reference read does.
                     if (preparedVersion != temperatureSettingsVersion)
                     {
+                        attribution?.Record(LifecycleAttributionCounters.Counter.PolicyRefresh);
                         preparedVersion = temperatureSettingsVersion;
                         preparedThermal = new GeodesicBiologyTemperaturePolicy.LifecycleSettings(temperatureSettings, dt);
                     }
+                    if (sample) ThermalEvaluate.Begin();
                     var thermal = GeodesicBiologyTemperaturePolicy.EvaluateLifecycle(temperature, state.OptimalTempMin[i],
                         state.OptimalTempMax[i], state.LethalTempMargin[i], state.ColdTemperatureExposureSeconds[i],
-                        state.HeatTemperatureExposureSeconds[i], preparedThermal);
+                        state.HeatTemperatureExposureSeconds[i], preparedThermal, attribution);
+                    if (sample) ThermalEvaluate.End();
                     performance = thermal.Performance;
+                    if (sample) ThermalPublish.Begin();
                     state.CanReplicate[i] = thermal.CanReproduce;
                     if (thermal.WriteExposure)
                     {
                         state.ColdTemperatureExposureSeconds[i] = thermal.ColdExposure;
                         state.HeatTemperatureExposureSeconds[i] = thermal.HeatExposure;
                     }
+                    if (sample) ThermalPublish.End();
                     exposureCause = thermal.ExposureCause;
                 }
                 else
@@ -956,12 +976,21 @@ public sealed partial class GeodesicBiologyRuntime
             }
             using (LifecycleMaintenance.Measure(sample))
             {
+                if (sample) MaintenanceArithmetic.Begin();
                 float paid = Mathf.Max(0f, maintenance * dt) * GeodesicBiologyTemperaturePolicy.MaintenanceMultiplier(performance, temperatureSettings);
+                if (sample) MaintenanceArithmetic.End();
                 state.Energy[i] -= paid;
                 maintenancePaid += paid;
             }
             if (metabolicColor != null)
-                state.Color[i] = agents[i].color = metabolicColor(state.Age[i], state.MaxLifespan[i] - state.Age[i], state.Energy[i], state.Metabolism[i]);
+            {
+                Color[] sampledColors = sample ? state.Color : null;
+                Color previousColor = sample ? sampledColors[i] : default;
+                using (sample ? ColorPublication.Measure(true) : default)
+                    state.Color[i] = agents[i].color = metabolicColor(state.Age[i], state.MaxLifespan[i] - state.Age[i], state.Energy[i], state.Metabolism[i]);
+                if (sample && previousColor.Equals(sampledColors[i]))
+                    attribution.Record(LifecycleAttributionCounters.Counter.UnchangedPackedColor);
+            }
             DeathCause cause = ClassifyLifecycleDeath(state.Energy[i], state.Age[i], state.MaxLifespan[i]);
             if (cause == DeathCause.Unknown) cause = exposureCause;
             if (cause != DeathCause.Unknown)
@@ -975,11 +1004,15 @@ public sealed partial class GeodesicBiologyRuntime
             float energyCost;
             using (LifecycleGrowthGate.Measure(sample))
             {
+                if (sample) BeforeDivisionTrial.Begin();
                 energyCost = Mathf.Max(0f, carbon ? divisionCost : replicationCost);
                 bool eligible = state.Energy[i] > energyCost
                     && (!carbon || state.OrganicCStore[i] >= Mathf.Max(1, multiple) * state.BiomassTarget[i]);
-                if (!eligible || !state.CanReplicate[i] || agents.Count >= maxPopulation
-                    || reproductionRandom.NextDouble() >= Mathf.Clamp01(rate * dt * performance)) continue;
+                bool skipTrial = !eligible || !state.CanReplicate[i] || agents.Count >= maxPopulation;
+                if (sample) BeforeDivisionTrial.End();
+                if (skipTrial) continue;
+                attribution?.Record(LifecycleAttributionCounters.Counter.DivisionTrials);
+                if (reproductionRandom.NextDouble() >= Mathf.Clamp01(rate * dt * performance)) continue;
             }
             using var reproductionProfile = LifecycleReproduction.Measure(sample);
             Replicator parent = agents[i];
@@ -1083,7 +1116,7 @@ public sealed partial class GeodesicBiologyRuntime
             RecordLocomotionBirth(state.Metabolism[i], state.Locomotion[i]);
             if (biologyReportsEnabled) temperatureTelemetry.RecordBirth(performance, temperatureSettings);
         }
-        if (sampleOffset >= 0)
+        if (LifecycleWorkCountersEnabled)
         {
             lifecycleThermalWork.Evaluated += initialCount - capturedPreyBypassed;
             lifecycleThermalWork.CapturedPreyBypassed += capturedPreyBypassed;
@@ -1598,14 +1631,17 @@ public sealed partial class GeodesicBiologyRuntime
         return GetHabitatTemperatureAtNode(grid.GetNodeIndex(cell, layer), cell, layer);
     }
 
-    private float GetHabitatTemperatureAtNode(int node, int cell, int layer)
+    private float GetHabitatTemperatureAtNode(int node, int cell, int layer, LifecycleAttributionCounters attribution = null)
     {
         if (temperatureStamps[node] != temperatureGeneration)
         {
+            if (attribution != null) TemperatureCoarseRead.Begin();
             temperatureByNode[node] = oceanTemperature.GetLayerTemperatureKelvin(cell, layer);
             temperatureStamps[node] = temperatureGeneration;
             oceanTemperatureReads++;
+            if (attribution != null) TemperatureCoarseRead.End();
         }
+        else attribution?.Record(LifecycleAttributionCounters.Counter.CoarseCacheHits);
         return temperatureByNode[node];
     }
 

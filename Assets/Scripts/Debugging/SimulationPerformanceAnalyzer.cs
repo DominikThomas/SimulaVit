@@ -79,6 +79,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
     private ProfilerRecorder cpuFrameRecorder, gcRecorder;
     private double[] renderedFrames, cpuFrames, markerTotals, frameMarkers;
     private long[] detailedMarkerSamples;
+    private long[] attributionPrevious, attributionPending, attributionWindow;
     private readonly double[] aggregates = new double[10];
     private StringBuilder csvBuffer;
     private readonly StringBuilder summary = new StringBuilder(2048);
@@ -124,6 +125,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
     public string LatestSummary => latestSummary;
     internal string ActiveCsvOutputPath => isActiveAndEnabled && !csvFailed ? csvOutputPath : null;
     internal bool DetailedGeodesicProfilingActive => detailedGeodesicProfiling && isActiveAndEnabled;
+    internal bool FixedStepWorkCountersActive => benchmarkFramesPerWindow > 0 && isActiveAndEnabled;
     internal bool CsvWriteFailed => csvFailed;
     internal CompletedWindow LatestCompletedWindow { get; private set; }
     internal double CaptureStartRealTime { get; private set; }
@@ -168,6 +170,10 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
         markers = new MarkerRecorder[MarkerNames.Length + detailCount];
         markerTotals = new double[markers.Length]; frameMarkers = new double[MarkerNames.Length];
         detailedMarkerSamples = detailedGeodesicProfiling ? new long[detailCount] : null;
+        int attributionCount = LifecycleAttributionCounters.Columns.Length;
+        attributionPrevious = detailedGeodesicProfiling ? new long[attributionCount] : null;
+        attributionPending = detailedGeodesicProfiling ? new long[attributionCount] : null;
+        attributionWindow = detailedGeodesicProfiling ? new long[attributionCount] : null;
         for (int i = 0; i < MarkerNames.Length; i++)
         {
             // Register custom markers even before their owning runtime initializes.
@@ -209,6 +215,9 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                 candidates += pending.Candidates; processed += pending.Processed; chemistryTicks += pending.ChemistryTicks;
                 movement.AddSince(pending.Movement, default);
                 biologyWork.AddSince(pending.BiologyWork, default);
+                if (attributionWindow != null)
+                    for (int i = 0; i < attributionWindow.Length; i++)
+                        attributionWindow[i] += attributionPending[i];
                 if (cpuFrameRecorder.Valid && cpuFrameRecorder.Count > 0)
                     cpuFrames[cpuSamples++] = cpuFrameRecorder.LastValue * 1e-6d;
                 if (gcRecorder.Valid && gcRecorder.Count > 0) { gcBytes += gcRecorder.LastValue; gcSamples++; }
@@ -260,6 +269,17 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
             {
                 movementDelta.AddSince(currentMovement, previousMovement);
                 biologyDelta.AddSince(currentBiologyWork, previousBiologyWork);
+            }
+            if (attributionPending != null)
+            {
+                var totals = replicatorManager != null ? replicatorManager.GeodesicLifecycleAttributionTotals : null;
+                bool collect = hasClock && currentSteps >= previousSteps;
+                for (int i = 0; i < attributionPending.Length; i++)
+                {
+                    long current = totals?[i] ?? 0;
+                    attributionPending[i] = collect ? Math.Max(0L, current - attributionPrevious[i]) : 0L;
+                    attributionPrevious[i] = current;
+                }
             }
             pending = new FrameContext
             {
@@ -444,7 +464,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                     .Append(',').Append(biologyWork.CaptureAttempts).Append(',').Append(biologyWork.PreyCaptures);
             else
                 csvBuffer.Append(",n/a,n/a,n/a,n/a");
-            int passiveStageEnd = GeodesicPerformanceMarkers.RecordedStages.Length - GeodesicPerformanceMarkers.ActiveMovementExperimentStageCount;
+            int activeStageEnd = GeodesicPerformanceMarkers.RecordedStages.Length - GeodesicPerformanceMarkers.LifecycleAttributionStageCount;
+            int passiveStageEnd = activeStageEnd - GeodesicPerformanceMarkers.ActiveMovementExperimentStageCount;
             int legacyStageCount = passiveStageEnd - GeodesicPerformanceMarkers.PassiveMovementExperimentStageCount;
             AppendDetailedTimings(csvBuffer, csv: true, endStage: legacyStageCount);
             csvBuffer.Append(',').Append(thermalModeName).Append(',');
@@ -497,6 +518,16 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
             else
                 csvBuffer.Append(",n/a,n/a,n/a,n/a");
             AppendDetailedTimings(csvBuffer, csv: true, firstStage: passiveStageEnd);
+            for (int i = 0; i < LifecycleAttributionCounters.Columns.Length; i++)
+            {
+                csvBuffer.Append(',');
+                if (attributionWindow != null && thermalMode.HasValue) csvBuffer.Append(attributionWindow[i]);
+                else csvBuffer.Append("n/a");
+            }
+            if (benchmarkFramesPerWindow > 0)
+                csvBuffer.Append(',').Append(thermalWork.Evaluated).Append(',').Append(thermalWork.CapturedPreyBypassed)
+                    .Append(',').Append(biologyWork.PreySearches).Append(',').Append(biologyWork.PreyCandidates)
+                    .Append(',').Append(biologyWork.CaptureAttempts).Append(',').Append(biologyWork.PreyCaptures);
             csvBuffer.AppendLine();
             if (++csvSamplesPending >= (captureOutputDirectory == null ? Math.Max(1, flushCsvEveryNSamples) : 1)) FlushCsvBuffer();
         }
@@ -594,6 +625,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
         biologyWork = default;
         Array.Clear(markerTotals, 0, markerTotals.Length); Array.Clear(aggregates, 0, aggregates.Length);
         if (detailedMarkerSamples != null) Array.Clear(detailedMarkerSamples, 0, detailedMarkerSamples.Length);
+        if (attributionWindow != null) Array.Clear(attributionWindow, 0, attributionWindow.Length);
     }
 
     private void InitializeCsv()
@@ -616,7 +648,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
             foreach (string name in MetabolismAverageColumns) csvBuffer.Append(',').Append(name);
             csvBuffer.Append(",simulation_cpu_ms_per_step,lifecycle_births,lifecycle_deaths,detailed_slot_stride,predation_searches,predation_candidates_examined,predation_capture_attempts,predation_captures");
             int stageCount = GeodesicPerformanceMarkers.RecordedStages.Length;
-            int passiveStageEnd = stageCount - GeodesicPerformanceMarkers.ActiveMovementExperimentStageCount;
+            int activeStageEnd = stageCount - GeodesicPerformanceMarkers.LifecycleAttributionStageCount;
+            int passiveStageEnd = activeStageEnd - GeodesicPerformanceMarkers.ActiveMovementExperimentStageCount;
             int legacyStageCount = passiveStageEnd - GeodesicPerformanceMarkers.PassiveMovementExperimentStageCount;
             AppendDetailedCsvHeaders(0, legacyStageCount);
             csvBuffer.Append(",lifecycle_thermal_sampling_mode,lifecycle_thermal_lookup_setup_ms")
@@ -638,6 +671,11 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                 .Append(",active_callback_fallbacks,active_exceptional_fallbacks,active_vertical_arrivals,active_depth_rejections")
                 .Append(",active_entry_repairs,active_zero_substep_slots,active_single_substep_slots,active_multi_substep_slots");
             AppendDetailedCsvHeaders(passiveStageEnd, stageCount);
+            foreach (string column in LifecycleAttributionCounters.Columns) csvBuffer.Append(',').Append(column);
+            if (benchmarkFramesPerWindow > 0)
+                csvBuffer.Append(",lifecycle_benchmark_evaluated,lifecycle_benchmark_captured_prey_bypassed")
+                    .Append(",lifecycle_benchmark_predation_searches,lifecycle_benchmark_predation_candidates")
+                    .Append(",lifecycle_benchmark_predation_attempts,lifecycle_benchmark_predation_captures");
             if (useNewCsvFile)
             {
                 csvBuffer.AppendLine();

@@ -57,4 +57,29 @@ $campaign = Read-SimulaVitCampaign $directory
 Assert-Result ($campaign.status -eq 'completed' -and $campaign.completedCaptures -eq 2 -and $campaign.environment -eq 'Headless' -and
     $campaign.captures[1].csvFile -eq 'candidate.csv' -and
     $campaign.comparisons[0].metrics.simulation_ms_per_step.changePercent -eq '-50') "The campaign summary did not preserve the paired result. $($campaign.issue)"
-Write-Output "Result parser checks passed. Fixtures $directory"
+$profileDirectory = (New-Item -ItemType Directory -Path (Join-Path $directory 'profile')).FullName
+$profileManifest = Join-Path $profileDirectory 'campaign-manifest.json'
+$profile = [ordered]@{
+    entry = 'RunP3b_Profile_A10000_Detailed'; measurementEnvironment = 'Headless'; timestepPolicy = 'FixedStep1Over30'
+    optimizationAxis = 'LifecycleProfile'; status = 'completed'; expectedCaptures = 1; expectedPairs = 0
+    captures = @([ordered]@{
+        workload = 'A10000_Detailed'; status = 'completed'; cleanup = 'completed'; startupFilesPreserved = $true
+        firstMeasuredWindow = 2; lastMeasuredWindow = 11; firstQualifiedWindow = 4; lastQualifiedWindow = 11
+        csvFile = 'profile.csv'; configFile = 'profile.config.json'
+        qualifiedMetrics = @(@{ name = 'lifecycle_thermal_evaluated'; value = 100000 })
+    })
+}
+$profile | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $profileManifest
+'Profiling capture completed and workload qualified.' | Set-Content -LiteralPath (Join-Path $profileDirectory 'campaign-summary.md')
+foreach ($file in 'profile.csv','profile.config.json') { 'fixture' | Set-Content -LiteralPath (Join-Path $profileDirectory $file) }
+$campaign = Read-SimulaVitCampaign $profileDirectory
+Assert-Result ($campaign.status -eq 'completed' -and !$campaign.comparisons.Count -and !$campaign.pairedCsv -and
+    $campaign.profileMetrics.lifecycle_thermal_evaluated -eq 100000) "The single profiling capture failed parsing. $($campaign.issue)"
+$profile.entry = 'RunP3b_Profile_D2_33000_Basic'
+$profile.captures[0].qualifiedMetrics = @(@{ name = 'lifecycle_benchmark_evaluated'; value = 100000 })
+$profile | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $profileManifest
+Assert-Result ((Read-SimulaVitCampaign $profileDirectory).status -eq 'completed') 'A Basic profile must qualify with benchmark work counters.'
+$profile.captures[0].startupFilesPreserved = $false
+$profile | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $profileManifest
+Assert-Result ((Read-SimulaVitCampaign $profileDirectory).status -eq 'incomplete') 'A profile with changed startup files must be incomplete.'
+Write-Output "Result parser checks passed for paired and single-capture campaigns. Fixtures $directory"

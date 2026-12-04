@@ -10,7 +10,8 @@ internal enum GeodesicBenchmarkAxis
 {
     PassiveHorizontal,
     PassiveRadialPose,
-    ActiveMovement
+    ActiveMovement,
+    LifecycleProfile
 }
 
 internal sealed class GeodesicBenchmarkReport
@@ -25,11 +26,13 @@ internal sealed class GeodesicBenchmarkReport
         public bool startupFilesPreserved;
         public int workloadIndex, workloadCount, repetition, seed, speed, targetPopulation;
         public int completeWindows, firstMeasuredWindow, lastMeasuredWindow;
+        public int firstQualifiedWindow, lastQualifiedWindow;
         public double startupRealSeconds, elapsedRealSeconds, simulatedStart, simulatedEnd, realSeconds, warmupSimulatedAge;
         public float recorderIntervalSeconds;
         public SimulationStartupProfiles.ExperimentSettings experiments;
         public GeodesicBenchmarkEnvironment environment;
         public Metric[] metrics;
+        public Metric[] qualifiedMetrics;
     }
 
     [Serializable]
@@ -56,6 +59,7 @@ internal sealed class GeodesicBenchmarkReport
     private readonly GeodesicBenchmarkAxis axis;
     private bool ComparesRadialPose => axis == GeodesicBenchmarkAxis.PassiveRadialPose;
     private bool ComparesActive => axis == GeodesicBenchmarkAxis.ActiveMovement;
+    private bool ProfilesLifecycle => axis == GeodesicBenchmarkAxis.LifecycleProfile;
     private readonly List<(Capture Reference, Capture Candidate, GeodesicBenchmarkMeasurements.Comparison Comparison)> comparisons = new();
     private const string PairFile = "paired-comparisons.csv";
 
@@ -81,10 +85,10 @@ internal sealed class GeodesicBenchmarkReport
         };
         int repetitions = workloads.Sum(workload => formal && workload == GeodesicBenchmarkWorkload.A10000Basic
             ? ComparesRadialPose ? 3 : Math.Max(3, settings.repetitions) : settings.repetitions);
-        int variants = axis == GeodesicBenchmarkAxis.PassiveHorizontal && settings.includeBurstSequential ? 3 : 2;
+        int variants = ProfilesLifecycle ? 1 : axis == GeodesicBenchmarkAxis.PassiveHorizontal && settings.includeBurstSequential ? 3 : 2;
         manifest.expectedCaptures = repetitions * variants;
         manifest.expectedPairs = repetitions * (variants - 1);
-        File.WriteAllText(Path.Combine(DirectoryPath, PairFile), "workload,repetition,candidate_backend,qualification,reference_csv,candidate_csv," +
+        if (!ProfilesLifecycle) File.WriteAllText(Path.Combine(DirectoryPath, PairFile), "workload,repetition,candidate_backend,qualification,reference_csv,candidate_csv," +
             "reference_first_window,reference_last_window,candidate_first_window,candidate_last_window,reference_sim_start,reference_sim_end," +
             "candidate_sim_start,candidate_sim_end,metric,reference,candidate,candidate_change_percent," +
             "optimization_axis,reference_radial_pose,candidate_radial_pose,radial_pose_improvement_percent,benchmark_environment,benchmark_timestep_policy," +
@@ -105,11 +109,14 @@ internal sealed class GeodesicBenchmarkReport
             capture.simulatedStart = statistics.Start;
             capture.simulatedEnd = statistics.End;
             capture.realSeconds = statistics.Real;
-            capture.metrics = statistics.Metrics.Where(metric => metric.Value.HasValue)
-                .Select(metric => new Metric { name = metric.Key, value = metric.Value.Value }).ToArray();
+            capture.metrics = Measurements(statistics);
         }
         RefreshCapture(capture);
     }
+
+    internal static Metric[] Measurements(GeodesicBenchmarkMeasurements.Statistics statistics) =>
+        statistics.Metrics.Where(metric => metric.Value.HasValue)
+            .Select(metric => new Metric { name = metric.Key, value = metric.Value.Value }).ToArray();
 
     public void RefreshCapture(Capture capture)
     {
@@ -167,6 +174,13 @@ internal sealed class GeodesicBenchmarkReport
                 ? $"{Number(capture.simulatedStart)}–{Number(capture.simulatedEnd)}" : "—";
             summary.AppendLine($"| {capture.workload} | {capture.repetition} | {capture.backend} | {capture.radialPose} | {capture.activeMovement} | {capture.status} | {capture.cleanup} | {ages} | {Number(capture.realSeconds)} |");
         }
+        if (ProfilesLifecycle)
+        {
+            foreach (Capture capture in manifest.captures.Where(capture => capture.firstQualifiedWindow > 0))
+                summary.AppendLine().AppendLine($"Qualified CSV windows **{capture.firstQualifiedWindow}–{capture.lastQualifiedWindow}**. The manifest contains metrics for both the qualified and full measured ranges.");
+            Replace("campaign-summary.md", summary.ToString());
+            return;
+        }
         string primaryLabel = ComparesActive ? "Active" : "Radial/pose";
         string primaryMetric = ComparesActive ? "active_ms_per_step" : "radial_pose_ms_per_step";
         summary.AppendLine().AppendLine($"| Workload | Repetition | Candidate | Qualification | Reference / candidate age (sim s) | Passive saving | {primaryLabel} saving | Whole-step saving |")
@@ -185,6 +199,9 @@ internal sealed class GeodesicBenchmarkReport
 
     private string PerformanceStatus()
     {
+        if (ProfilesLifecycle) return manifest.status == "completed"
+            ? "Profiling capture completed and workload qualified. This campaign recorded a single baseline."
+            : "Profiling capture has no completed workload qualification.";
         if (smoke) return "Smoke results verify infrastructure only.";
         if (ComparesActive) return "Timing screen. One C10000 pair provides screening evidence. Formal P3 acceptance remains separate.";
         if (!formal) return "Timing screen. Formal review requires three matched A10000 Basic pairs and the workload guards.";

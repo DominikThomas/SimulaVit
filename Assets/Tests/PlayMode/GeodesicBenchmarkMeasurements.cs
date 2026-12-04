@@ -23,6 +23,7 @@ internal static class GeodesicBenchmarkMeasurements
         ("active_sensing_ms_per_step", "GeodesicBiology.ActiveMovement.Sensing_avg_ms"),
         ("active_vertical_ms_per_step", "GeodesicBiology.ActiveMovement.Vertical_avg_ms"),
         ("lifecycle_ms_per_step", "biology_lifecycle_and_founders_avg_ms"),
+        ("lifecycle_loop_ms_per_step", "GeodesicBiology.LifecycleReproduction_avg_ms"),
         ("reactions_ms_per_step", "biology_reactions_including_competition_avg_ms"),
         ("abiotic_chemistry_ms_per_step", "abiotic_chemistry_avg_ms"),
         ("environment_ms_per_step", "ocean_transport_and_environment_avg_ms")
@@ -169,6 +170,73 @@ internal static class GeodesicBenchmarkMeasurements
             throw new InvalidDataException("Headless ocean transport or temperature did not advance through the measured windows.");
     }
 
+    internal static Statistics QualifyLifecycleProfile(Row[] rows, GeodesicBenchmarkWorkload workload,
+        GeodesicBenchmarkSettings settings, int framesPerWindow)
+    {
+        foreach (Row[] span in QualifiedSpans(rows, workload, activeExperiment: false).OrderByDescending(span => span.Length))
+        {
+            double tolerance = 0.00005 * span.Length;
+            if (span.Length < 3 || span.Sum(row => row.Real) + tolerance < settings.minimumMeasuredRealSeconds ||
+                span[^1].End < settings.targetSimulatedAge ||
+                span[^1].End - span[0].Start < settings.minimumMeasuredSimulatedSeconds)
+                continue;
+
+            CheckHeadlessWindows(span, framesPerWindow, workload.Speed);
+            var statistics = new Statistics(span);
+            CheckLifecycleProfileWork(statistics.Metrics, workload.Mixed, workload.Detailed);
+            CheckLifecycleAttribution(span, workload.Detailed);
+            return statistics;
+        }
+
+        throw new InvalidDataException("No continuous profiling window met the population, composition and measurement minima.");
+    }
+
+    internal static void CheckLifecycleProfileWork(IReadOnlyDictionary<string, double?> metrics, bool mixed, bool detailed = true)
+    {
+        if (metrics["lifecycle_loop_ms_per_step"] is not > 0 ||
+            metrics[detailed ? "lifecycle_thermal_evaluated" : "lifecycle_benchmark_evaluated"] is not > 0 ||
+            metrics["passive_horizontal_burst_parallel_batches"] is not > 0 || metrics["reactions_ms_per_step"] is not > 0 ||
+            metrics["chemistry_ticks"] is not > 0)
+            throw new InvalidDataException("Profiling windows lack lifecycle, thermal, passive movement, reaction or chemistry work.");
+
+        if (detailed && (!metrics.TryGetValue("GeodesicBiology.Lifecycle.TemperatureAndVents_samples", out var temperatureSamples) ||
+            temperatureSamples is not > 0 || !metrics.TryGetValue("GeodesicBiology.Lifecycle.ThermalExposureAndEligibility_samples",
+                out var exposureSamples) || exposureSamples is not > 0))
+            throw new InvalidDataException("Detailed profiling windows lack thermal samples.");
+
+        if (mixed && (metrics["active_reference_slots"] is not > 0 || metrics["active_integration_steps"] is not > 0 ||
+            metrics["active_locomotion_share"] is not > 0 || metrics["passive_avg"] is not > 0 ||
+            metrics["lifecycle_births"] is not > 0 || metrics["lifecycle_deaths"] is not > 0))
+            throw new InvalidDataException("Mixed profiling windows lack active and passive participation or birth and death activity.");
+
+        if ((metrics["predation_avg"] is > 0 && metrics[detailed ? "predation_searches" : "lifecycle_benchmark_predation_searches"] is not > 0) ||
+            metrics[detailed ? "predation_captures" : "lifecycle_benchmark_predation_captures"] !=
+            metrics[detailed ? "lifecycle_thermal_captured_prey_bypassed" : "lifecycle_benchmark_captured_prey_bypassed"])
+            throw new InvalidDataException("Profiling windows lack expected predation work or have inconsistent captured-prey counts.");
+    }
+
+    private static void CheckLifecycleAttribution(Row[] rows, bool detailed)
+    {
+        const string stage = "GeodesicBiology.Lifecycle.Attribution.";
+        foreach (Row row in rows)
+        {
+            double? inputs = row.Value(stage + "TemperatureInputs_samples");
+            if (!detailed)
+            {
+                if (inputs.HasValue) throw new InvalidDataException("Basic profiling recorded Detailed lifecycle samples.");
+                continue;
+            }
+            if (inputs != row.Required("GeodesicBiology.Lifecycle.TemperatureAndVents_samples") ||
+                inputs != row.Required(stage + "ThermalEvaluate_samples") ||
+                inputs != row.Required(stage + "TemperatureBackground_samples") + row.Required(stage + "TemperatureSlotProbe_samples")
+                    + row.Required("lifecycle_attribution_InvalidHabitat_sampled") ||
+                row.Required(stage + "TemperatureSlotMiss_samples") != row.Required("lifecycle_thermal_cache_misses_sampled") ||
+                row.Required("lifecycle_benchmark_evaluated") != row.Required("lifecycle_thermal_evaluated") ||
+                row.Required("lifecycle_benchmark_predation_captures") != row.Required("predation_captures"))
+                throw new InvalidDataException($"Lifecycle attribution sample or workload counts disagree in window {row.Number}.");
+        }
+    }
+
     internal sealed class Statistics
     {
         public readonly Row[] Rows;
@@ -215,6 +283,17 @@ internal static class GeodesicBenchmarkMeasurements
             Metrics["active_locomotion_share"] = Share(Metrics, Locomotions, "amoeboid_avg") + Share(Metrics, Locomotions, "flagellar_avg");
             foreach (var stage in StageCosts) Metrics[stage.Metric] = Ratio(Total(stage.Column, row => row.Frames), Steps);
             foreach (string column in WorkCounters) Metrics[column] = Total(column, _ => 1);
+            foreach (string column in rows[0].Columns.Where(column => column.StartsWith("lifecycle_benchmark_", StringComparison.Ordinal) ||
+                column.StartsWith("lifecycle_attribution_", StringComparison.Ordinal)))
+                Metrics[column] = Total(column, _ => 1);
+            double? lifecycleMs = Metrics["lifecycle_loop_ms_per_step"] * Steps;
+            double? lifecycleVisits = Metrics["lifecycle_thermal_evaluated"] + Metrics["lifecycle_thermal_captured_prey_bypassed"];
+            if (!lifecycleVisits.HasValue && Metrics.TryGetValue("lifecycle_benchmark_evaluated", out var evaluated))
+                lifecycleVisits = evaluated + Metrics["lifecycle_benchmark_captured_prey_bypassed"];
+            Metrics["lifecycle_loop_ms_per_simulated_second"] = Ratio(lifecycleMs, Simulated);
+            Metrics["lifecycle_loop_us_per_visited_slot"] = Ratio(lifecycleMs * 1000, lifecycleVisits.GetValueOrDefault());
+            Metrics["lifecycle_visited_slots_per_step"] = Ratio(lifecycleVisits, Steps);
+            Metrics["lifecycle_growth_gate_entries"] = lifecycleVisits - Metrics["lifecycle_deaths"];
             double? activeMs = Metrics["active_ms_per_step"] * Steps;
             Metrics["active_ms_per_simulated_second"] = Ratio(activeMs, Simulated);
             Metrics["active_us_per_organism_step"] = Ratio(activeMs * 1000, Metrics["active_organism_steps"].GetValueOrDefault());

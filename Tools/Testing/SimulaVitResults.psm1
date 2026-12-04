@@ -50,6 +50,7 @@ function Read-SimulaVitCampaign([string]$Directory) {
         $result.environment = $manifest['measurementEnvironment'] ?? 'Rendered'
         $result.timestepPolicy = $manifest['timestepPolicy'] ?? 'RenderedFrameCapped'
         $result.axis = $manifest['optimizationAxis']
+        $profile = $result.axis -ceq 'LifecycleProfile'
         $result.expectedCaptures = $manifest['expectedCaptures']
         $result.completedCaptures = @($manifest.captures | Where-Object { $_.status -eq 'completed' -and $_.cleanup -eq 'completed' }).Count
         $result.issue = $manifest['failure']
@@ -59,8 +60,21 @@ function Read-SimulaVitCampaign([string]$Directory) {
             }
         })
         $result.captures = @($manifest.captures | ForEach-Object { [pscustomobject]$_ } | Select-Object workload, backend, radialPose, activeMovement, status, failure, cleanup, completeWindows,
-            firstMeasuredWindow, lastMeasuredWindow, elapsedRealSeconds, csvFile, configFile, environment, renderedCameraFrames, startupFilesPreserved)
-        $pairs = @(Import-Csv -LiteralPath $pairPath | Group-Object reference_csv,candidate_csv)
+            firstMeasuredWindow, lastMeasuredWindow, firstQualifiedWindow, lastQualifiedWindow, elapsedRealSeconds,
+            csvFile, configFile, environment, renderedCameraFrames, startupFilesPreserved)
+        $pairs = @(if (!$profile -or (Test-Path -LiteralPath $pairPath)) {
+            Import-Csv -LiteralPath $pairPath | Group-Object reference_csv,candidate_csv
+        })
+        if ($profile) {
+            if (!(Test-Path -LiteralPath $pairPath)) { $result.pairedCsv = $null }
+            $capture = $manifest.captures | Select-Object -First 1
+            $result.profileMetrics = [ordered]@{}
+            foreach ($metric in $(if ($capture) { $capture['qualifiedMetrics'] })) {
+                if ($metric.name -match '^(GeodesicBiology\.Lifecycle\.|lifecycle_|population_|simulation_ms_|simulated_seconds$|steps$|.*_avg$|predation_|chemistry_ticks$|end_(thermal|transport)|passive_horizontal_.*batches$)') {
+                    $result.profileMetrics[$metric.name] = $metric.value
+                }
+            }
+        }
         $result.comparisons = @($pairs | ForEach-Object {
             $first = $_.Group[0]
             $metrics = [ordered]@{}
@@ -73,18 +87,30 @@ function Read-SimulaVitCampaign([string]$Directory) {
             }
             [ordered]@{ workload = $first.workload; qualification = $first.qualification
                 referenceRadialPose = $first.reference_radial_pose; candidateRadialPose = $first.candidate_radial_pose
-                referenceActiveMovement = $first.reference_active_movement; candidateActiveMovement = $first.candidate_active_movement
+                referenceActiveMovement = $(if ($first.PSObject.Properties['reference_active_movement']) { $first.reference_active_movement })
+                candidateActiveMovement = $(if ($first.PSObject.Properties['candidate_active_movement']) { $first.candidate_active_movement })
                 candidateHorizontal = $first.candidate_backend; referenceCsv = $first.reference_csv; candidateCsv = $first.candidate_csv
                 referenceAge = @($first.reference_sim_start, $first.reference_sim_end)
                 candidateAge = @($first.candidate_sim_start, $first.candidate_sim_end); metrics = $metrics }
         })
         if (Test-Path -LiteralPath $result.summary) {
             $result.acceptance = Get-Content -LiteralPath $result.summary -TotalCount 10 |
-                Where-Object { $_ -match '^(Smoke results|Timing |\*\*Timing )' } | Select-Object -First 1
+                Where-Object { $_ -match '^(Smoke results|Timing |\*\*Timing |Profiling capture completed)' } | Select-Object -First 1
+        }
+        $expectedPairs = if ($profile) {
+            $capture -and $manifest['expectedPairs'] -eq 0 -and $pairs.Count -eq 0 -and $result.expectedCaptures -eq 1 -and
+                $result.environment -ceq 'Headless' -and $result.timestepPolicy -ceq 'FixedStep1Over30' -and
+                $capture['startupFilesPreserved'] -eq $true -and $capture['firstMeasuredWindow'] -gt 0 -and
+                $capture['firstQualifiedWindow'] -ge $capture['firstMeasuredWindow'] -and
+                $capture['lastQualifiedWindow'] -ge ($capture['firstQualifiedWindow'] + 2) -and
+                $capture['lastQualifiedWindow'] -le $capture['lastMeasuredWindow'] -and
+                ($result.profileMetrics['lifecycle_thermal_evaluated'] -gt 0 -or $result.profileMetrics['lifecycle_benchmark_evaluated'] -gt 0)
+        } else {
+            $pairs.Count -gt 0 -and (!$manifest['expectedPairs'] -or $pairs.Count -eq $manifest['expectedPairs'])
         }
         if ($manifest.status -eq 'completed' -and $result.completedCaptures -gt 0 -and $result.completedCaptures -eq @($manifest.captures).Count -and
-            (!$result.expectedCaptures -or $result.completedCaptures -eq $result.expectedCaptures) -and
-            (!$manifest['expectedPairs'] -or $pairs.Count -eq $manifest['expectedPairs']) -and $pairs.Count -gt 0 -and !$missing.Count -and $result.acceptance) {
+            (!$result.expectedCaptures -or $result.completedCaptures -eq $result.expectedCaptures) -and $expectedPairs -and
+            !$missing.Count -and $result.acceptance) {
             $result.status = 'completed'
         } elseif (!$result.issue) { $result.issue = 'Campaign, captures, cleanup, or raw artifacts are incomplete.' }
     } catch { $result.issue = $_.Exception.Message }

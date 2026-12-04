@@ -1195,6 +1195,7 @@ public class ReplicatorManager : MonoBehaviour
 
     internal GeodesicBiologyRuntime.PerformanceWork GeodesicPerformanceWork =>
         geodesicBiology?.PerformanceWorkTotals ?? default;
+    internal long[] GeodesicLifecycleAttributionTotals => geodesicBiology?.LifecycleAttributionTotals;
 
     internal LifecycleThermalSamplingMode? GeodesicLifecycleThermalMode => geodesicBiology?.ThermalSamplingMode;
     internal LifecycleThermalExecutionMode? GeodesicLifecycleThermalExecutionMode => geodesicBiology?.ThermalExecutionMode;
@@ -1211,6 +1212,7 @@ public class ReplicatorManager : MonoBehaviour
     {
         if (geodesicBiology == null) return false;
         geodesicBiology.DetailedPerformanceEnabled = performanceAnalyzer != null && performanceAnalyzer.DetailedGeodesicProfilingActive;
+        geodesicBiology.BenchmarkWorkCountersEnabled = performanceAnalyzer != null && performanceAnalyzer.FixedStepWorkCountersActive;
         ApplyGeodesicRuntimeControls();
         geodesicDeathRecorder ??= RegisterDeathCause;
         geodesicBiology.Step(stepDeltaTime, agents, populationState, basalEnergyCostPerSecond,

@@ -129,7 +129,7 @@ public sealed partial class GeodesicBiologyRuntime
         using (PredationSearch.Measure(sample))
             prey = preyIndex.FindPrey(position, searcher, sampleKey, predationSettings.candidateBudget,
                 agents, state, grid, out examined);
-        if (DetailedPerformanceEnabled)
+        if (LifecycleWorkCountersEnabled)
         {
             performancePreySearches++;
             performancePreyCandidates += examined;
@@ -161,7 +161,7 @@ public sealed partial class GeodesicBiologyRuntime
             int prey = FindPredationPrey(state.Position[predator], predator, state.MovementSeed[predator], agents, state, sample);
             if (prey < 0) continue;
 
-            if (DetailedPerformanceEnabled) performanceCaptureAttempts++;
+            if (LifecycleWorkCountersEnabled) performanceCaptureAttempts++;
             using var resolutionProfile = PredationResolution.Measure(sample);
             state.AttackCooldown[predator] = predationSettings.captureCooldownSeconds;
             predationCaptureRandom ??= new System.Random(unchecked(biologySeed ^ 0x50524341));
@@ -183,7 +183,7 @@ public sealed partial class GeodesicBiologyRuntime
             state.Energy[predator] = transfer.energyAfter;
             double gained = (double)transfer.energyAfter - energy;
             if (chemotaxisABDiagnosticsEnabled) RecordABMetabolicEnergy(state.Locomotion[predator], (float)gained);
-            if (DetailedPerformanceEnabled) performancePreyCaptures++;
+            if (LifecycleWorkCountersEnabled) performancePreyCaptures++;
             if (!observe) continue;
             predationDiagnostics.captures++;
             predationDiagnostics.preyCarbon += preyCarbon;

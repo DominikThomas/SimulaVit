@@ -90,4 +90,26 @@ Use a single launcher invocation per authorized stage. Let the script wait, coll
 
 For P3a, start with focused exact parity. The two C10000 commands each run one pair using the accepted production stack. Check Basic workload qualification before interpreting savings or proceeding to Detailed. The P3a compact summary includes actual path counts, work-normalized active costs and Detailed sample counts. Use the rendered workflow for gameplay and formal milestones. Keep the environment and timestep policy attached to timing evidence. [P3a screening and qualification](GeodesicActiveManagedExperiment.md#verification-and-screening)
 
-The December 4 C10000 Basic and Detailed pairs established matching fixed-step headless work for this active-heavy profile. Both captured actual optimized active work and completed cleanup. This extends the workload evidence beyond A10000 while leaving headless mixed-population and headless/rendered exact state equivalence open. [C10000 matched workload and timings](GeodesicActiveManagedExperiment.md#headless-workload-qualification)
+The December 4 C10000 Basic and Detailed pairs established matching fixed-step headless work for this active-heavy profile. Both captured actual optimized active work and completed cleanup. The later P3b profiles below extend the workload evidence to early mixed D2. Exact headless/rendered state equivalence remains open. [C10000 matched workload and timings](GeodesicActiveManagedExperiment.md#headless-workload-qualification)
+
+## P3b single-capture profiling
+
+The Phase A entries take one Detailed headless baseline each. They use seed 283, the production execution stack, the fixed 1/30-second scheduler and the saved A10000 Basic or D2 33000 mixed profile. They use the default headless screen settings and skip campaign overrides and pair alignment windows. The screen selects at least three complete measured windows with at least 20 real seconds and an end age of at least 350 simulated seconds. The per-capture timeout remains 3,600 seconds.
+
+```powershell
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Benchmark RunP3b_Profile_A10000_Detailed -Environment Headless
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Benchmark RunP3b_Profile_D2_33000_Detailed -Environment Headless
+```
+
+Qualification reuses the established population/composition bands and validates fixed-step windows, continuing thermal and transport publications, chemistry and reaction work, lifecycle evaluations and sampled temperature/exposure work, and actual passive Burst execution. D2 must also show active and passive participation, births and deaths, and predation searches when predators are present. Capture and bypass counts must agree. The runner checks every recorded window for the selected modes and unexpected passive horizontal fallback, and verifies cleanup and saved startup files before marking the capture complete. The manifest stores both the full measured range and the qualified range. The compact launcher result contains qualified profile metrics. A successful single capture has no paired comparison file or A/B qualification.
+
+Both Phase A captures passed their explicit PlayMode test after the Editor closed on December 4. A10000 took **112.91 s** including startup and shutdown, with 10,500 qualified steps and 78.08 measured real seconds. Early D2 33000 took **249.85 s**, with 9,300 qualified steps and 213.21 measured real seconds. The D2 profile reached its population band, showed mixed metabolic and locomotion participation, and passed the environmental, capture, movement and cleanup checks. This establishes early one-seed mixed headless qualification for a single profiling baseline. The archived headless P3a C10000 Detailed ReferenceManaged capture supplies the active-heavy comparison. [A10000 run summary](../work/LocalTesting/20261204-171222-Headless-RunP3b_Profile_A10000_Detailed-6e09fda7/summary.json) · [D2 run summary](../work/LocalTesting/20261204-171429-Headless-RunP3b_Profile_D2_33000_Detailed-d460a4d4/summary.json) · [Feasibility and limitations](GeodesicLifecycleOptimizationFeasibility.md#phase-a-execution-and-outstanding-uncertainties)
+
+### Phase A2 observer-overhead comparison
+
+```powershell
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Benchmark RunP3b_Profile_D2_33000_Basic -Environment Headless
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Benchmark RunP3b_Profile_D2_33000_Detailed -Environment Headless
+```
+
+The Basic control adds common fixed-step benchmark work counters while leaving the leaf timings and sampled branch columns unavailable. Detailed supplies those timings and verifies sample partitioning. Both entries qualify individually, and the offline work comparison verifies the common recorded fields in their qualified windows. The final D2 controls matched all 62 windows and took **256.66 s** Basic and **262.33 s** Detailed. Inclusive lifecycle CPU rose **4.2%** with Detailed. The first Basic control exposed disabled-scope overhead and was repeated once after correction. The optional A10000 capture was unnecessary. [Scope definitions, data and overhead limits](GeodesicLifecycleOptimizationFeasibility.md#phase-a2-targeted-lifecycle-attribution)

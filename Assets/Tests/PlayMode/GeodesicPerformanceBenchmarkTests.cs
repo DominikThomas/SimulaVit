@@ -76,6 +76,18 @@ public sealed class GeodesicPerformanceBenchmarkTests
     public IEnumerator RunP3a_C10000_Detailed() => Run(nameof(RunP3a_C10000_Detailed),
         new[] { GeodesicBenchmarkWorkload.C10000Detailed }, axis: GeodesicBenchmarkAxis.ActiveMovement);
 
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP3b_Profile_A10000_Detailed() => Run(nameof(RunP3b_Profile_A10000_Detailed),
+        new[] { GeodesicBenchmarkWorkload.A10000Detailed }, axis: GeodesicBenchmarkAxis.LifecycleProfile);
+
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP3b_Profile_D2_33000_Basic() => Run(nameof(RunP3b_Profile_D2_33000_Basic),
+        new[] { GeodesicBenchmarkWorkload.D2Stress }, axis: GeodesicBenchmarkAxis.LifecycleProfile);
+
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP3b_Profile_D2_33000_Detailed() => Run(nameof(RunP3b_Profile_D2_33000_Detailed),
+        new[] { GeodesicBenchmarkWorkload.D2StressDetailed }, axis: GeodesicBenchmarkAxis.LifecycleProfile);
+
     internal static PassiveMovementExecutionMode[] CaptureOrder(bool includeSequential, int repetition)
     {
         var order = includeSequential ? new[] { Reference, Parallel, PassiveMovementExecutionMode.BurstSequential } : new[] { Reference, Parallel };
@@ -92,7 +104,11 @@ public sealed class GeodesicPerformanceBenchmarkTests
     internal static IEnumerable<SimulationStartupProfiles.ExperimentSettings> CaptureVariants(GeodesicBenchmarkAxis axis,
         bool detailed, bool includeSequential, int repetition)
     {
-        if (axis == GeodesicBenchmarkAxis.ActiveMovement)
+        if (axis == GeodesicBenchmarkAxis.LifecycleProfile)
+        {
+            yield return CaptureExperiments(detailed, Parallel, PassiveRadialPoseExecutionMode.OptimizedManaged);
+        }
+        else if (axis == GeodesicBenchmarkAxis.ActiveMovement)
         {
             var order = new[] { ActiveMovementExecutionMode.ReferenceManaged, ActiveMovementExecutionMode.OptimizedManaged };
             if (repetition % 2 == 0) Array.Reverse(order);
@@ -171,6 +187,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
         private int FramesPerWindow => headless ? (smoke ? 30 : 150) : 0;
         private bool ComparesRadialPose => axis == GeodesicBenchmarkAxis.PassiveRadialPose;
         private bool ComparesActive => axis == GeodesicBenchmarkAxis.ActiveMovement;
+        private bool ProfilesLifecycle => axis == GeodesicBenchmarkAxis.LifecycleProfile;
         private Workload[] workloads;
         private Result lastResult;
         private GeodesicBenchmarkReport.Capture activeCapture;
@@ -201,7 +218,8 @@ public sealed class GeodesicPerformanceBenchmarkTests
             string root = Path.Combine(Application.persistentDataPath, "BenchmarkResults");
             string output = Environment.GetEnvironmentVariable(GeodesicBenchmarkEnvironment.OutputVariable);
             commandLine = !string.IsNullOrEmpty(output);
-            settings = GeodesicBenchmarkSettings.Load(root, smoke, headless && !formal);
+            // A profiling entry uses the normal headless screen limits and the saved workload profile.
+            settings = GeodesicBenchmarkSettings.Load(root, smoke, headless && !formal, useOverrides: !ProfilesLifecycle);
             if (ComparesActive)
             {
                 settings.seed = 283;
@@ -220,6 +238,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
 
         public IEnumerable<object> Execute()
         {
+            Require(!ProfilesLifecycle || headless, "Lifecycle profiling requires the Headless launcher environment.");
             Require(headless == (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null), headless
                 ? "A headless benchmark requires the Null graphics device. Launch with -batchmode -nographics."
                 : "A rendered benchmark requires an active graphics device.");
@@ -239,6 +258,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
                         foreach (object frame in RunCapture(index, repetition, experiments)) yield return frame;
                         results.Add(lastResult);
                     }
+                    if (ProfilesLifecycle) continue;
                     Result reference = results.Single(result => axis switch
                     {
                         GeodesicBenchmarkAxis.ActiveMovement => result.capture.experiments.ActiveMovement == ActiveMovementExecutionMode.ReferenceManaged,
@@ -383,7 +403,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
                         int count = capture.lastMeasuredWindow - capture.firstMeasuredWindow + 1;
                         minimaMet = count >= (smoke ? 2 : 3) && real >= settings.minimumMeasuredRealSeconds &&
                             window.SimulatedEnd >= settings.targetSimulatedAge && window.SimulatedEnd - firstAge >= settings.minimumMeasuredSimulatedSeconds;
-                        if (minimaMet && extraWindows >= (smoke ? 0 : AlignmentWindows)) break;
+                        if (minimaMet && extraWindows >= (smoke || ProfilesLifecycle ? 0 : AlignmentWindows)) break;
                     }
                 }
                 yield return null;
@@ -413,6 +433,13 @@ public sealed class GeodesicPerformanceBenchmarkTests
                 "The finalized CSV has no usable simulation, population, or horizontal backend work in the measurement range.");
             Require(!headless || stats.Metrics["lifecycle_ms_per_step"] is > 0,
                 "Headless capture did not record lifecycle CPU work.");
+            if (ProfilesLifecycle)
+            {
+                var qualified = GeodesicBenchmarkMeasurements.QualifyLifecycleProfile(measured, definition, settings, FramesPerWindow);
+                capture.firstQualifiedWindow = qualified.Rows[0].Number;
+                capture.lastQualifiedWindow = qualified.Rows[^1].Number;
+                capture.qualifiedMetrics = GeodesicBenchmarkReport.Measurements(qualified);
+            }
             LogCapture($"capture complete. Flushed {rows.Count} CSV windows");
             capture.status = "captured";
             report.Finish(capture, stats);
