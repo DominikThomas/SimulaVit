@@ -9,11 +9,13 @@ internal enum PassiveRadialPoseExecutionMode
 
 public sealed partial class GeodesicBiologyRuntime
 {
-    internal PassiveRadialPoseExecutionMode PassiveRadialPoseMode { get; private set; }
+    internal const PassiveRadialPoseExecutionMode DefaultPassiveRadialPoseMode = PassiveRadialPoseExecutionMode.OptimizedManaged;
+
+    internal PassiveRadialPoseExecutionMode PassiveRadialPoseMode { get; private set; } = DefaultPassiveRadialPoseMode;
 
     internal void SetPassiveRadialPoseMode(PassiveRadialPoseExecutionMode mode) =>
-        PassiveRadialPoseMode = mode == PassiveRadialPoseExecutionMode.OptimizedManaged
-            ? mode : PassiveRadialPoseExecutionMode.ReferenceManaged;
+        PassiveRadialPoseMode = mode is PassiveRadialPoseExecutionMode.ReferenceManaged or PassiveRadialPoseExecutionMode.OptimizedManaged
+            ? mode : DefaultPassiveRadialPoseMode;
 
     private void RunReferencePassiveRadialPose(float dt, ReplicatorPopulationState state,
         Matrix4x4 worldToLocal, Matrix4x4 localToWorld, int sampleOffset)

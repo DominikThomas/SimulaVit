@@ -354,6 +354,8 @@ public sealed partial class GeodesicPassiveBurstParityTests
             typeof(GeodesicBiologyRuntime).GetField("grid", Private).SetValue(Runtime, Grid);
             if (mode.HasValue)
                 Runtime.SetPassiveMovementOptions(new PassiveMovementOptions { Mode = mode.Value, BatchSize = batchSize });
+            // Hold the original radial/pose implementation fixed for the P2 horizontal tests.
+            Runtime.SetPassiveRadialPoseMode(PassiveRadialPoseExecutionMode.ReferenceManaged);
             Runtime.DetailedPerformanceEnabled = true;
             while (State.Count < population) AddResident(forceBoundaryStarts);
         }

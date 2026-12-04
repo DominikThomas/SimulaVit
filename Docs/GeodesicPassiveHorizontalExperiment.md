@@ -1,6 +1,6 @@
 # P2 Phase B: Passive horizontal movement experiment
 
-P2 is **provisionally accepted**. The user approved **Burst Parallel** as the production default after the numerical correctness validation and formal Editor performance campaign. Reference Managed remains selectable for comparisons alongside Staged Managed, Burst Sequential and Burst Parallel. The promoted P2 path is the baseline for P2b radial/pose work. [Correctness evidence](#latest-user-run-evidence) · [Formal campaign](GEODESIC_PERFORMANCE_BENCHMARKS.md#p2-formal-editor-campaign) · [Detailed attribution](GEODESIC_PERFORMANCE_BENCHMARKS.md#a10000-detailed-attribution-after-p2)
+P2 is **provisionally accepted**. The user approved **Burst Parallel** as the production default after the numerical correctness validation and formal Editor performance campaign. Reference Managed remains selectable for comparisons alongside Staged Managed, Burst Sequential and Burst Parallel. Historical P2 comparisons use Reference Managed radial/pose on both sides. The production baseline now pairs Burst Parallel horizontal with Optimized Managed radial/pose following P2b acceptance. [P2 correctness evidence](#latest-user-run-evidence) · [P2 formal campaign](GEODESIC_PERFORMANCE_BENCHMARKS.md#p2-formal-editor-campaign) · [P2b production baseline](GEODESIC_PERFORMANCE_BENCHMARKS.md#p2b-formal-editor-campaign)
 
 ## What executes
 
@@ -299,7 +299,7 @@ For ecological validation, preselect at least five distinct seeds including 283 
 
 ## User-run correctness and measurement
 
-The [formal Editor campaign](GEODESIC_PERFORMANCE_BENCHMARKS.md#p2-formal-editor-campaign) is the P2 timing baseline. Use the procedure below to repeat the manual measurements. Choose Reference Managed explicitly for the reference run and use the same thermal and recording settings throughout.
+The [formal Editor campaign](GEODESIC_PERFORMANCE_BENCHMARKS.md#p2-formal-editor-campaign) is the P2 timing baseline. Use the procedure below to repeat the manual measurements. Choose Reference Managed horizontal explicitly for the reference run. Select **Reference Managed radial/pose** in both captures and match thermal and recording settings.
 
 Use the Ryzen 7 5700X, seed 283, simulation subdivision 6, render subdivision 7, and **Optimized** thermal sampling plus **Optimized Managed** thermal execution for all runs. Under **Profiles**, turn off **Save last-used configuration automatically** and applying saved experiments. Load **A_10000_Basic** for each fresh run. Under **Advanced → Performance recording**, enable recording, CSV and timestamped filenames. Keep Detailed off and the same summary interval, typically 5–10 real seconds, and identical observers, resolution, camera and rendering. Leave periodic summaries off for timing. Keep existing biological parameters. Set a native minimum of **0**, and **parallel batch size 64** for the parallel run. Start Paused, then select **10×**.
 

@@ -227,6 +227,26 @@ public sealed class GeodesicPassiveHorizontalMovementTests
         Assert.That(runtime.PassiveMovement.MinimumNativeCount, Is.Zero);
     }
 
+    [TestCase(-1)]
+    [TestCase(2)]
+    public void FreshRuntimeAndInvalidRadialPoseModeUseOptimizedManaged(int invalidMode)
+    {
+        var runtime = new Runtime();
+        Assert.That(runtime.PassiveRadialPoseMode, Is.EqualTo(PassiveRadialPoseExecutionMode.OptimizedManaged));
+        Assert.That(runtime.DetailedPerformanceEnabled, Is.False);
+        Assert.That((int)PassiveRadialPoseExecutionMode.ReferenceManaged, Is.Zero);
+        Assert.That((int)PassiveRadialPoseExecutionMode.OptimizedManaged, Is.EqualTo(1));
+
+        runtime.SetPassiveRadialPoseMode(PassiveRadialPoseExecutionMode.ReferenceManaged);
+        Assert.That(runtime.PassiveRadialPoseMode, Is.EqualTo(PassiveRadialPoseExecutionMode.ReferenceManaged));
+        runtime.SetPassiveRadialPoseMode((PassiveRadialPoseExecutionMode)invalidMode);
+        Assert.That(runtime.PassiveRadialPoseMode, Is.EqualTo(PassiveRadialPoseExecutionMode.OptimizedManaged));
+
+        runtime.SetPassiveRadialPoseMode(PassiveRadialPoseExecutionMode.ReferenceManaged);
+        runtime.Clear();
+        Assert.That(runtime.PassiveRadialPoseMode, Is.EqualTo(PassiveRadialPoseExecutionMode.OptimizedManaged));
+    }
+
     private static Runtime.PassiveHorizontalOutput Execute(Vector3[] centers, int[] neighbors, byte[] counts,
         byte[] layers, Runtime.PassiveHorizontalInput input, float dt = 0f)
     {
@@ -309,6 +329,7 @@ public sealed class GeodesicPassiveHorizontalMovementTests
             root.AddComponent<PlanetGenerator>();
             Simulation.DetailedPerformanceEnabled = true;
             Simulation.SetPassiveMovementOptions(new PassiveMovementOptions { Mode = mode, MinimumNativeCount = minimum });
+            Simulation.SetPassiveRadialPoseMode(PassiveRadialPoseExecutionMode.ReferenceManaged);
             SetWorld(1);
         }
 

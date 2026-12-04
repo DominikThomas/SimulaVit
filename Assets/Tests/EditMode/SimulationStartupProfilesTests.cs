@@ -191,6 +191,7 @@ public class SimulationStartupProfilesTests
         Assert.That(radial, Is.EqualTo(PassiveRadialPoseExecutionMode.OptimizedManaged));
 
         var loaded = profiles.Load("Basic", null, out var missingSettings);
+        radial = PassiveRadialPoseExecutionMode.ReferenceManaged;
         SimulationStartupController.ResolveProfileExperiments(false, missingSettings, ref detailed, ref mode, ref execution, ref passive, ref radial);
         Assert.That(detailed, Is.False);
         Assert.That(mode, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
@@ -198,7 +199,7 @@ public class SimulationStartupProfilesTests
         Assert.That(passive.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
         Assert.That(passive.BatchSize, Is.EqualTo(64));
         Assert.That(passive.MinimumNativeCount, Is.Zero);
-        Assert.That(radial, Is.EqualTo(PassiveRadialPoseExecutionMode.ReferenceManaged));
+        Assert.That(radial, Is.EqualTo(PassiveRadialPoseExecutionMode.OptimizedManaged));
         StringAssert.DoesNotContain("lifecycleThermalSamplingMode", SimulationStartupController.SerializeSavedConfig(loaded));
         StringAssert.DoesNotContain("lifecycleThermalExecutionMode", SimulationStartupController.SerializeSavedConfig(loaded));
         StringAssert.DoesNotContain("detailedGeodesicProfiling", SimulationStartupController.SerializeSavedConfig(loaded));
@@ -222,7 +223,7 @@ public class SimulationStartupProfilesTests
         var sampling = LifecycleThermalSamplingMode.Optimized;
         var execution = expectOptimized ? LifecycleThermalExecutionMode.ReferenceManaged : LifecycleThermalExecutionMode.OptimizedManaged;
         var passive = new PassiveMovementOptions { Mode = PassiveMovementExecutionMode.BurstSequential };
-        var radial = PassiveRadialPoseExecutionMode.OptimizedManaged;
+        var radial = PassiveRadialPoseExecutionMode.ReferenceManaged;
         SimulationStartupController.ResolveProfileExperiments(true, experiments, ref detailed, ref sampling, ref execution, ref passive, ref radial);
         Assert.That(detailed, Is.True);
         Assert.That(sampling, Is.EqualTo(LifecycleThermalSamplingMode.Reference));
@@ -231,7 +232,7 @@ public class SimulationStartupProfilesTests
         Assert.That(passive.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
         Assert.That(passive.BatchSize, Is.EqualTo(64));
         Assert.That(passive.MinimumNativeCount, Is.Zero);
-        Assert.That(radial, Is.EqualTo(PassiveRadialPoseExecutionMode.ReferenceManaged));
+        Assert.That(radial, Is.EqualTo(PassiveRadialPoseExecutionMode.OptimizedManaged));
     }
 
     [Test]
@@ -256,11 +257,11 @@ public class SimulationStartupProfilesTests
             Assert.That(fresh.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
             Assert.That(fresh.BatchSize, Is.EqualTo(64));
             Assert.That(fresh.MinimumNativeCount, Is.Zero);
-            Assert.That(radialPose.GetValue(controller), Is.EqualTo(PassiveRadialPoseExecutionMode.ReferenceManaged));
+            Assert.That(radialPose.GetValue(controller), Is.EqualTo(PassiveRadialPoseExecutionMode.OptimizedManaged));
             detailed.SetValue(controller, true);
             sampling.SetValue(controller, LifecycleThermalSamplingMode.Reference);
             execution.SetValue(controller, LifecycleThermalExecutionMode.ReferenceManaged);
-            radialPose.SetValue(controller, PassiveRadialPoseExecutionMode.OptimizedManaged);
+            radialPose.SetValue(controller, PassiveRadialPoseExecutionMode.ReferenceManaged);
             passive.SetValue(controller, new PassiveMovementOptions
             {
                 Mode = PassiveMovementExecutionMode.ReferenceManaged, BatchSize = 256, MinimumNativeCount = 900
@@ -273,7 +274,7 @@ public class SimulationStartupProfilesTests
             Assert.That(reset.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
             Assert.That(reset.BatchSize, Is.EqualTo(64));
             Assert.That(reset.MinimumNativeCount, Is.Zero);
-            Assert.That(radialPose.GetValue(controller), Is.EqualTo(PassiveRadialPoseExecutionMode.ReferenceManaged));
+            Assert.That(radialPose.GetValue(controller), Is.EqualTo(PassiveRadialPoseExecutionMode.OptimizedManaged));
         }
         finally { UnityEngine.Object.DestroyImmediate(owner); }
     }
@@ -297,20 +298,22 @@ public class SimulationStartupProfilesTests
         var sampling = LifecycleThermalSamplingMode.Optimized;
         var execution = LifecycleThermalExecutionMode.OptimizedManaged;
         var movement = PassiveMovementOptions.Default;
-        var radial = PassiveRadialPoseExecutionMode.OptimizedManaged;
+        var radial = PassiveRadialPoseExecutionMode.ReferenceManaged;
         SimulationStartupController.ResolveProfileExperiments(true, saved, ref detailed, ref sampling, ref execution, ref movement, ref radial);
         Assert.That(movement.Mode, Is.EqualTo(savedMode));
         Assert.That(movement.BatchSize, Is.EqualTo(128));
         Assert.That(movement.MinimumNativeCount, Is.EqualTo(17));
-        Assert.That(radial, Is.EqualTo(PassiveRadialPoseExecutionMode.ReferenceManaged));
+        Assert.That(radial, Is.EqualTo(PassiveRadialPoseExecutionMode.OptimizedManaged));
     }
 
     [TestCase(null, false)]
     [TestCase("", false)]
+    [TestCase("n/a", false)]
+    [TestCase("99", false)]
     [TestCase("FutureMode", false)]
-    [TestCase("ReferenceManaged", false)]
-    [TestCase("OptimizedManaged", true)]
-    public void NamedProfileRadialPoseMetadataPreservesOrdinarySettings(string mode, bool optimized)
+    [TestCase("ReferenceManaged", true)]
+    [TestCase("OptimizedManaged", false)]
+    public void NamedProfileRadialPoseMetadataPreservesOrdinarySettings(string mode, bool expectReference)
     {
         var config = new SimulationStartupConfig { simulationSpeedMultiplier = 5f };
         config.biology.hydrogenToFermentationMutationChance = .02f;
@@ -321,8 +324,16 @@ public class SimulationStartupProfilesTests
         };
         profiles.Create("Radial pose", config, experiments);
         var loaded = profiles.Load("Radial pose", new SimulationStartupConfig(), out var saved);
-        Assert.That(saved.Value.PassiveRadialPose, Is.EqualTo(optimized
-            ? PassiveRadialPoseExecutionMode.OptimizedManaged : PassiveRadialPoseExecutionMode.ReferenceManaged));
+        var expectedRadial = expectReference
+            ? PassiveRadialPoseExecutionMode.ReferenceManaged : PassiveRadialPoseExecutionMode.OptimizedManaged;
+        Assert.That(saved.Value.PassiveRadialPose, Is.EqualTo(expectedRadial));
+        bool detailed = false;
+        var sampling = LifecycleThermalSamplingMode.Optimized;
+        var execution = LifecycleThermalExecutionMode.OptimizedManaged;
+        var movement = PassiveMovementOptions.Default;
+        var radial = expectReference ? PassiveRadialPoseExecutionMode.OptimizedManaged : PassiveRadialPoseExecutionMode.ReferenceManaged;
+        SimulationStartupController.ResolveProfileExperiments(true, saved, ref detailed, ref sampling, ref execution, ref movement, ref radial);
+        Assert.That(radial, Is.EqualTo(expectedRadial));
         Assert.That(saved.Value.PassiveMovement.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
         Assert.That(loaded.simulationSpeedMultiplier, Is.EqualTo(5f));
         Assert.That(loaded.biology.hydrogenToFermentationMutationChance, Is.EqualTo(.02f));
@@ -380,6 +391,39 @@ public class SimulationStartupProfilesTests
     }
 
     [Test]
+    public void EnabledAutoSaveOmitsRadialPoseSelectionAndPreservesOrdinarySettings()
+    {
+        string ordinaryPath = Path.Combine(dataPath, "startup_config.json");
+        var owner = new GameObject("Startup auto-save experiment isolation");
+        owner.SetActive(false);
+        try
+        {
+            var controller = owner.AddComponent<SimulationStartupController>();
+            const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
+            var type = typeof(SimulationStartupController);
+            type.GetField("savedConfigFileName", instance).SetValue(controller, ordinaryPath);
+            type.GetField("saveStartupConfigOnStart", instance).SetValue(controller, true);
+            type.GetField("logAppliedStartupConfig", instance).SetValue(controller, false);
+            type.GetField("profileStore", instance).SetValue(controller, profiles);
+            var radialPose = type.GetField("passiveRadialPose", instance);
+            radialPose.SetValue(controller, PassiveRadialPoseExecutionMode.ReferenceManaged);
+            controller.CurrentConfig.simulationSpeedMultiplier = 5f;
+            controller.CurrentConfig.biology.hydrogenToFermentationMutationChance = .02f;
+
+            type.GetMethod("SaveLastUsedStartupConfig", instance).Invoke(controller, null);
+            Assert.That(File.ReadAllText(ordinaryPath), Does.Not.Contain("passiveRadialPoseExecutionMode"));
+            Assert.That(radialPose.GetValue(controller), Is.EqualTo(PassiveRadialPoseExecutionMode.ReferenceManaged));
+
+            controller.ResetAdvancedToDefaults();
+            Assert.That(type.GetMethod("LoadSavedStartupConfig", instance).Invoke(controller, null), Is.True);
+            Assert.That(radialPose.GetValue(controller), Is.EqualTo(PassiveRadialPoseExecutionMode.OptimizedManaged));
+            Assert.That(controller.CurrentConfig.simulationSpeedMultiplier, Is.EqualTo(5f));
+            Assert.That(controller.CurrentConfig.biology.hydrogenToFermentationMutationChance, Is.EqualTo(.02f));
+        }
+        finally { UnityEngine.Object.DestroyImmediate(owner); }
+    }
+
+    [Test]
     public void CaptureSnapshotMatchesCsvStemAndSeparatesRequestedAndResolvedSeed()
     {
         string csv = Path.Combine(dataPath, "simulation_performance_20261126_005950_509_2.csv");
@@ -403,6 +447,7 @@ public class SimulationStartupProfilesTests
         Assert.That(snapshot.experimentSettings.detailedGeodesicProfiling, Is.True);
         Assert.That(snapshot.experimentSettings.ThermalMode, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
         Assert.That(snapshot.experimentSettings.lifecycleThermalExecutionMode, Is.EqualTo("OptimizedManaged"));
+        Assert.That(snapshot.experimentSettings.passiveRadialPoseExecutionMode, Is.EqualTo("OptimizedManaged"));
         Assert.Throws<IOException>(() =>
             SimulationStartupController.WriteStartupCaptureSnapshot(csv, effective, 0, false, null, false, experiments));
         Assert.That(File.ReadAllText(csv), Is.EqualTo("header\n"));

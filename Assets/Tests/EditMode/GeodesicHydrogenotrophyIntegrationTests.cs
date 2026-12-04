@@ -262,11 +262,9 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         using var optimized = new Fixture(1d, 1d, withVents: true);
         reference.SetPassiveMode(compareRadialPose ? passiveMode.Value : PassiveMovementExecutionMode.ReferenceManaged);
         optimized.SetPassiveMode(passiveMode ?? PassiveMovementExecutionMode.ReferenceManaged);
-        if (compareRadialPose)
-        {
-            reference.SetRadialPoseMode(PassiveRadialPoseExecutionMode.ReferenceManaged);
-            optimized.SetRadialPoseMode(PassiveRadialPoseExecutionMode.OptimizedManaged);
-        }
+        reference.SetRadialPoseMode(PassiveRadialPoseExecutionMode.ReferenceManaged);
+        optimized.SetRadialPoseMode(compareRadialPose
+            ? PassiveRadialPoseExecutionMode.OptimizedManaged : PassiveRadialPoseExecutionMode.ReferenceManaged);
         var settings = GeodesicBiologyTemperatureSettings.Default;
         settings.HeatExposureDeathSeconds = .0625f;
         settings.ReplicationMinEfficiency = .75f;
@@ -422,6 +420,7 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         f.EnableThermalExecution(true);
         f.SetThermalMode(true);
         f.SetPassiveMode((PassiveMovementExecutionMode)executionMode);
+        f.SetRadialPoseMode(PassiveRadialPoseExecutionMode.ReferenceManaged);
         f.AddVentAgent(f.WorldCellPosition(0, 1));
         f.AddVentAgent(f.WorldCellPosition(0, 1));
         f.AddVentAgent(f.WorldCellPosition(0, 1));

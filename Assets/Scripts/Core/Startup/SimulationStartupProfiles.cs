@@ -35,7 +35,7 @@ internal sealed class SimulationStartupProfiles
 
         public ExperimentSettings(bool detailed, LifecycleThermalSamplingMode? thermalMode, LifecycleThermalExecutionMode? executionMode,
             PassiveMovementOptions? passiveMovement = null,
-            PassiveRadialPoseExecutionMode? passiveRadialPose = PassiveRadialPoseExecutionMode.ReferenceManaged)
+            PassiveRadialPoseExecutionMode? passiveRadialPose = GeodesicBiologyRuntime.DefaultPassiveRadialPoseMode)
         {
             detailedGeodesicProfiling = detailed;
             lifecycleThermalSamplingMode = thermalMode?.ToString() ?? "n/a";
@@ -46,9 +46,12 @@ internal sealed class SimulationStartupProfiles
             passiveRadialPoseExecutionMode = passiveRadialPose?.ToString() ?? "n/a";
         }
 
-        public PassiveRadialPoseExecutionMode PassiveRadialPose =>
-            passiveRadialPoseExecutionMode == nameof(PassiveRadialPoseExecutionMode.OptimizedManaged)
-                ? PassiveRadialPoseExecutionMode.OptimizedManaged : PassiveRadialPoseExecutionMode.ReferenceManaged;
+        public PassiveRadialPoseExecutionMode PassiveRadialPose => passiveRadialPoseExecutionMode switch
+        {
+            nameof(PassiveRadialPoseExecutionMode.ReferenceManaged) => PassiveRadialPoseExecutionMode.ReferenceManaged,
+            nameof(PassiveRadialPoseExecutionMode.OptimizedManaged) => PassiveRadialPoseExecutionMode.OptimizedManaged,
+            _ => GeodesicBiologyRuntime.DefaultPassiveRadialPoseMode
+        };
 
         public LifecycleThermalSamplingMode ThermalMode =>
             lifecycleThermalSamplingMode == nameof(LifecycleThermalSamplingMode.Optimized)

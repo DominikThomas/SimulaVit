@@ -1823,7 +1823,7 @@ public sealed partial class GeodesicBiologyRuntime
     {
         ReleasePassiveMovementStorage();
         PassiveMovement = PassiveMovementOptions.Default;
-        PassiveRadialPoseMode = PassiveRadialPoseExecutionMode.ReferenceManaged;
+        PassiveRadialPoseMode = DefaultPassiveRadialPoseMode;
         PassiveFirstNativeDispatchMilliseconds = null;
 #if UNITY_EDITOR
         DiagnosticSteeringObservationOverride = null;

@@ -195,7 +195,7 @@ public partial class SimulationStartupController
         thermalMode = experiments?.ThermalMode ?? GeodesicBiologyRuntime.DefaultLifecycleThermalSampling;
         executionMode = experiments?.ThermalExecutionMode ?? GeodesicBiologyRuntime.DefaultLifecycleThermalExecution;
         movement = experiments?.PassiveMovement ?? PassiveMovementOptions.Default;
-        radialPose = experiments?.PassiveRadialPose ?? PassiveRadialPoseExecutionMode.ReferenceManaged;
+        radialPose = experiments?.PassiveRadialPose ?? GeodesicBiologyRuntime.DefaultPassiveRadialPoseMode;
     }
 
     private void OpenProfilesFolder()

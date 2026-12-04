@@ -2,11 +2,13 @@
 
 The [Geodesic migration roadmap](GEODESIC_MIGRATION_ROADMAP.md) tracks migration milestones. The [Geodesic performance roadmap](GEODESIC_PERFORMANCE_ROADMAP.md) tracks optimization baselines and acceptance.
 
-## December 3 performance status
+## December 4 performance status
 
 P2 passive horizontal movement is provisionally accepted. Burst Parallel is the production default with native minimum **0** and batch size **64**. Editor and Windows Mono Player correctness passed, and the formal Editor campaign met the timing gates for six tested workloads. P2 multi-seed ecology, systematic performance below 1,000 organisms and standalone performance remain open. [Formal timing baseline](GEODESIC_PERFORMANCE_BENCHMARKS.md#p2-formal-editor-campaign) · [Correctness evidence and limitations](GeodesicPassiveHorizontalExperiment.md#latest-user-run-evidence)
 
-P2b's managed radial/pose experiment is implemented with Reference Managed as its default and Optimized Managed available as a session setting. Exact parity and timing await user-run checks. The existing river visible-grade hydrology failure and ComputeBuffer shutdown warning remain open. [P2b verification sequence](GeodesicPassiveRadialPoseExperiment.md#user-run-verification) · [ComputeBuffer investigation](GeodesicTestSuiteMaintenance.md)
+P2b is provisionally accepted. **Optimized Managed** radial/pose is the production default after user-run exact parity in the Editor and Windows Mono Player and formal performance validation in the Editor. A10000 Basic radial/pose CPU fell **45.03%** and whole-step CPU fell **7.20%** across three matched pairs. D2 33000 now records **23.340 ms/step** in the production baseline, with lifecycle accounting for **51.5%**. Allocation differences in D2 33000 and C10000 are inconclusive. The river visible-grade hydrology failure and ComputeBuffer shutdown warning remain open. [P2b acceptance](GeodesicPassiveRadialPoseExperiment.md#user-run-acceptance-and-promotion) · [Production baseline and evidence limits](GEODESIC_PERFORMANCE_BENCHMARKS.md#p2b-formal-editor-campaign)
+
+**P3 active movement and chemotaxis** is the next planned performance phase. Further lifecycle optimization is a high-priority candidate for **P3b**. Its scope will follow P3 profiling and acceptance. [Performance roadmap](GEODESIC_PERFORMANCE_ROADMAP.md#phases-and-decision-gates)
 
 ## November 20 migration checkpoint
 

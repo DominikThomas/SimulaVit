@@ -64,6 +64,7 @@ public sealed class GeodesicPredationTests
         candidate.Runtime.SetPassiveMovementOptions(new PassiveMovementOptions { Mode = (PassiveMovementExecutionMode)executionMode });
         foreach (var f in new[] { reference, candidate })
         {
+            f.Runtime.SetPassiveRadialPoseMode(PassiveRadialPoseExecutionMode.ReferenceManaged);
             f.Add(MetabolismType.Predation, 0f);
             f.Add(MetabolismType.Hydrogenotrophy, 2f);
             f.State.Locomotion[1] = LocomotionType.PassiveDrift;

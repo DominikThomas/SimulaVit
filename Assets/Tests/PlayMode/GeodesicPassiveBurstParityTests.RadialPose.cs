@@ -190,7 +190,7 @@ public sealed partial class GeodesicPassiveBurstParityTests
         internal void RegenerateRadialWorld(PassiveMovementExecutionMode horizontal, RadialMode radial)
         {
             Runtime.Clear();
-            Assert.That(Runtime.PassiveRadialPoseMode, Is.EqualTo(RadialMode.ReferenceManaged));
+            Assert.That(Runtime.PassiveRadialPoseMode, Is.EqualTo(RadialMode.OptimizedManaged));
             Assert.That(Runtime.PassiveNativeStagingBytes + Runtime.PassiveWorldMirrorBytes, Is.Zero);
             State.Reset();
             agents.Clear();

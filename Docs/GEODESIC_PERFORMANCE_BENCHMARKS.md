@@ -1,6 +1,6 @@
 # Geodesic performance baselines and benchmarks
 
-The December 3, 2026 **Burst Parallel** Editor campaign established the provisional software baseline for subsequent performance phases. It meets the P2 timing gates for the tested workloads. The November 30 Optimized Managed measurements and the November 27–29 captures record the P1b and post-P1 baselines. [Performance roadmap](GEODESIC_PERFORMANCE_ROADMAP.md) · [Earlier P0 measurements](GEODESIC_PERFORMANCE_ROADMAP.md#preliminary-user-run-p0-measurements)
+The December 3, 2026 P2b Editor campaign supplies the provisional production baseline for subsequent performance phases. It uses **Burst Parallel** passive horizontal execution and **Optimized Managed** radial/pose execution. The P2, P1b and post-P1 results remain available as historical comparison baselines. [Performance roadmap](GEODESIC_PERFORMANCE_ROADMAP.md) · [Earlier P0 measurements](GEODESIC_PERFORMANCE_ROADMAP.md#preliminary-user-run-p0-measurements)
 
 ## Automated P2 benchmarks
 
@@ -84,7 +84,7 @@ P2b uses the same profiles, warm-up, matched-age qualification, duration, seed, 
 
 The manifest records `optimizationAxis` and both effective movement modes per capture. The paired CSV records `optimization_axis` and both radial mode values, alongside the horizontal candidate backend. The `radial_pose_ms_per_step` row includes `radial_pose_improvement_percent`, where positive means faster. Its source is the existing inclusive `GeodesicBiology.PassiveMovement.VisualTarget_avg_ms` marker. The raw CSV and companion configuration carry the effective radial/pose mode. Detailed adds sampled validation and combined radius/position timings and the aggregate fast-path, full-path and actual-repair counts.
 
-The provisional P2b gate is at least **20%** lower inclusive radial/pose CPU at A10000 Basic, with whole-step gains above the repeated reference spread. The report checks A1000, C10000 and both D2 workloads for regressions in whole-step and radial/pose cost against the existing guard threshold. Review GC, frame tails, memory and exact correctness independently. [P2b verification and open results](GeodesicPassiveRadialPoseExperiment.md#correctness-and-measurement)
+The P2b gate is at least **20%** lower inclusive radial/pose CPU at A10000 Basic, with whole-step gains above the repeated reference spread. The report checks A1000, C10000 and both D2 workloads for regressions in whole-step and radial/pose cost against the existing guard threshold. Review GC, frame tails, memory and exact correctness independently. Each axis sets its own capture modes explicitly. A horizontal comparison with Optimized Managed radial/pose is a separate configuration from historical P2. [P2b acceptance evidence](#p2b-formal-editor-campaign)
 
 ## Hardware and project configuration
 
@@ -108,6 +108,43 @@ This campaign measures the combined CPU, memory configuration, and cooling upgra
 
 ## Active simulation baseline
 
+### P2b formal Editor campaign
+
+The user ran `20261203_213009_RunP2b_FormalAcceptanceCampaign_b0c7e5e4c78a428a99672e650babf681` on a **Ryzen 7 5700X** with **Unity 6000.3.29f1 Editor PlayMode**, **Direct3D 11**, and seed **283**. The archive is under `Application.persistentDataPath/BenchmarkResults/`. All six workloads, eight matched pairs and sixteen captures completed, with successful cleanup of every world. Burst Parallel processed **516,282,715** horizontal inputs across the full measured windows, with zero unexpected fallback batches and zero unprocessed inputs. Windows Mono Player results cover correctness. Formal performance evidence is from the Editor.
+
+| Workload | Radial/pose CPU reduction | Total passive CPU reduction | Total simulation CPU reduction |
+| --- | ---: | ---: | ---: |
+| A10000 Basic, mean of three pairs | 45.03% | 32.72% | 7.20% |
+| A1000 Basic | 45.14% | 39.23% | 8.52% |
+| A10000 Detailed | 44.01% | 32.05% | 8.72% |
+| D2 11000 | 44.63% | 30.95% | 6.15% |
+| D2 33000 | 43.68% | 29.26% | 7.90% |
+| C10000 Active | 41.19% | 22.80% | 1.98% |
+
+The three A10000 Basic radial/pose reductions were **45.46%, 44.62% and 45.01%**, exceeding the **20%** gate in each repeat. Whole-step reductions of **7.22%, 6.72% and 7.67%** exceeded the **1.06%** reference spread. Mean actual simulation speed improved **6.74%** and the workload guards passed. A1000 used mean steps of about **0.010126 s** and **0.009546 s** for Reference and Optimized respectively. Its CPU cost per simulated second decreased **2.97%**.
+
+The Detailed A10000 matched windows counted **102,299,970** Optimized fast-path executions, zero full-path executions and zero exceptional repairs. Fast-path counts measure successful kinematic checks. Interpolation may still run when a valid radius differs from the target. Sampled kinematic validation cost fell about **32.4%** and sampled radius and position cost fell about **37.4%**. The extrapolated child timings are independent estimates under the inclusive radial/pose scope.
+
+#### D2 33000 production baseline
+
+| Metric | Optimized CPU ms/step |
+| --- | ---: |
+| Total simulation | 23.340 |
+| Lifecycle | 12.017 |
+| Active movement | 3.805 |
+| Biological reactions | 2.231 |
+| Passive radial/pose | 2.078 |
+| Passive horizontal | 1.161 |
+
+The matched window recorded **21.20 FPS** and **0.707× actual simulation speed** at requested **1×**. Lifecycle accounts for about **51.5%** of total simulation CPU. Use this baseline for mixed-workload comparisons in P3 and later phases.
+
+#### Evidence limits
+
+- D2 33000 GC bytes per frame increased **11.33%** in the matched window and **3.21%** across the full measurement captures.
+- C10000 Active GC bytes per frame increased **27.46%** in the matched window and decreased **0.95%** across the full measurement captures. Both workloads' allocation effects remain inconclusive.
+- A10000 Basic P2b Reference averaged about **1.472 ms/step** radial/pose versus **1.335 ms/step** in the earlier P2 Burst Parallel captures, about **10%** higher. The cause remains unverified. Use the paired P2b controls for the promotion result.
+- Mixed-population comparisons use approximately age-matched windows with small differences in biological composition. Performance below 1,000 organisms remains insufficiently characterized. P2 multi-seed ecology, the known river visible-grade hydrology failure and the ComputeBuffer shutdown warning remain open. [Correctness evidence and promotion](GeodesicPassiveRadialPoseExperiment.md#user-run-acceptance-and-promotion)
+
 ### P2 formal Editor campaign
 
 Campaign `20261203_073204_RunP2_FormalAcceptanceCampaign_354e4884354a4086825865e6c999cca4` is archived under `Application.persistentDataPath/BenchmarkResults/`. The user ran it in Unity **6000.3.29f1 Editor PlayMode**, on a **Ryzen 7 5700X** with **Direct3D 11**. It used seed **283**, simulation subdivision **6**, render subdivision **7**, Optimized thermal sampling and Optimized Managed thermal execution. Its shared simulated-age windows are approximately matched. The bounds for each side are recorded in `paired-comparisons.csv`. The Windows Mono Player results cover correctness. Standalone performance remains unmeasured by this campaign.
@@ -123,7 +160,7 @@ All six workloads, eight comparison pairs and sixteen captures completed. Every 
 | D2 33000 | 63.3% | 27.2% | 7.9% |
 | C10000 Active | 59.1% | 23.5% | 0.8% |
 
-D2 33000 total simulation cost fell from **26.986 to 24.857 ms/step**. C10000 matched-window GC rose from about **51,843 to 66,960 bytes/frame** in one pair; the allocation result remains inconclusive. The campaign satisfies performance acceptance for the tested workloads. Systematic measurements below 1,000 organisms and multi-seed ecological equivalence remain open. The provisional production baseline is the Burst Parallel column, with Reference Managed supported for comparisons. [Numerical acceptance and evidence limits](GeodesicPassiveHorizontalExperiment.md#latest-user-run-evidence)
+D2 33000 total simulation cost fell from **26.986 to 24.857 ms/step**. C10000 matched-window GC rose from about **51,843 to 66,960 bytes/frame** in one pair. The allocation result remains inconclusive. The campaign satisfied P2 timing acceptance for the tested workloads. Its Burst Parallel captures are the historical P2 baseline, with Reference Managed radial/pose execution on both sides. [Numerical acceptance and evidence limits](GeodesicPassiveHorizontalExperiment.md#latest-user-run-evidence)
 
 ### A10000 Detailed attribution after P2
 
@@ -135,7 +172,7 @@ D2 33000 total simulation cost fell from **26.986 to 24.857 ms/step**. C10000 ma
 | Main-thread job waiting | 0.037 |
 | Radial/pose update | 1.333 |
 
-The horizontal total includes the preparation, application and waiting scopes. The separate radial/pose scope is larger than the entire remaining horizontal pass. This makes radial/pose optimization the next implementation candidate for P2b. [Phase order](GEODESIC_PERFORMANCE_ROADMAP.md#phases-and-decision-gates)
+The horizontal total includes preparation, application and waiting. The larger radial/pose scope motivated the P2b experiment. [P2b design](GeodesicPassiveRadialPoseExperiment.md)
 
 ## P1b comparison baseline
 
@@ -313,7 +350,7 @@ The one known failure is `GeodesicRiverVisibleGradeAuditTests.AuditFindsInterior
 
 The saved A, B, C, and D2 profiles and matched procedure below support both formal P1 acceptance and future Optimized comparisons. Local `StartupProfiles` contains A1000/A10000 Basic, A30000 Growth, B1000/B10000 Passive Photosynthesis, C1000/C10000 Active Chemotaxis, and D2 1000/10000/30000 Mixed. The files use fixed seed 283, simulation subdivision 6, and Hydrogen → Fermentation probability 0.02. The profile files omit experiment settings. D2 caps are 1,100, 11,000 and 33,000, respectively. [P1 manual acceptance](GeodesicLifecycleThermalOptimization.md#manual-acceptance)
 
-For a P1b repeat, use **Optimized** thermal sampling in both runs and vary **Lifecycle thermal execution** between **Reference Managed** and **Optimized Managed**. For P2, keep both thermal mode selections identical across variants, and check the effective values in each configuration snapshot. [P1b settings and capture matrix](GeodesicLifecycleThermalManagedExperiment.md#user-run-benchmarks)
+For a P1b repeat, use **Optimized** thermal sampling in both runs and vary **Lifecycle thermal execution** between **Reference Managed** and **Optimized Managed**. For a historical P2 repeat, keep both thermal selections identical across variants and explicitly select **Reference Managed** radial/pose for both captures. Check the effective values in each configuration snapshot. [P1b settings and capture matrix](GeodesicLifecycleThermalManagedExperiment.md#user-run-benchmarks)
 
 The pre-coastline P2 screen measured **1.2890 → 0.4751 ms/step** horizontal, **2.687 → 1.872 ms/step** total passive, and **8.809 → 7.980 ms/step** whole simulation. Actual speed went from **3.427× to 3.716×**. Keep this single pair and the earlier four-backend screen as historical evidence. [Pre-coastline screen](GeodesicPassiveHorizontalExperiment.md#a10000-basic-screen-after-the-accumulated-precision-corrections) · [Pre-correction captures](GeodesicPassiveHorizontalExperiment.md#pre-correction-evidence)
 
@@ -380,7 +417,7 @@ Use `sum(simulated_seconds) / sum(real_seconds)` for actual throughput and `sum(
 
 The [formal Editor campaign](#p2-formal-editor-campaign) completed the initial matrix. Use the procedure below for repeat measurements, mature ecosystem windows and new environments. Preserve the Editor and Player results as separate series.
 
-Pair current **Reference Managed** and **Burst Parallel** in the same build and on the same hardware. Lock **Optimized** thermal sampling and **Optimized Managed** thermal execution. Use seed 283 for the performance series, with matched founder configuration, biology settings, simulation/render subdivisions, requested speed, camera, resolution and observers. Use the same steady simulated-age and population windows. Use 10× for the A10000 screen, native minimum zero, and parallel batch size 64. Exclude initialization and Burst warm-up from steady timing. Retain the CSV and its `.config.json`. [P2 setup and fields](GeodesicPassiveHorizontalExperiment.md#user-run-correctness-and-measurement)
+Pair **Reference Managed** and **Burst Parallel** horizontal modes in the same build and on the same hardware. Lock **Reference Managed** radial/pose, **Optimized** thermal sampling and **Optimized Managed** thermal execution. Use seed 283 for the performance series, with matched founder configuration, biology settings, simulation/render subdivisions, requested speed, camera, resolution and observers. Use the same steady simulated-age and population windows. Use 10× for the A10000 screen, native minimum zero, and parallel batch size 64. Exclude initialization and Burst warm-up from steady timing. Retain the CSV and its `.config.json`. [P2 setup and fields](GeodesicPassiveHorizontalExperiment.md#user-run-correctness-and-measurement)
 
 | Order | Paired workload | Repeats and purpose |
 | ---: | --- | --- |

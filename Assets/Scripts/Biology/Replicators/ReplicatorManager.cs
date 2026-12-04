@@ -913,7 +913,7 @@ public class ReplicatorManager : MonoBehaviour
 
     internal bool InitializeForSimulation(bool spawnInitialPopulation, LifecycleThermalSamplingMode thermalSampling,
         LifecycleThermalExecutionMode thermalExecution, PassiveMovementOptions passiveMovement,
-        PassiveRadialPoseExecutionMode passiveRadialPose = PassiveRadialPoseExecutionMode.ReferenceManaged)
+        PassiveRadialPoseExecutionMode passiveRadialPose = GeodesicBiologyRuntime.DefaultPassiveRadialPoseMode)
     {
         ResolvePlanetResourceMapReference();
         geodesicBiology?.ReleasePassiveMovementStorage();

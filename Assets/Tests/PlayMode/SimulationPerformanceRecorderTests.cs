@@ -19,10 +19,11 @@ public sealed class SimulationPerformanceRecorderTests
         Assert.That(GeodesicPerformanceBenchmarkTests.CaptureOrder(false, 2), Is.EqualTo(new[] { parallel, reference }));
         Assert.That(GeodesicPerformanceBenchmarkTests.CaptureOrder(true, 1), Is.EqualTo(new[] { reference, parallel, sequential }));
 
-        foreach (var backend in firstPair)
+        var variants = GeodesicPerformanceBenchmarkTests.CaptureVariants(GeodesicBenchmarkAxis.PassiveHorizontal,
+            detailed: false, includeSequential: true, repetition: 1).ToArray();
+        Assert.That(variants.Select(experiments => experiments.PassiveMovement.Mode), Is.EqualTo(new[] { reference, parallel, sequential }));
+        foreach (var experiments in variants)
         {
-            var experiments = GeodesicPerformanceBenchmarkTests.CaptureExperiments(false, backend);
-            Assert.That(experiments.PassiveMovement.Mode, Is.EqualTo(backend));
             Assert.That(experiments.PassiveMovement.BatchSize, Is.EqualTo(64));
             Assert.That(experiments.PassiveMovement.MinimumNativeCount, Is.Zero);
             Assert.That(experiments.ThermalMode, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
@@ -102,12 +103,19 @@ public sealed class SimulationPerformanceRecorderTests
     }
 
     [UnityTest]
-    public IEnumerator BasicCsvFinalWindowMatchesHeaderAndConfig() => CsvFinalWindowMatchesHeaderAndConfig(false);
+    public IEnumerator BasicCsvFinalWindowMatchesHeaderAndConfig() =>
+        CsvFinalWindowMatchesHeaderAndConfig(false, null, "OptimizedManaged");
 
     [UnityTest]
-    public IEnumerator DetailedCsvFinalWindowMatchesHeaderAndConfig() => CsvFinalWindowMatchesHeaderAndConfig(true);
+    public IEnumerator DetailedCsvFinalWindowMatchesHeaderAndConfig() =>
+        CsvFinalWindowMatchesHeaderAndConfig(true, PassiveRadialPoseExecutionMode.OptimizedManaged, "OptimizedManaged");
 
-    private static IEnumerator CsvFinalWindowMatchesHeaderAndConfig(bool detailed)
+    [UnityTest]
+    public IEnumerator ExplicitReferenceRadialPoseAppearsInCsvAndSnapshot() =>
+        CsvFinalWindowMatchesHeaderAndConfig(false, PassiveRadialPoseExecutionMode.ReferenceManaged, "ReferenceManaged");
+
+    private static IEnumerator CsvFinalWindowMatchesHeaderAndConfig(bool detailed, PassiveRadialPoseExecutionMode? selectedRadialPose,
+        string expectedRadialPose)
     {
         var go = new GameObject("Performance CSV test");
         go.SetActive(false);
@@ -123,7 +131,7 @@ public sealed class SimulationPerformanceRecorderTests
             typeof(ReplicatorManager).GetField("simulationTimeSeconds", flags).SetValue(manager, 123.5d);
             var runtime = new GeodesicBiologyRuntime();
             if (detailed) runtime.SetLifecycleThermalExecutionMode((LifecycleThermalExecutionMode)99);
-            runtime.SetPassiveRadialPoseMode(detailed ? PassiveRadialPoseExecutionMode.OptimizedManaged : (PassiveRadialPoseExecutionMode)99);
+            if (selectedRadialPose.HasValue) runtime.SetPassiveRadialPoseMode(selectedRadialPose.Value);
             runtime.SetPassiveMovementOptions(new PassiveMovementOptions
             {
                 Mode = PassiveMovementExecutionMode.BurstParallel, BatchSize = 128, MinimumNativeCount = 42
@@ -223,9 +231,8 @@ public sealed class SimulationPerformanceRecorderTests
             Assert.That(json, Does.Contain("\"passiveMovementExecutionMode\": \"BurstParallel\""));
             Assert.That(json, Does.Contain("\"passiveMovementParallelBatchSize\": 128"));
             Assert.That(json, Does.Contain("\"passiveMovementMinimumNativeCount\": 42"));
-            string radialPose = detailed ? "OptimizedManaged" : "ReferenceManaged";
-            Assert.That(json, Does.Contain($"\"passiveRadialPoseExecutionMode\": \"{radialPose}\""));
-            Assert.That(row[System.Array.IndexOf(header, "passive_radial_pose_execution_mode")], Is.EqualTo(radialPose));
+            Assert.That(json, Does.Contain($"\"passiveRadialPoseExecutionMode\": \"{expectedRadialPose}\""));
+            Assert.That(row[System.Array.IndexOf(header, "passive_radial_pose_execution_mode")], Is.EqualTo(expectedRadialPose));
             Assert.That(row[System.Array.IndexOf(header, "passive_radial_pose_updates")], Is.EqualTo(detailed ? "48" : "n/a"));
             Assert.That(row[System.Array.IndexOf(header, "passive_radial_pose_fast_paths")], Is.EqualTo(detailed ? "40" : "n/a"));
             Assert.That(row[System.Array.IndexOf(header, "passive_radial_pose_full_paths")], Is.EqualTo(detailed ? "8" : "n/a"));

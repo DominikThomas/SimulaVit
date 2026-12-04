@@ -75,8 +75,8 @@ public sealed class GeodesicPerformanceBenchmarkTests
         return order;
     }
 
-    internal static SimulationStartupProfiles.ExperimentSettings CaptureExperiments(bool detailed, PassiveMovementExecutionMode backend,
-        PassiveRadialPoseExecutionMode radialPose = PassiveRadialPoseExecutionMode.ReferenceManaged) =>
+    private static SimulationStartupProfiles.ExperimentSettings CaptureExperiments(bool detailed, PassiveMovementExecutionMode backend,
+        PassiveRadialPoseExecutionMode radialPose) =>
         new SimulationStartupProfiles.ExperimentSettings(detailed, LifecycleThermalSamplingMode.Optimized,
             LifecycleThermalExecutionMode.OptimizedManaged, new PassiveMovementOptions { Mode = backend, BatchSize = 64, MinimumNativeCount = 0 },
             radialPose);
@@ -92,7 +92,8 @@ public sealed class GeodesicPerformanceBenchmarkTests
         }
         else
         {
-            foreach (var backend in CaptureOrder(includeSequential, repetition)) yield return CaptureExperiments(detailed, backend);
+            foreach (var backend in CaptureOrder(includeSequential, repetition))
+                yield return CaptureExperiments(detailed, backend, PassiveRadialPoseExecutionMode.ReferenceManaged);
         }
     }
 

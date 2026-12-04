@@ -19,7 +19,7 @@ public partial class SimulationStartupController
     private LifecycleThermalSamplingMode lifecycleThermalSampling = GeodesicBiologyRuntime.DefaultLifecycleThermalSampling;
     private LifecycleThermalExecutionMode lifecycleThermalExecution = GeodesicBiologyRuntime.DefaultLifecycleThermalExecution;
     private PassiveMovementOptions passiveMovement = PassiveMovementOptions.Default;
-    private PassiveRadialPoseExecutionMode passiveRadialPose;
+    private PassiveRadialPoseExecutionMode passiveRadialPose = GeodesicBiologyRuntime.DefaultPassiveRadialPoseMode;
     private GUIStyle setupHelpStyle, setupSectionStyle, setupTabStyle, selectedSetupTabStyle;
     private readonly System.Collections.Generic.Dictionary<string, GUIContent> setupLabelContents = new();
     private sealed class SetupNumericEdit

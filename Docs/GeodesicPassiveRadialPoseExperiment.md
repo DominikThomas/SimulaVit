@@ -1,8 +1,8 @@
 # P2b passive radial and pose experiment
 
-The managed experiment is implemented and awaits user-run verification. **Reference Managed** is the radial/pose default. **Burst Parallel** is the horizontal default with native minimum **0** and batch size **64**. Both radial/pose modes run independently of the horizontal selection. Thermal sampling defaults to **Optimized**, lifecycle thermal execution to **Optimized Managed**, and Detailed profiling to off. [Startup settings](StartupSetupTabs.md#performance-recording)
+P2b is provisionally accepted. The user approved **Optimized Managed** as the production radial/pose default following correctness validation and the formal Editor campaign. The previous default, **Reference Managed**, remains selectable. Both modes run independently of the horizontal selection. Production defaults also include **Burst Parallel** horizontal execution with native minimum **0** and batch size **64**, **Optimized** lifecycle thermal sampling, **Optimized Managed** lifecycle thermal execution and Detailed profiling off. [Startup settings](StartupSetupTabs.md#performance-recording)
 
-## Baseline
+## Historical P2 baseline
 
 The archived December 3 formal P2 campaign reports the following results with Burst Parallel. The A10000 Basic values are the means of its three matched pairs. Simulation CPU is weighted by steps. The inclusive radial/pose column totals the recorded `VisualTarget` elapsed time across frames and divides by steps. [P2 campaign and metric definitions](GEODESIC_PERFORMANCE_BENCHMARKS.md#p2-formal-editor-campaign)
 
@@ -13,7 +13,7 @@ The archived December 3 formal P2 campaign reports the following results with Bu
 | D2 33000 mixed | 24.857 | 3.399 |
 | C10000 active-heavy | 10.810 | 0.280 |
 
-At D2 33000, lifecycle took 12.296 ms/step, active movement 3.691, reactions 2.240 and passive horizontal 1.183. At A10000 Detailed, the 0.481 ms/step horizontal pass included 0.339 in preparation, 0.103 in application and 0.037 in main-thread waiting. The radial/pose pass cost 1.333 ms/step in that capture. These are historical observations from the existing campaign. P2b savings and allocation effects await paired captures. [A10000 Detailed attribution](GEODESIC_PERFORMANCE_BENCHMARKS.md#a10000-detailed-attribution-after-p2)
+At D2 33000, lifecycle took 12.296 ms/step, active movement 3.691, reactions 2.240 and passive horizontal 1.183. At A10000 Detailed, the 0.481 ms/step horizontal pass included 0.339 in preparation, 0.103 in application and 0.037 in main-thread waiting. Radial/pose cost 1.333 ms/step. [A10000 Detailed attribution](GEODESIC_PERFORMANCE_BENCHMARKS.md#a10000-detailed-attribution-after-p2)
 
 ## Execution and observation boundaries
 
@@ -48,15 +48,39 @@ A separate parallel phase would require its own timing case. A conservative stag
 - Keep the inclusive `GeodesicBiology.PassiveMovement.VisualTarget_avg_ms` metric. Detailed estimates sample one packed slot residue in 64 for `RadialPose.Validation` and `RadialPose.RadiusAndPosition`. The latter includes the existing target lookup, interpolation and pose write. The inclusive scope also contains filtering, counters and residual overhead. Sampled costs can be noisy and should be read alongside counts. Detailed counts report actual updates, full repair-helper invocations, slots with at least one repair write, and optimized fast-path executions. Updates equal full plus fast. Basic reports the mode and inclusive timing with Detailed counts unavailable.
 - Select explicit PlayMode entries `RunP2b_A10000_Basic`, `RunP2b_A10000_Detailed`, `RunP2b_ScreeningCampaign` or `RunP2b_FormalAcceptanceCampaign`. These reuse the P2 runner, qualification and output. A10000 Basic must show at least 20% lower radial/pose CPU cost and a repeatable whole-step gain beyond reference spread. Review the small, active-heavy and mixed guards, frame tails, GC and retained memory. Both captures use Burst Parallel with the exact native controls and thermal modes listed above. [Benchmark matrix and outputs](GEODESIC_PERFORMANCE_BENCHMARKS.md#automated-p2b-benchmarks)
 
+## User-run acceptance and promotion
+
+| Correctness suite | Total | Passed | Failed | Intentionally skipped |
+| --- | ---: | ---: | ---: | ---: |
+| EditMode | 904 | 894 | 1 | 9 |
+| Editor PlayMode | 78 | 61 | 0 | 17 |
+| Windows Mono Player PlayMode | 78 | 61 | 0 | 17 |
+
+These are user-run counts from before consolidation. The Windows Player records are `TestResults(20261203-212416).xml` and `Player(8).log`. The EditMode failure is the known unrelated river visible-grade hydrology audit. All P2b correctness cases passed, including exact movement-state replay for all four horizontal backends, post-callback revalidation, reactions and ordered lifecycle, profile compatibility and benchmark isolation.
+
+The formal campaign cleared every timing gate. Across three A10000 Basic pairs, mean radial/pose, total passive and simulation CPU cost fell **45.03%**, **32.72%** and **7.20%** respectively. Mean actual simulation speed improved **6.74%**. The D2 33000 Optimized capture measured **23.340 ms/step**, **21.20 FPS** and **0.707×** actual speed at requested **1×**. Lifecycle was **12.017 ms/step**, about **51.5%** of total simulation CPU. The full results include the A1000 timestep caveat, the approximate age matching and small composition differences in mixed workloads, the unverified reference cost change and the inconclusive allocation signals. The formal timing campaign ran in the Editor. [Formal campaign, production baseline and evidence limits](GEODESIC_PERFORMANCE_BENCHMARKS.md#p2b-formal-editor-campaign)
+
+The runtime, startup and reset paths now share one default. Fresh sessions and applied legacy, missing or unrecognized radial/pose metadata resolve to Optimized Managed. Both explicit mode names and their enum values retain their meanings. Named profiles apply experiment settings through the existing opt-in. Ordinary auto-save stores gameplay settings and speed. Effective configuration snapshots and the CSV report the runtime choice. [Profile and recorder behavior](StartupSetupTabs.md#configuration-profiles)
+
+P2 benchmarks pin Reference Managed radial/pose on both sides. P2b pins Burst Parallel horizontal execution and explicitly compares the two radial/pose modes. Both use the accepted thermal settings. The existing P2 acceptance fixtures retain their Reference Managed radial/pose baseline and the P2b tests still select both implementations explicitly. [Benchmark entries](GEODESIC_PERFORMANCE_BENCHMARKS.md#automated-p2b-benchmarks)
+
+P2 multi-seed ecological validation, the known hydrology failure and the ComputeBuffer shutdown warning remain separate. P3 active movement and chemotaxis is the next planned phase. Further lifecycle optimization is a high-priority candidate for P3b, with scope to be determined after P3 profiling and acceptance. [Performance roadmap](GEODESIC_PERFORMANCE_ROADMAP.md#phases-and-decision-gates) · [P2 open items](GeodesicPassiveHorizontalExperiment.md#latest-user-run-evidence) · [ComputeBuffer investigation](GeodesicTestSuiteMaintenance.md)
+
 ### User-run verification
 
-1. With Burst enabled, run the `P2bRadialPose` correctness cases in EditMode and PlayMode plus `SimulationStartupProfilesTests` and `SimulationPerformanceRecorderTests`. Run the PlayMode replay in the supported Windows Mono test Player before accepting exact parity there. Keep the existing P2 acceptance suites in the normal correctness run.
-2. Select `RunP2b_A10000_Basic` for the first timing screen. Use `RunP2b_A10000_Detailed` to investigate costs or fallback rates and `RunP2b_ScreeningCampaign` for the full single-repeat matrix. The formal campaign already includes the screening workloads and three A10000 Basic pairs, so a separate full screen is optional before formal acceptance.
-3. Retain the manifest, summary, paired CSV and raw CSV/config pairs. Review any unmatched ages or composition, whether the radial gain exceeds 20%, whole-step variation, allocation/frame tails and guard costs. Keep **Reference Managed** as the default until a separate promotion decision.
+1. In EditMode, run `SimulationStartupProfilesTests` and `GeodesicPassiveHorizontalMovementTests.FreshRuntimeAndInvalidRadialPoseModeUseOptimizedManaged`. In PlayMode, run `SimulationPerformanceRecorderTests` and the `P2bRadialPose` replay cases with Burst enabled. The recorder cases check both effective metadata and benchmark mode selection without running the explicit campaigns.
+2. In **New Game**, turn off startup auto-save, use **Reset Advanced to Defaults** and confirm Optimized Managed radial/pose and Burst Parallel horizontal execution. Use **Start Paused** with Basic CSV and check the companion config plus one recorded CSV row. The mode should be Optimized Managed and the initial requested speed should be 0×. An explicit Reference Managed profile remains available through the experiment metadata opt-in.
 
-No Unity execution, compilation, build, test, simulation, benchmark, validation script or disposable project was performed in this implementation. The actual savings and exact-runtime confirmation are pending. P2's outstanding multi-seed ecological validation, the known river visible-grade hydrology failure and the ComputeBuffer shutdown warning remain separate. [P2 open items](GeodesicPassiveHorizontalExperiment.md#latest-user-run-evidence) · [ComputeBuffer investigation](GeodesicTestSuiteMaintenance.md)
+Consolidation used static source and archived result review only. No Unity execution, compilation, builds, tests, simulations, benchmarks, validation scripts or disposable projects were performed during this change.
 
-## Changed files
+## Consolidation files
+
+- Runtime and startup — `GeodesicBiologyRuntime.PassiveRadialPose.cs`, `GeodesicBiologyRuntime.cs`, `ReplicatorManager.cs`, `SimulationStartupController.Profiles.cs`, `SimulationStartupController.Tabs.cs`, `SimulationStartupProfiles.cs`.
+- EditMode — `GeodesicHydrogenotrophyIntegrationTests.cs`, `GeodesicPassiveHorizontalMovementTests.cs`, `GeodesicPredationTests.cs`, `SimulationStartupProfilesTests.cs`.
+- PlayMode — `GeodesicPassiveBurstParityTests.cs`, `GeodesicPassiveBurstParityTests.RadialPose.cs`, `GeodesicPerformanceBenchmarkTests.cs`, `SimulationPerformanceRecorderTests.cs`.
+- Documentation — this design record, `GEODESIC_PERFORMANCE_ROADMAP.md`, `GEODESIC_PERFORMANCE_BENCHMARKS.md`, `StartupSetupTabs.md`, `PROJECT_STATUS_AND_NEXT_STEPS.md`, `GEODESIC_MIGRATION_ROADMAP.md`, `GeodesicPassiveHorizontalExperiment.md`.
+
+## Initial implementation files
 
 - Runtime and recording — `GeodesicBiologyRuntime.cs`, `GeodesicBiologyRuntime.Locomotion.cs`, `GeodesicBiologyRuntime.PassiveRadialPose.cs` and its Unity metadata, `ReplicatorManager.cs`, `GeodesicPerformanceMarkers.cs`, `SimulationPerformanceAnalyzer.cs`.
 - Startup — `SimulationStartupController.cs`, `SimulationStartupController.Benchmark.cs`, `SimulationStartupController.Profiles.cs`, `SimulationStartupController.Tabs.cs`, `SimulationStartupProfiles.cs`.
