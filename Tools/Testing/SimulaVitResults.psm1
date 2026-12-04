@@ -1,0 +1,94 @@
+Set-StrictMode -Version Latest
+
+function Read-SimulaVitTestXml([string]$Path) {
+    $result = [ordered]@{
+        path = $Path; status = 'incomplete'; total = 0; passed = 0; failed = 0
+        skipped = 0; explicitNotSelected = 0; failures = @(); issue = $null
+    }
+    try {
+        [xml]$xml = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop
+        $root = $xml.DocumentElement
+        if ($root.Name -ne 'test-run') { throw 'Expected an NUnit test-run document.' }
+        $cases = $root.SelectNodes('.//test-case')
+        $result.total = $cases.Count
+        $result.passed = $root.SelectNodes('.//test-case[@result="Passed"]').Count
+        $result.failed = $root.SelectNodes('.//test-case[@result="Failed"]').Count
+        $result.explicitNotSelected = $root.SelectNodes('.//test-case[@result="Skipped" and (@label="Explicit" or @runstate="Explicit" and not(@label="Ignored"))]').Count
+        $result.skipped = $root.SelectNodes('.//test-case[@result="Skipped"]').Count - $result.explicitNotSelected
+        $result.failures = @($root.SelectNodes('.//test-case[@result="Failed"] | .//test-suite[failure and not(descendant::test-case[@result="Failed"])]') | ForEach-Object {
+            $name = $_.GetAttribute('fullname')
+            $messageNode = $_.SelectSingleNode('failure/message')
+            $message = if ($messageNode) { $messageNode.InnerText.Trim() } else { 'NUnit reported failure without a message.' }
+            $stack = $_.SelectSingleNode('failure/stack-trace')
+            $known = $name -ceq 'GeodesicRiverVisibleGradeAuditTests.AuditFindsInteriorRiseWhenBothEndpointsHaveEqualRadius' -and
+                $message -match 'Expected:\s*True\s+But was:\s*False' -and
+                $stack -and $stack.InnerText -match 'AuditFindsInteriorRiseWhenBothEndpointsHaveEqualRadius'
+            [ordered]@{ name = $name; message = $message; knownIssue = $known }
+        })
+        $classified = $result.passed + $result.failed + $result.skipped + $result.explicitNotSelected
+        $rootResult, $rootReason = $root.GetAttribute('result') -split '[:()]', 3
+        if ($result.total -eq 0) { throw 'Unity returned no matching test cases.' }
+        if ($classified -ne $result.total -or $root.SelectNodes('.//test-case[@label="Cancelled"]').Count -gt 0 -or
+            $root.GetAttribute('label') -eq 'Cancelled' -or $rootReason -eq 'Cancelled' -or
+            $rootResult -notin @('Passed', 'Failed', 'Skipped')) {
+            throw 'The test run contains unfinished cases or an incomplete root result.'
+        }
+        $result.status = if ($result.failures.Count -or $rootResult -eq 'Failed') { 'failed' } elseif ($result.passed) { 'passed' } else { 'skipped' }
+    } catch { $result.issue = $_.Exception.Message }
+    $result
+}
+
+function Read-SimulaVitCampaign([string]$Directory) {
+    $manifestPath = Join-Path $Directory 'campaign-manifest.json'
+    $pairPath = Join-Path $Directory 'paired-comparisons.csv'
+    $result = [ordered]@{ directory = $Directory; manifest = $manifestPath; pairedCsv = $pairPath
+        summary = (Join-Path $Directory 'campaign-summary.md'); status = 'incomplete'; issue = $null; acceptance = $null
+        comparisons = @(); captures = @() }
+    try {
+        $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -AsHashtable
+        $result.entry = $manifest.entry
+        $result.environment = $manifest['measurementEnvironment'] ?? 'Rendered'
+        $result.timestepPolicy = $manifest['timestepPolicy'] ?? 'RenderedFrameCapped'
+        $result.axis = $manifest['optimizationAxis']
+        $result.expectedCaptures = $manifest['expectedCaptures']
+        $result.completedCaptures = @($manifest.captures | Where-Object { $_.status -eq 'completed' -and $_.cleanup -eq 'completed' }).Count
+        $result.issue = $manifest['failure']
+        $missing = @($manifest.captures | Where-Object { $_.status -eq 'completed' } | ForEach-Object {
+            foreach ($file in $_.csvFile, $_.configFile) {
+                if (!$file -or !(Test-Path -LiteralPath (Join-Path $Directory $file) -PathType Leaf)) { $file }
+            }
+        })
+        $result.captures = @($manifest.captures | ForEach-Object { [pscustomobject]$_ } | Select-Object workload, backend, radialPose, activeMovement, status, failure, cleanup, completeWindows,
+            firstMeasuredWindow, lastMeasuredWindow, elapsedRealSeconds, csvFile, configFile, environment, renderedCameraFrames, startupFilesPreserved)
+        $pairs = @(Import-Csv -LiteralPath $pairPath | Group-Object reference_csv,candidate_csv)
+        $result.comparisons = @($pairs | ForEach-Object {
+            $first = $_.Group[0]
+            $metrics = [ordered]@{}
+            foreach ($row in $_.Group) {
+                if ($row.metric -match '^(steps|actual_speed|mean_step_sim_seconds|radial_pose_ms_per_step|radial_pose_us_per_update|horizontal_us_per_due_input|passive_ms_per_step|simulation_ms_per_step|simulation_ms_per_simulated_second|population_avg|passive_avg|amoeboid_avg|flagellar_avg|anchored_avg|hydrogenotrophy_avg|fermentation_avg|gc_bytes_per_frame|passive_horizontal_(due_inputs|processed_inputs|.*batches|.*bytes_max)|lifecycle_(births|deaths|thermal_evaluated|ms_per_step)|chemistry_ticks|active_senses|active_vertical_trials|end_transport_ticks|end_thermal_integrated_seconds)$' -or
+                    ($result.axis -eq 'ActiveMovement' -and $row.metric -match '^(active_|GeodesicBiology\.ActiveMovement\.|chemistry_(candidates|nodes)_processed$|reactions_ms_per_step$)') -or
+                    ($result.environment -eq 'Rendered' -and $row.metric -match '^(fps|frame_p95_ms_window_(min|max))$')) {
+                    $metrics[$row.metric] = [ordered]@{ reference = $row.reference; candidate = $row.candidate; changePercent = $row.candidate_change_percent }
+                }
+            }
+            [ordered]@{ workload = $first.workload; qualification = $first.qualification
+                referenceRadialPose = $first.reference_radial_pose; candidateRadialPose = $first.candidate_radial_pose
+                referenceActiveMovement = $first.reference_active_movement; candidateActiveMovement = $first.candidate_active_movement
+                candidateHorizontal = $first.candidate_backend; referenceCsv = $first.reference_csv; candidateCsv = $first.candidate_csv
+                referenceAge = @($first.reference_sim_start, $first.reference_sim_end)
+                candidateAge = @($first.candidate_sim_start, $first.candidate_sim_end); metrics = $metrics }
+        })
+        if (Test-Path -LiteralPath $result.summary) {
+            $result.acceptance = Get-Content -LiteralPath $result.summary -TotalCount 10 |
+                Where-Object { $_ -match '^(Smoke results|Timing |\*\*Timing )' } | Select-Object -First 1
+        }
+        if ($manifest.status -eq 'completed' -and $result.completedCaptures -gt 0 -and $result.completedCaptures -eq @($manifest.captures).Count -and
+            (!$result.expectedCaptures -or $result.completedCaptures -eq $result.expectedCaptures) -and
+            (!$manifest['expectedPairs'] -or $pairs.Count -eq $manifest['expectedPairs']) -and $pairs.Count -gt 0 -and !$missing.Count -and $result.acceptance) {
+            $result.status = 'completed'
+        } elseif (!$result.issue) { $result.issue = 'Campaign, captures, cleanup, or raw artifacts are incomplete.' }
+    } catch { $result.issue = $_.Exception.Message }
+    $result
+}
+
+Export-ModuleMember -Function Read-SimulaVitTestXml, Read-SimulaVitCampaign

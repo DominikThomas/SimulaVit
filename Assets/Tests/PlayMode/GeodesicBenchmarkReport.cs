@@ -9,7 +9,8 @@ using UnityEngine;
 internal enum GeodesicBenchmarkAxis
 {
     PassiveHorizontal,
-    PassiveRadialPose
+    PassiveRadialPose,
+    ActiveMovement
 }
 
 internal sealed class GeodesicBenchmarkReport
@@ -18,6 +19,10 @@ internal sealed class GeodesicBenchmarkReport
     internal sealed class Capture
     {
         public string workload, recordingLevel, profile, backend, radialPose, csvFile, configFile, status, failure, cleanup;
+        public string activeMovement;
+        public string measurementEnvironment, timestepPolicy;
+        public int framesPerWindow, renderedCameraFrames;
+        public bool startupFilesPreserved;
         public int workloadIndex, workloadCount, repetition, seed, speed, targetPopulation;
         public int completeWindows, firstMeasuredWindow, lastMeasuredWindow;
         public double startupRealSeconds, elapsedRealSeconds, simulatedStart, simulatedEnd, realSeconds, warmupSimulatedAge;
@@ -37,8 +42,10 @@ internal sealed class GeodesicBenchmarkReport
     [Serializable]
     private sealed class Manifest
     {
-        public int version = 2;
+        public int version = 3;
         public string id, entry, status, failure, startedUtc, updatedUtc, optimizationAxis;
+        public string measurementEnvironment, timestepPolicy;
+        public int framesPerWindow, expectedCaptures, expectedPairs;
         public string[] workloads;
         public GeodesicBenchmarkSettings settings;
         public List<Capture> captures = new();
@@ -48,29 +55,40 @@ internal sealed class GeodesicBenchmarkReport
     private readonly bool smoke, formal;
     private readonly GeodesicBenchmarkAxis axis;
     private bool ComparesRadialPose => axis == GeodesicBenchmarkAxis.PassiveRadialPose;
+    private bool ComparesActive => axis == GeodesicBenchmarkAxis.ActiveMovement;
     private readonly List<(Capture Reference, Capture Candidate, GeodesicBenchmarkMeasurements.Comparison Comparison)> comparisons = new();
     private const string PairFile = "paired-comparisons.csv";
 
     public readonly string DirectoryPath;
 
     public GeodesicBenchmarkReport(string root, string entry, GeodesicBenchmarkWorkload[] workloads,
-        GeodesicBenchmarkSettings settings, bool smoke, bool formal, GeodesicBenchmarkAxis axis)
+        GeodesicBenchmarkSettings settings, bool smoke, bool formal, GeodesicBenchmarkAxis axis,
+        string measurementEnvironment = GeodesicBenchmarkEnvironment.Rendered, string timestepPolicy = GeodesicBenchmarkEnvironment.Adaptive,
+        int framesPerWindow = 0, bool invocationRoot = false)
     {
         this.smoke = smoke;
         this.formal = formal;
         this.axis = axis;
-        string id = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) + "_" + entry + "_" + Guid.NewGuid().ToString("N");
+        string id = invocationRoot ? measurementEnvironment + "_" + Guid.NewGuid().ToString("N").Substring(0, 8)
+            : DateTime.UtcNow.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) + "_" + entry + "_" + Guid.NewGuid().ToString("N");
         DirectoryPath = Path.Combine(root, id);
         Directory.CreateDirectory(DirectoryPath);
         manifest = new Manifest
         {
             id = id, entry = entry, startedUtc = DateTime.UtcNow.ToString("O"), status = "running", settings = settings,
-            workloads = workloads.Select(workload => workload.Id).ToArray(), optimizationAxis = axis.ToString()
+            workloads = workloads.Select(workload => workload.Id).ToArray(), optimizationAxis = axis.ToString(),
+            measurementEnvironment = measurementEnvironment, timestepPolicy = timestepPolicy, framesPerWindow = framesPerWindow
         };
+        int repetitions = workloads.Sum(workload => formal && workload == GeodesicBenchmarkWorkload.A10000Basic
+            ? ComparesRadialPose ? 3 : Math.Max(3, settings.repetitions) : settings.repetitions);
+        int variants = axis == GeodesicBenchmarkAxis.PassiveHorizontal && settings.includeBurstSequential ? 3 : 2;
+        manifest.expectedCaptures = repetitions * variants;
+        manifest.expectedPairs = repetitions * (variants - 1);
         File.WriteAllText(Path.Combine(DirectoryPath, PairFile), "workload,repetition,candidate_backend,qualification,reference_csv,candidate_csv," +
             "reference_first_window,reference_last_window,candidate_first_window,candidate_last_window,reference_sim_start,reference_sim_end," +
             "candidate_sim_start,candidate_sim_end,metric,reference,candidate,candidate_change_percent," +
-            "optimization_axis,reference_radial_pose,candidate_radial_pose,radial_pose_improvement_percent\n");
+            "optimization_axis,reference_radial_pose,candidate_radial_pose,radial_pose_improvement_percent,benchmark_environment,benchmark_timestep_policy," +
+            "reference_active_movement,candidate_active_movement\n");
         Save();
     }
 
@@ -110,14 +128,15 @@ internal sealed class GeodesicBenchmarkReport
             StartAge(a), EndAge(a), StartAge(b), EndAge(b)) + ",";
         string suffix = $",{manifest.optimizationAxis},{reference.radialPose},{candidate.radialPose},";
         var text = new StringBuilder();
-        if (metrics.Length == 0) text.Append(prefix).Append(",,,").AppendLine(suffix);
+        string environment = $",{manifest.measurementEnvironment},{manifest.timestepPolicy},{reference.activeMovement},{candidate.activeMovement}";
+        if (metrics.Length == 0) text.Append(prefix).Append(",,,").Append(suffix).AppendLine(environment);
         foreach (string metric in metrics)
         {
             a.Metrics.TryGetValue(metric, out double? x);
             b.Metrics.TryGetValue(metric, out double? y);
             double? change = x is > 0 && y.HasValue ? (y.Value - x.Value) / x.Value * 100 : null;
             text.Append(prefix).Append(metric).Append(',').Append(Number(x)).Append(',').Append(Number(y)).Append(',')
-                .Append(Number(change)).Append(suffix).AppendLine(metric == "radial_pose_ms_per_step" ? Number(-change) : "");
+                .Append(Number(change)).Append(suffix).Append(metric == "radial_pose_ms_per_step" ? Number(-change) : "").AppendLine(environment);
         }
         File.AppendAllText(Path.Combine(DirectoryPath, PairFile), text.ToString());
         Save();
@@ -136,26 +155,29 @@ internal sealed class GeodesicBenchmarkReport
         Replace("campaign-manifest.json", JsonUtility.ToJson(manifest, true));
         var summary = new StringBuilder("# SimulaVit benchmark results\n\n");
         summary.AppendLine($"**{manifest.entry}** · Infrastructure status **{manifest.status}** · Seed **{manifest.settings.seed}**");
+        summary.AppendLine().AppendLine($"Environment **{manifest.measurementEnvironment}** · Timestep **{manifest.timestepPolicy}**");
         if (!string.IsNullOrEmpty(manifest.failure)) summary.AppendLine().AppendLine(manifest.failure);
         summary.AppendLine().AppendLine(PerformanceStatus());
         summary.AppendLine().AppendLine($"Optimization axis **{manifest.optimizationAxis}**");
-        summary.AppendLine().AppendLine("| Workload | Repetition | Horizontal | Radial/pose | Capture | Cleanup | Measured age (sim s) | Measured real s |")
-            .AppendLine("| --- | ---: | --- | --- | --- | --- | --- | ---: |");
+        summary.AppendLine().AppendLine("| Workload | Repetition | Horizontal | Radial/pose | Active | Capture | Cleanup | Measured age (sim s) | Measured real s |")
+            .AppendLine("| --- | ---: | --- | --- | --- | --- | --- | --- | ---: |");
         foreach (Capture capture in manifest.captures)
         {
             string ages = capture.firstMeasuredWindow > 0
                 ? $"{Number(capture.simulatedStart)}–{Number(capture.simulatedEnd)}" : "—";
-            summary.AppendLine($"| {capture.workload} | {capture.repetition} | {capture.backend} | {capture.radialPose} | {capture.status} | {capture.cleanup} | {ages} | {Number(capture.realSeconds)} |");
+            summary.AppendLine($"| {capture.workload} | {capture.repetition} | {capture.backend} | {capture.radialPose} | {capture.activeMovement} | {capture.status} | {capture.cleanup} | {ages} | {Number(capture.realSeconds)} |");
         }
-        summary.AppendLine().AppendLine("| Workload | Repetition | Candidate | Qualification | Reference / candidate age (sim s) | Passive saving | Radial/pose saving | Whole-step saving |")
+        string primaryLabel = ComparesActive ? "Active" : "Radial/pose";
+        string primaryMetric = ComparesActive ? "active_ms_per_step" : "radial_pose_ms_per_step";
+        summary.AppendLine().AppendLine($"| Workload | Repetition | Candidate | Qualification | Reference / candidate age (sim s) | Passive saving | {primaryLabel} saving | Whole-step saving |")
             .AppendLine("| --- | ---: | --- | --- | --- | ---: | ---: | ---: |");
         foreach (var pair in comparisons)
         {
             var comparison = pair.Comparison;
             string referenceAge = $"{StartAge(comparison.Reference)}–{EndAge(comparison.Reference)}";
             string candidateAge = $"{StartAge(comparison.Candidate)}–{EndAge(comparison.Candidate)}";
-            string variant = ComparesRadialPose ? pair.Candidate.radialPose : pair.Candidate.backend;
-            summary.AppendLine($"| {pair.Reference.workload} | {pair.Reference.repetition} | {variant} | {comparison.Qualification} | {referenceAge} / {candidateAge} | {Percent(Saving(comparison, "passive_ms_per_step"))} | {Percent(Saving(comparison, "radial_pose_ms_per_step"))} | {Percent(Saving(comparison, "simulation_ms_per_step"))} |");
+            string variant = ComparesActive ? pair.Candidate.activeMovement : ComparesRadialPose ? pair.Candidate.radialPose : pair.Candidate.backend;
+            summary.AppendLine($"| {pair.Reference.workload} | {pair.Reference.repetition} | {variant} | {comparison.Qualification} | {referenceAge} / {candidateAge} | {Percent(Saving(comparison, "passive_ms_per_step"))} | {Percent(Saving(comparison, primaryMetric))} | {Percent(Saving(comparison, "simulation_ms_per_step"))} |");
         }
         summary.AppendLine().AppendLine("Positive savings mean lower candidate cost. The paired CSV gives candidate percentage change and the raw window numbers.");
         Replace("campaign-summary.md", summary.ToString());
@@ -164,6 +186,7 @@ internal sealed class GeodesicBenchmarkReport
     private string PerformanceStatus()
     {
         if (smoke) return "Smoke results verify infrastructure only.";
+        if (ComparesActive) return "Timing screen. One C10000 pair provides screening evidence. Formal P3 acceptance remains separate.";
         if (!formal) return "Timing screen. Formal review requires three matched A10000 Basic pairs and the workload guards.";
         if (manifest.status != "completed") return "Timing decision pending campaign completion.";
 

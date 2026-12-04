@@ -1,0 +1,93 @@
+# Automated local testing
+
+Run the launcher from PowerShell 7 on Windows. The project pins Unity **6000.3.29f1** and Test Framework **1.6.0**. The launcher reads `ProjectVersion.txt`, checks the Unity Hub installation and accepts `-UnityEditor 'C:\path\to\Unity.exe'` or `SIMULAVIT_UNITY_EDITOR` for custom locations. Windows Player runs require the matching Windows Standalone module. Save your work and close any Editor using this project before launching.
+
+## Commands
+
+```powershell
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Suite EditMode
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Suite PlayMode
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Suite PlayMode -Filter GeodesicPassiveBurstParityTests
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Suite WindowsPlayer -Filter GeodesicPassiveBurstParityTests
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Benchmark RunSmokeBenchmark -Environment Headless -TimeoutSeconds 1500
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Benchmark RunP2b_A10000_Basic -Environment Headless
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Benchmark RunP3a_C10000_Basic -Environment Headless
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Benchmark RunP3a_C10000_Detailed -Environment Headless
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Benchmark RunP2b_A10000_Basic -Environment Rendered
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Benchmark RunP2b_A10000_Basic -Environment Rendered -UseWindowsPlayer
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Results 'work\LocalTesting\<run>'
+.\Tools\Testing\Test-SimulaVitResults.ps1
+```
+
+`-Results` also accepts an NUnit XML or the actual campaign directory, including historical campaigns. It reads the stored artifacts without launching Unity. The parser self-check writes small fixtures under the ignored results root.
+
+EditMode runs use `-batchmode -nographics`. Ordinary PlayMode keeps a graphics device for rendering-dependent fixtures. Windows Player uses Unity Test Framework's `StandaloneWindows64` target and collects its test results. Leave the graphics window running and undisturbed for a rendered comparison. [Unity Editor command-line options](https://docs.unity.com/en-us/engine/6000.3/manual/unity-editor/command-line-arguments/editor)
+
+Unfiltered suites select the test platform. An assembly-name filter can opt into explicit tests in Test Framework 1.6. The benchmark launcher instead sends a single anchored full-method filter, for example `^GeodesicPerformanceBenchmarkTests\.RunP2b_A10000_Basic$`. This exact leaf matches the explicit test in the installed framework. A fixture-level filter does not provide the same selection. The launcher omits `-quit` so the Test Framework owns exit and result writing.
+
+## Measurement environments
+
+| Environment | Simulation timing | Use |
+| --- | --- | --- |
+| Rendered (default) | Frame delta capped by the ordinary scheduler and grouped by the requested multiplier | Gameplay FPS, frame-time tails, rendered simulation throughput, rendering synchronization and responsiveness |
+| Headless | 1/30 simulated second per production step, with the workload's requested steps per Unity frame | CPU cost per step, per simulated second and per recorded work unit |
+
+The scene, camera pose, presentation and frame-dependent validity checks continue in rendered mode. The local rendered launcher also verifies actual camera rendering during capture. On the validation machine the batch Editor initialized graphics but failed the camera-rendering check. Use `-UseWindowsPlayer` there for the automated rendered workflow, or **Run Selected** in the interactive Editor for the Editor baseline. Record Editor and Player results as distinct contexts.
+
+Headless mode requires Unity's `Null` graphics device. It disables the camera, orbit controls, agent draw submissions, music and simulation HUD. It also disables the scene's ocean tint presenters, vent VFX visibility updates, underwater camera effects, speed display and cell inspection after world initialization. Terrain, collider and river generation share data with physical geometry and caches. The runner retains their normal initialization, as well as ocean-layer construction, vent sources, thermal fields, sun motion and the usual generation and cleanup paths. Some presentation objects and CPU meshes are still composed during startup. The scene's GPU camera pipeline and agent draw calls are bypassed. The benchmark does not change Geodesic RNG streams, biology or the accepted execution modes.
+
+## Comparable work
+
+The normal scheduler changes both authoritative delta and the simulated time separating environmental updates when frame timing changes. Headless mode selects the ordinary step cap as an explicit timestep. `ReplicatorManager.Update` invokes the production pipeline once each Unity frame, with the selected multiplier's steps in the same order. Unity continues running its regular component updates. Resource transport and surface temperature use their usual absolute-clock cursors, tick intervals and backlog rules. The production pipeline owns founder scheduling, movement accumulators and biology ordering. The recorder measures elapsed wall time independently of these steps.
+
+Headless windows use 150 complete Unity frames, or 30 for smoke. The default headless screen requires the existing 40 simulated second and five wall-clock second warm-up, an end age of at least 350 simulated seconds, three complete windows and 20 measured real seconds. It keeps two additional alignment windows. The comparison reuses the established age and ecology qualification and also checks matching fixed-step spans, population, movement, lifecycle, chemistry and observed environmental publication counters available at the selected recording level. A completed pair can still be inconclusive. Use a qualified pair for the relative effect and retain both matched age ranges. The smoke uses the existing short startup and timing rules to verify real work, CSVs and cleanup. Formal acceptance retains the 60-second minimum and existing repeated-pair and workload guard rules.
+
+Use the existing named profiles in `Application.persistentDataPath/StartupProfiles` and the existing optional `BenchmarkResults/benchmark-settings.json`. Benchmark startup applies a cloned configuration, reads the source profile and last-used file for preservation checks, and writes session evidence to the run directory. `RunP2b_A10000_Basic` uses `A_10000_Basic` by default, seed 283, Burst Parallel horizontal execution, Optimized thermal sampling, Optimized Managed lifecycle thermal execution, native minimum zero and batch size 64. Verify settings overrides before comparing against historical workloads. Keep the 0.02 Hydrogen → Fermentation setting. [Profile and campaign settings](GEODESIC_PERFORMANCE_BENCHMARKS.md#benchmark-profile-migration)
+
+## Results and interruption
+
+Each launch uses a unique `work/LocalTesting/<run>` directory in the real checkout. `launch.json` records the Editor, Git HEAD and dirty state, exact arguments, exit code and elapsed wall time. `test-results.xml` and `unity.log` preserve raw results. The launcher routes Fermentation Audit correctness reports under that run directory. Windows Player runs request `player-logs` and use a run-local build path. The Windows transport in the validation run wrote its Player log only under `Application.persistentDataPath`. A copy identified by the campaign ID is included with the evidence below. `summary.json` reports the test counts, individual failure messages and known-issue matches. In a benchmark run, `campaigns/<id>` contains the manifest, original and resolved profiles, raw CSVs and companion configurations, per-capture summaries, the established `paired-comparisons.csv` and `campaign-summary.md`.
+
+Read `summary.json` first. Compare CPU per step and per simulated second, the age windows, work counts, modes, fallbacks and cleanup. The `candidate_change_percent` column uses negative values for reductions. Headless throughput describes that workload's clock advance per wall-clock second. Use rendered evidence for gameplay frame-time and throughput claims. Allocation samples and retained native capacity are available where recorded. Basic captures lack several Detailed counters. A single screen leaves formal optimization acceptance pending.
+
+`-TimeoutSeconds` bounds the Unity process, including compilation and any Player build. Per-capture limits in the campaign settings also apply. Press Ctrl+C to cancel. The launcher attempts to stop only its own Unity process tree on cancellation or timeout. A forced stop can leave incomplete XML or a `running` manifest. The launcher preserves flushed artifacts and performs no automatic retries. Exit `0` indicates a passing run, `2` a correctness failure, `124` a timeout, and `1` an incomplete or other unsuccessful run. A normal process exit only counts as benchmark execution success when a fresh XML and the expected completed campaign and cleanup are present.
+
+## Local validation · 2026-12-04
+
+| Stage | Wall time | Outcome and evidence |
+| --- | ---: | --- |
+| EditMode | 150.57 s | 909 total, 895 passed, 1 failed, 8 skipped, 5 explicit and unselected. The failure was `GeodesicRiverVisibleGradeAuditTests.AuditFindsInteriorRiseWhenBothEndpointsHaveEqualRadius` with `Expected: True` and `But was: False`. [Reprocessed summary](../work/LocalTesting/20261204-101911-EditMode-0f63f960/summary.reprocessed.json) |
+| PlayMode | 21.15 s | 84 total, 67 passed, 1 skipped, 16 explicit and unselected. [Reprocessed summary](../work/LocalTesting/20261204-102234-PlayMode-150aa114/summary.reprocessed.json) |
+| Headless A1000 smoke | 27.57 s attempt, 41.44 s completed | The first attempt exceeded Unity's usable Windows file path length. Shortening campaign directory names resolved it. Both completed captures ran 1,800 matched steps at 1/30 s and processed 599,999 horizontal inputs each. The native capture recorded 600 Burst Parallel batches. [Completed summary](../work/LocalTesting/20261204-102415-Headless-RunSmokeBenchmark-69fcf68a/summary.json) · [Initial attempt](../work/LocalTesting/20261204-102317-Headless-RunSmokeBenchmark-fc769f44/summary.json) |
+| Headless P2b A10000 Basic | 245.64 s | Both captures completed and qualified with matching work. [Summary](../work/LocalTesting/20261204-102520-Headless-RunP2b_A10000_Basic-c58d919f/summary.json) · [Paired CSV](../work/LocalTesting/20261204-102520-Headless-RunP2b_A10000_Basic-c58d919f/campaigns/Headless_b917f16a/paired-comparisons.csv) |
+| Rendered P2b A10000 Basic | 33.35 s Editor attempt, 354.55 s completed Player run | The batch Editor camera check failed before measurement. The graphical Windows test Player completed both captures and qualified the pair. Wall time includes the Player build and both captures. [Player summary](../work/LocalTesting/20261204-103020-Rendered-RunP2b_A10000_Basic-37c048f9/summary.json) · [Paired CSV](../work/LocalTesting/20261204-103020-Rendered-RunP2b_A10000_Basic-37c048f9/campaigns/Rendered_7b4d7978/paired-comparisons.csv) · [Player log](../work/LocalTesting/20261204-103020-Rendered-RunP2b_A10000_Basic-37c048f9/rendered-Player.log) · [Editor attempt](../work/LocalTesting/20261204-102934-Rendered-RunP2b_A10000_Basic-cde76fa9/summary.json) |
+
+The parser was corrected for Unity's `Failed(Child)` and `Skipped:Ignored` root outcomes. Reprocessing the original XML recovered the complete reports without rerunning either suite. The EditMode run generated a new Fermentation Audit timing sample. The sample was archived with the run and the tracked prior sample was restored.
+
+| P2b matched-window metric | Headless Editor | Rendered Windows Player |
+| --- | ---: | ---: |
+| Radial/pose CPU savings | **46.06%** | **46.11%** |
+| Total passive movement CPU savings | 33.23% | 33.55% |
+| Whole-step CPU savings | **8.97%** | **7.27%** |
+| CPU ms per simulated second, reference → optimized | 231.84 → 211.04 | 256.15 → 237.53 |
+| Actual simulated seconds per wall-clock second | 4.27 → 4.69 | 3.58 → 3.84 |
+| GC bytes per sampled frame | 7,926 → 7,915 | 26,687 → 26,244 |
+| Simulated age range, reference / optimized | 49.67–499.67 / 49.67–499.67 | 69.67–394.67 / 54.34–383.01 |
+
+Both pairs used Unity 6000.3.29f1, Mono, 15 job workers, seed 283, subdivision 6 simulation and 7 rendering, and the same A10000 settings at a requested 10×. Both sides used Burst Parallel horizontal execution, batch size 64, native minimum zero, Optimized thermal sampling and Optimized Managed lifecycle thermal execution. `ReferenceManaged` and `OptimizedManaged` radial/pose selection was verified in the capture configuration and recorder rows.
+
+Headless measured 13,500 authoritative steps, 4,500 actual Burst Parallel batches, and 44,999,986 due and processed horizontal inputs per capture. The two captures also matched 6,028 births and deaths each, 90 ocean transport ticks, 90 chemistry ticks and 450 simulated seconds of 2-second thermal updates. Both ended the matched range at transport tick 99 and 498 integrated thermal seconds. These observations verify continued environment publications under the normal Unity update loop. The comparison establishes equality of the recorded work counters for this workload. Exact end-state and RNG parity across rendering environments remain unmeasured by these screens.
+
+The rendered Player used Direct3D 11 at 1024×768. Its capped adaptive schedule averaged about 1/30 simulated second per step. The qualified windows contained 9,750 and 9,860 steps, 32,499,994 and 32,869,994 due horizontal inputs, and 65 and 66 chemistry ticks. It recorded 10.75 → 11.52 FPS. The highest window frame-time P95 decreased from 139.40 to 129.96 ms. Age and ecology met the rendered qualification even though the work totals differed. Retained horizontal staging, slot-map and world-mirror byte counts stayed identical within both pairs. The small GC differences are single-pair observations.
+
+All six completed captures confirmed world cleanup and unchanged startup files. The P2b pairs had zero horizontal fallbacks and zero unprocessed inputs. Headless logged Unity's expected Null-device video-decoding notice and had no graphics exceptions. The Windows Player emitted the known `ComputeBuffer` disposal warning after the campaign reported completion. World and passive-movement cleanup completed through their normal paths. Graphics shutdown still carries that warning.
+
+The headless and rendered pairs agree on the optimization direction and radial/pose effect. They support a headless CPU screen for this workload. The adaptive rendered windows, standalone Player context, and single-pair sampling limit absolute comparisons and allocation conclusions. The full formal campaign and acceptance gates remain separate.
+
+## Verification discipline
+
+Use a single launcher invocation per authorized stage. Let the script wait, collect evidence, and summarize the run. When using Codex, check the session sparingly and read logs only when the compact summary identifies an issue. Keep CPU-intensive work off the machine during capture. Record local wall time independently of AI usage. The [repository policy](../AGENTS.md#local-testing-policy) governs permissions for correctness, focused screens, formal campaigns and bounded reruns.
+
+For P3a, start with focused exact parity. The two C10000 commands each run one pair using the accepted production stack. Check Basic workload qualification before interpreting savings or proceeding to Detailed. The P3a compact summary includes actual path counts, work-normalized active costs and Detailed sample counts. Use the rendered workflow for gameplay and formal milestones. Keep the environment and timestep policy attached to timing evidence. [P3a screening and qualification](GeodesicActiveManagedExperiment.md#verification-and-screening)
+
+The December 4 C10000 Basic and Detailed pairs established matching fixed-step headless work for this active-heavy profile. Both captured actual optimized active work and completed cleanup. This extends the workload evidence beyond A10000 while leaving headless mixed-population and headless/rendered exact state equivalence open. [C10000 matched workload and timings](GeodesicActiveManagedExperiment.md#headless-workload-qualification)

@@ -8,6 +8,47 @@ using UnityEngine;
 
 public sealed class SimulationPerformanceRecorderTests
 {
+    [TestCase(null, "Rendered")]
+    [TestCase("Rendered", "Rendered")]
+    [TestCase("Headless", "Headless")]
+    public void BenchmarkEnvironmentRequiresExplicitHeadlessSelection(string input, string expected)
+    {
+        Assert.That(GeodesicBenchmarkEnvironment.ParseSelection(input), Is.EqualTo(expected));
+        Assert.Throws<System.ArgumentException>(() => GeodesicBenchmarkEnvironment.ParseSelection("hedless"));
+    }
+
+    [Test]
+    public void NewPipelineAndBiologyUseProductionDefaults()
+    {
+        var fixture = new GameObject("Benchmark defaults test");
+        fixture.SetActive(false);
+        try
+        {
+            var pipeline = fixture.AddComponent<ReplicatorSimulationPipeline>();
+            Assert.That(pipeline.UseBenchmarkFixedStep, Is.False);
+            Assert.That(pipeline.MaximumSimulationStepDeltaSeconds, Is.EqualTo(ReplicatorSimulationPipeline.BenchmarkStepSeconds));
+            Assert.That(PassiveMovementOptions.Default.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
+            Assert.That(GeodesicBiologyRuntime.DefaultPassiveRadialPoseMode, Is.EqualTo(PassiveRadialPoseExecutionMode.OptimizedManaged));
+            Assert.That(GeodesicBiologyRuntime.DefaultLifecycleThermalSampling, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
+            Assert.That(GeodesicBiologyRuntime.DefaultLifecycleThermalExecution, Is.EqualTo(LifecycleThermalExecutionMode.OptimizedManaged));
+        }
+        finally { Object.DestroyImmediate(fixture); }
+    }
+
+    [Test]
+    public void HeadlessWindowsRequireFixedStepsAndContinuingEnvironmentPublications()
+    {
+        const string header = "frames,steps_executed,real_seconds,simulated_seconds,end_simulated_seconds,benchmark_environment,benchmark_timestep_policy,end_transport_ticks,end_thermal_integrated_seconds";
+        var columns = header.Split(',').Select((column, index) => (column, index)).ToDictionary(pair => pair.column, pair => pair.index);
+        GeodesicBenchmarkMeasurements.Row Row(string values, int number) => new(columns, values.Split(','), number);
+        var first = Row("30,300,1,10,40,Headless,FixedStep1Over30,8,40", 1);
+        var valid = Row("30,300,1,10,50,Headless,FixedStep1Over30,10,50", 2);
+        var stalled = Row("30,300,1,10,50,Headless,FixedStep1Over30,8,40", 2);
+        Assert.DoesNotThrow(() => GeodesicBenchmarkMeasurements.CheckHeadlessWindows(new[] { first, valid }, 30, 10));
+        Assert.Throws<System.IO.InvalidDataException>(() => GeodesicBenchmarkMeasurements.CheckHeadlessWindows(new[] { first, stalled }, 30, 10));
+        Assert.Throws<System.IO.InvalidDataException>(() => GeodesicBenchmarkMeasurements.CheckHeadlessWindows(new[] { first, valid }, 30, 9));
+    }
+
     [Test]
     public void P2BenchmarkCapturesPinBothBackendsAndNativeControls()
     {
@@ -57,6 +98,30 @@ public sealed class SimulationPerformanceRecorderTests
     }
 
     [Test]
+    public void P3aBenchmarkPairsChangeOnlyActiveExecution()
+    {
+        foreach (bool detailed in new[] { false, true })
+        {
+            var pair = GeodesicPerformanceBenchmarkTests.CaptureVariants(GeodesicBenchmarkAxis.ActiveMovement,
+                detailed, includeSequential: true, repetition: 1).ToArray();
+            Assert.That(pair.Select(capture => capture.ActiveMovement), Is.EqualTo(new[]
+            {
+                ActiveMovementExecutionMode.ReferenceManaged, ActiveMovementExecutionMode.OptimizedManaged
+            }));
+            foreach (var capture in pair)
+            {
+                Assert.That(capture.PassiveMovement.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
+                Assert.That(capture.PassiveMovement.BatchSize, Is.EqualTo(64));
+                Assert.That(capture.PassiveMovement.MinimumNativeCount, Is.Zero);
+                Assert.That(capture.PassiveRadialPose, Is.EqualTo(PassiveRadialPoseExecutionMode.OptimizedManaged));
+                Assert.That(capture.ThermalMode, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
+                Assert.That(capture.ThermalExecutionMode, Is.EqualTo(LifecycleThermalExecutionMode.OptimizedManaged));
+                Assert.That(capture.detailedGeodesicProfiling, Is.EqualTo(detailed));
+            }
+        }
+    }
+
+    [Test]
     public void StartupCapturesWithoutTimestampsUseSeparateFiles()
     {
         var go = new GameObject("Startup performance capture test");
@@ -67,7 +132,7 @@ public sealed class SimulationPerformanceRecorderTests
         typeof(SimulationPerformanceAnalyzer).GetField("csvFileNamePrefix", flags).SetValue(analyzer, prefix);
         analyzer.enabled = false;
         go.SetActive(true);
-        string first = null, second = null;
+        string first = null, second = null, headless = null;
         try
         {
             analyzer.BeginCapture(true, false, 5f, false);
@@ -91,6 +156,12 @@ public sealed class SimulationPerformanceRecorderTests
             Assert.That(System.IO.File.ReadAllText(first), Is.EqualTo(header));
             Assert.That(analyzer.DetailedGeodesicProfilingActive, Is.True);
 
+            analyzer.BeginCapture(true, false, 5f, false, framesPerWindow: 30,
+                environment: GeodesicBenchmarkEnvironment.Headless, timestepPolicy: GeodesicBenchmarkEnvironment.Fixed);
+            headless = analyzer.CsvOutputPath;
+            Assert.That(System.IO.File.ReadAllText(headless), Does.Contain("benchmark_environment,benchmark_timestep_policy,end_transport_ticks,end_thermal_integrated_seconds"));
+            Assert.That(header, Does.Not.Contain("benchmark_environment"));
+
             analyzer.BeginCapture(false, false, 5f, false);
             Assert.That(analyzer.CsvOutputPath, Is.Null);
         }
@@ -99,6 +170,7 @@ public sealed class SimulationPerformanceRecorderTests
             Object.DestroyImmediate(go);
             if (!string.IsNullOrEmpty(first)) System.IO.File.Delete(first);
             if (!string.IsNullOrEmpty(second)) System.IO.File.Delete(second);
+            if (!string.IsNullOrEmpty(headless)) System.IO.File.Delete(headless);
         }
     }
 

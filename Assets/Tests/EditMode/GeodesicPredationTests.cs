@@ -84,6 +84,33 @@ public sealed class GeodesicPredationTests
     }
 
     [Test]
+    public void ActiveModesPublishPreyPoseBeforePredation()
+    {
+        using var reference = new Fixture();
+        using var candidate = new Fixture();
+        candidate.Runtime.SetActiveMovementMode(ActiveMovementExecutionMode.OptimizedManaged);
+        foreach (var f in new[] { reference, candidate })
+        {
+            f.Add(MetabolismType.Predation, 0f);
+            f.Add(MetabolismType.Hydrogenotrophy, 2f);
+            Vector3 direction = f.State.Position[1].normalized;
+            f.State.PassiveDriftDirection[1] = direction;
+            f.State.PassiveDriftTangent[1] = GeodesicBiologyRuntime.CreateInitialPassiveTangent(direction, 5u);
+            f.State.PassiveVisualRadius[1] = f.State.Position[1].magnitude;
+            f.State.Position[1] = -f.State.Position[1];
+            f.State.Locomotion[1] = LocomotionType.Flagellum;
+            f.Step();
+            Assert.That(f.Deaths, Is.EqualTo(new[] { DeathCause.Predation }));
+            Assert.That(f.State.Count, Is.EqualTo(1));
+            Assert.That(f.Inventory(GeodesicOceanResource.CO2) + f.State.OrganicCStore[0], Is.EqualTo(2d));
+        }
+        Assert.That(candidate.Runtime.MovementPerformance.ActiveOptimizedSlots, Is.EqualTo(1));
+        Assert.That(BitConverter.SingleToInt32Bits(candidate.State.Energy[0]),
+            Is.EqualTo(BitConverter.SingleToInt32Bits(reference.State.Energy[0])));
+        Assert.That(candidate.Inventory(GeodesicOceanResource.O2), Is.EqualTo(reference.Inventory(GeodesicOceanResource.O2)));
+    }
+
+    [Test]
     public void SearchUsesContinuousDistanceAcrossCellsAndLayersAndFollowsSwapBack()
     {
         using var f = new Fixture();

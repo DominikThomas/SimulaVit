@@ -161,7 +161,7 @@ public partial class SimulationStartupController
         ClampLoadedConfig(config);
         SimulationStartupProfiles.ExperimentSettings? experiments = includeProfileExperiments
             ? new SimulationStartupProfiles.ExperimentSettings(detailedGeodesicProfiling, lifecycleThermalSampling,
-                lifecycleThermalExecution, passiveMovement, passiveRadialPose) : null;
+                lifecycleThermalExecution, passiveMovement, passiveRadialPose, activeMovement) : null;
         if (overwrite) ProfileStore.Overwrite(name, config, experiments);
         else ProfileStore.Create(name, config, experiments);
         selectedProfileName = name;
@@ -176,8 +176,8 @@ public partial class SimulationStartupController
     {
         var config = ProfileStore.Load(selectedProfileName, defaults, out var experiments);
         ApplyLoadedStartupConfig(config);
-        ResolveProfileExperiments(loadProfileExperiments, experiments, ref detailedGeodesicProfiling, ref lifecycleThermalSampling,
-            ref lifecycleThermalExecution, ref passiveMovement, ref passiveRadialPose);
+        activeMovement = ResolveProfileExperiments(loadProfileExperiments, experiments, ref detailedGeodesicProfiling, ref lifecycleThermalSampling,
+            ref lifecycleThermalExecution, ref passiveMovement, ref passiveRadialPose) ?? activeMovement;
         RefreshStartupPanels();
         SetProfileBaseline(selectedProfileName, config);
         profileStatus = $"Loaded “{selectedProfileName}”." + (!experiments.HasValue
@@ -186,16 +186,17 @@ public partial class SimulationStartupController
         profileEdit = ProfileEdit.None;
     }
 
-    internal static void ResolveProfileExperiments(bool apply, SimulationStartupProfiles.ExperimentSettings? experiments,
+    internal static ActiveMovementExecutionMode? ResolveProfileExperiments(bool apply, SimulationStartupProfiles.ExperimentSettings? experiments,
         ref bool detailed, ref LifecycleThermalSamplingMode thermalMode, ref LifecycleThermalExecutionMode executionMode,
         ref PassiveMovementOptions movement, ref PassiveRadialPoseExecutionMode radialPose)
     {
-        if (experiments.HasValue && !apply) return;
+        if (experiments.HasValue && !apply) return null;
         detailed = experiments?.detailedGeodesicProfiling ?? false;
         thermalMode = experiments?.ThermalMode ?? GeodesicBiologyRuntime.DefaultLifecycleThermalSampling;
         executionMode = experiments?.ThermalExecutionMode ?? GeodesicBiologyRuntime.DefaultLifecycleThermalExecution;
         movement = experiments?.PassiveMovement ?? PassiveMovementOptions.Default;
         radialPose = experiments?.PassiveRadialPose ?? GeodesicBiologyRuntime.DefaultPassiveRadialPoseMode;
+        return experiments?.ActiveMovement ?? ActiveMovementExecutionMode.ReferenceManaged;
     }
 
     private void OpenProfilesFolder()
@@ -241,16 +242,18 @@ public partial class SimulationStartupController
         public SavedStartupConfig configuration;
         public SimulationStartupProfiles.ExperimentSettings experimentSettings;
         public CaptureGeodesicGeometry geodesicGeometry;
+        public string benchmarkEnvironment, benchmarkTimestepPolicy;
     }
 
     internal static string ReadGeodesicCaptureGeometry(string csvPath, SimulationStartupConfig config, string profileName,
-        SimulationStartupProfiles.ExperimentSettings experiments)
+        SimulationStartupProfiles.ExperimentSettings experiments, string benchmarkEnvironment, string benchmarkTimestepPolicy)
     {
         var snapshot = JsonUtility.FromJson<StartupCaptureSnapshot>(File.ReadAllText(StartupCaptureSnapshotPath(csvPath)));
         if (snapshot == null || snapshot.snapshotVersion != 1 || snapshot.geodesicGeometry == null ||
             snapshot.sourceProfileName != profileName || snapshot.resolvedWorldSeed != config.planetSeed ||
             snapshot.configuredSeed != config.planetSeed || snapshot.configuredUseRandomSeed ||
             snapshot.initialRequestedSimulationSpeedMultiplier != (int)config.simulationSpeedMultiplier ||
+            snapshot.benchmarkEnvironment != benchmarkEnvironment || snapshot.benchmarkTimestepPolicy != benchmarkTimestepPolicy ||
             JsonUtility.ToJson(snapshot.configuration) != SerializeSavedConfig(config) ||
             JsonUtility.ToJson(snapshot.experimentSettings) != JsonUtility.ToJson(experiments))
             throw new InvalidDataException("The companion configuration does not match the effective benchmark setup.");
@@ -270,7 +273,7 @@ public partial class SimulationStartupController
 
     internal static void WriteStartupCaptureSnapshot(string csvPath, SimulationStartupConfig config, int configuredSeed, bool configuredUseRandomSeed,
         string sourceProfileName, bool profileModified, SimulationStartupProfiles.ExperimentSettings experiments,
-        PlanetGenerator generator = null)
+        PlanetGenerator generator = null, string benchmarkEnvironment = null, string benchmarkTimestepPolicy = null)
     {
         var capture = new StartupCaptureSnapshot
         {
@@ -281,7 +284,9 @@ public partial class SimulationStartupController
             resolvedWorldSeed = config.planetSeed,
             initialRequestedSimulationSpeedMultiplier = config.startPaused ? 0 : (int)config.simulationSpeedMultiplier,
             configuration = SavedStartupConfig.FromConfig(config),
-            experimentSettings = experiments
+            experimentSettings = experiments,
+            benchmarkEnvironment = benchmarkEnvironment,
+            benchmarkTimestepPolicy = benchmarkTimestepPolicy
         };
         if (generator != null && config.gridType == PlanetGridType.GeodesicIcosphere)
         {

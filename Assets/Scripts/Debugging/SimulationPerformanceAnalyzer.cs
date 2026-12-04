@@ -98,6 +98,11 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
     private bool useNewCsvFile;
     private bool detailedGeodesicProfiling;
     private string captureOutputDirectory, captureOutputStem;
+    private string benchmarkEnvironment, benchmarkTimestepPolicy;
+    private int benchmarkFramesPerWindow;
+    private GeodesicSurfaceTemperatureField benchmarkTemperature;
+    private long endTransportTicks;
+    private double endThermalSeconds;
     private double windowStartBoundary;
 
     internal readonly struct CompletedWindow
@@ -127,7 +132,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
         float.IsFinite(seconds) ? Mathf.Max(MinimumSummaryIntervalSeconds, seconds) : DefaultSummaryIntervalSeconds;
 
     internal void BeginCapture(bool writeCsv, bool logSummaryToConsole, float intervalSeconds, bool appendTimestamp,
-        bool detailedGeodesicProfiling = false, string outputDirectory = null, string outputStem = null)
+        bool detailedGeodesicProfiling = false, string outputDirectory = null, string outputStem = null,
+        int framesPerWindow = 0, string environment = null, string timestepPolicy = null)
     {
         enabled = false;
         this.writeCsv = writeCsv;
@@ -137,6 +143,9 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
         this.detailedGeodesicProfiling = detailedGeodesicProfiling;
         captureOutputDirectory = outputDirectory;
         captureOutputStem = outputStem;
+        benchmarkFramesPerWindow = framesPerWindow;
+        benchmarkEnvironment = environment;
+        benchmarkTimestepPolicy = timestepPolicy;
         useNewCsvFile = true;
         enabled = true;
     }
@@ -152,7 +161,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
         enabled = false;
 #else
         ResolveReferences();
-        int capacity = Mathf.Max(128, maximumFramesPerWindow);
+        benchmarkTemperature = benchmarkFramesPerWindow > 0 && resources != null ? resources.GetComponent<GeodesicSurfaceTemperatureField>() : null;
+        int capacity = benchmarkFramesPerWindow > 0 ? benchmarkFramesPerWindow : Mathf.Max(128, maximumFramesPerWindow);
         renderedFrames = new double[capacity]; cpuFrames = new double[capacity];
         int detailCount = detailedGeodesicProfiling ? GeodesicPerformanceMarkers.RecordedStages.Length : 0;
         markers = new MarkerRecorder[MarkerNames.Length + detailCount];
@@ -190,6 +200,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                 windowSeconds += elapsed;
                 endFrame = pending.Frame;
                 endSimulatedSeconds = pending.AbsoluteSimulatedSeconds;
+                endTransportTicks = pending.TransportTicks;
+                endThermalSeconds = pending.ThermalSeconds;
                 populationSum.Add(pending.Population);
                 speedSum += pending.Speed;
                 steps += pending.Steps; simulatedSeconds += pending.SimulatedSeconds;
@@ -212,9 +224,9 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                 }
                 AccumulateAggregates(frameMarkers, aggregates);
                 frames++;
-                if (windowSeconds >= NormalizeSummaryInterval(summaryIntervalSeconds) || frames == renderedFrames.Length)
+                if (frames == renderedFrames.Length || (benchmarkFramesPerWindow == 0 && windowSeconds >= NormalizeSummaryInterval(summaryIntervalSeconds)))
                 {
-                    PublishWindow(frames == renderedFrames.Length);
+                    PublishWindow(benchmarkFramesPerWindow == 0 && frames == renderedFrames.Length);
                     LatestCompletedWindow = new CompletedWindow(LatestCompletedWindow.Number + 1, windowStartBoundary,
                         windowSeconds, endSimulatedSeconds - simulatedSeconds, endSimulatedSeconds);
                     ClearWindow();
@@ -257,6 +269,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                 Steps = hasClock ? Math.Max(0, currentSteps - previousSteps) : 0,
                 SimulatedSeconds = hasClock ? Math.Max(0d, currentTime - previousSimulationTime) : 0d,
                 AbsoluteSimulatedSeconds = currentTime,
+                TransportTicks = benchmarkFramesPerWindow > 0 && resources != null ? resources.CompletedTransportTicks : 0,
+                ThermalSeconds = benchmarkTemperature != null ? benchmarkTemperature.TotalSimulationSecondsConsumedByThermalTicks : 0,
                 ActiveNodes = resources != null && resources.IsInitialized ? resources.ActiveNodeCount : 0,
                 Candidates = hasClock ? Math.Max(0L, currentCandidates - previousCandidates) : 0L,
                 Processed = hasClock ? Math.Max(0L, currentProcessed - previousProcessed) : 0L,
@@ -430,7 +444,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                     .Append(',').Append(biologyWork.CaptureAttempts).Append(',').Append(biologyWork.PreyCaptures);
             else
                 csvBuffer.Append(",n/a,n/a,n/a,n/a");
-            int legacyStageCount = GeodesicPerformanceMarkers.RecordedStages.Length - GeodesicPerformanceMarkers.PassiveMovementExperimentStageCount;
+            int passiveStageEnd = GeodesicPerformanceMarkers.RecordedStages.Length - GeodesicPerformanceMarkers.ActiveMovementExperimentStageCount;
+            int legacyStageCount = passiveStageEnd - GeodesicPerformanceMarkers.PassiveMovementExperimentStageCount;
             AppendDetailedTimings(csvBuffer, csv: true, endStage: legacyStageCount);
             csvBuffer.Append(',').Append(thermalModeName).Append(',');
             if (thermalMode.HasValue) AppendNumber(csvBuffer, thermalSetupMilliseconds); else csvBuffer.Append("n/a");
@@ -446,7 +461,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
             else
                 csvBuffer.Append(",n/a,n/a");
             AppendPassiveMovementCsv(passiveModeName, passiveCapture, passiveWork);
-            AppendDetailedTimings(csvBuffer, csv: true, firstStage: legacyStageCount);
+            AppendDetailedTimings(csvBuffer, csv: true, firstStage: legacyStageCount, endStage: passiveStageEnd);
             var radialPose = replicatorManager != null ? replicatorManager.GeodesicPassiveRadialPoseMode : null;
             string radialPoseName = radialPose switch
             {
@@ -461,6 +476,27 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                     .Append(',').Append(movement.PassiveRadialRepairs);
             else
                 csvBuffer.Append(",n/a,n/a,n/a,n/a");
+            if (benchmarkEnvironment != null)
+                csvBuffer.Append(',').Append(benchmarkEnvironment).Append(',').Append(benchmarkTimestepPolicy);
+            if (benchmarkFramesPerWindow > 0)
+            {
+                csvBuffer.Append(',').Append(endTransportTicks).Append(',');
+                AppendNumber(csvBuffer, endThermalSeconds, "R");
+            }
+            var activeMode = replicatorManager != null ? replicatorManager.GeodesicActiveMovementMode : null;
+            string activeActual = movement.ActiveOptimizedSlots > 0
+                ? movement.ActiveReferenceSlots > 0 ? "MixedManaged" : nameof(ActiveMovementExecutionMode.OptimizedManaged)
+                : movement.ActiveReferenceSlots > 0 ? nameof(ActiveMovementExecutionMode.ReferenceManaged) : "n/a";
+            csvBuffer.Append(',').Append(activeMode?.ToString() ?? "n/a").Append(',').Append(activeActual)
+                .Append(',').Append(movement.ActiveReferenceSlots).Append(',').Append(movement.ActiveOptimizedSlots)
+                .Append(',').Append(movement.ActiveCallbackFallbacks).Append(',').Append(movement.ActiveExceptionalFallbacks)
+                .Append(',').Append(movement.ActiveVerticalArrivals).Append(',').Append(movement.ActiveDepthRejections);
+            if (detailedGeodesicProfiling)
+                csvBuffer.Append(',').Append(movement.ActiveEntryRepairs).Append(',').Append(movement.ActiveZeroSubstepSlots)
+                    .Append(',').Append(movement.ActiveSingleSubstepSlots).Append(',').Append(movement.ActiveMultiSubstepSlots);
+            else
+                csvBuffer.Append(",n/a,n/a,n/a,n/a");
+            AppendDetailedTimings(csvBuffer, csv: true, firstStage: passiveStageEnd);
             csvBuffer.AppendLine();
             if (++csvSamplesPending >= (captureOutputDirectory == null ? Math.Max(1, flushCsvEveryNSamples) : 1)) FlushCsvBuffer();
         }
@@ -580,7 +616,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
             foreach (string name in MetabolismAverageColumns) csvBuffer.Append(',').Append(name);
             csvBuffer.Append(",simulation_cpu_ms_per_step,lifecycle_births,lifecycle_deaths,detailed_slot_stride,predation_searches,predation_candidates_examined,predation_capture_attempts,predation_captures");
             int stageCount = GeodesicPerformanceMarkers.RecordedStages.Length;
-            int legacyStageCount = stageCount - GeodesicPerformanceMarkers.PassiveMovementExperimentStageCount;
+            int passiveStageEnd = stageCount - GeodesicPerformanceMarkers.ActiveMovementExperimentStageCount;
+            int legacyStageCount = passiveStageEnd - GeodesicPerformanceMarkers.PassiveMovementExperimentStageCount;
             AppendDetailedCsvHeaders(0, legacyStageCount);
             csvBuffer.Append(",lifecycle_thermal_sampling_mode,lifecycle_thermal_lookup_setup_ms")
                 .Append(",lifecycle_thermal_cache_hits_sampled,lifecycle_thermal_cache_misses_sampled,lifecycle_thermal_cache_key_invalidations_sampled")
@@ -592,9 +629,15 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                 .Append(",passive_horizontal_staging_capacity,passive_horizontal_native_staging_bytes,passive_horizontal_slot_map_bytes,passive_horizontal_world_mirror_bytes")
                 .Append(",passive_horizontal_world_setup_ms,passive_horizontal_first_native_dispatch_ms")
                 .Append(",passive_horizontal_searches,passive_horizontal_neighbor_visits,passive_horizontal_crossings,passive_horizontal_coast_rejections,passive_horizontal_layer_remaps");
-            AppendDetailedCsvHeaders(legacyStageCount, stageCount);
+            AppendDetailedCsvHeaders(legacyStageCount, passiveStageEnd);
             csvBuffer.Append(",passive_radial_pose_execution_mode,passive_radial_pose_updates,passive_radial_pose_fast_paths")
                 .Append(",passive_radial_pose_full_paths,passive_radial_pose_repairs");
+            if (benchmarkEnvironment != null) csvBuffer.Append(",benchmark_environment,benchmark_timestep_policy");
+            if (benchmarkFramesPerWindow > 0) csvBuffer.Append(",end_transport_ticks,end_thermal_integrated_seconds");
+            csvBuffer.Append(",active_movement_execution_mode,active_movement_actual_mode,active_reference_slots,active_optimized_slots")
+                .Append(",active_callback_fallbacks,active_exceptional_fallbacks,active_vertical_arrivals,active_depth_rejections")
+                .Append(",active_entry_repairs,active_zero_substep_slots,active_single_substep_slots,active_multi_substep_slots");
+            AppendDetailedCsvHeaders(passiveStageEnd, stageCount);
             if (useNewCsvFile)
             {
                 csvBuffer.AppendLine();
@@ -686,7 +729,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
         public int Frame, Steps, ActiveNodes;
         public ReplicatorManager.MetabolismPopulationCounts Population;
         public float Speed;
-        public double SimulatedSeconds, AbsoluteSimulatedSeconds;
+        public double SimulatedSeconds, AbsoluteSimulatedSeconds, ThermalSeconds;
+        public long TransportTicks;
         public long Candidates, Processed, ChemistryTicks;
         public GeodesicBiologyRuntime.MovementWork Movement;
         public GeodesicBiologyRuntime.PerformanceWork BiologyWork;

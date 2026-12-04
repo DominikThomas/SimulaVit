@@ -1,8 +1,14 @@
 # Project working preferences
 
-- Leave testing and simulation experiments to the user unless they explicitly request them for the current work.
-- Do not launch Unity tests, gameplay simulations, benchmarks, or other validation runs without that explicit request. Static source review is permitted.
 - Preserve saved user settings. Do not reset configured values to source defaults. The user confirmed Hydrogen → Fermentation mutation probability of **0.02** for the fermentation milestone; preserve it unless they change it or instruct otherwise.
+
+# Local testing policy
+
+- Local compilation, relevant automated correctness tests, processing existing results, targeted fixes and bounded verification reruns are normally permitted. Benchmark screens must be explicitly included in the current task.
+- Full formal performance campaigns, extended multi-seed ecological validation, long-running stress campaigns, repeated optimization and benchmark cycles, experimental default promotion, and Git commits, pushes or merges require explicit task authorization.
+- Prefer the [local test launcher](Docs/AUTOMATED_LOCAL_TESTING.md). Use compact machine-readable results, poll sparingly, and avoid competing work during performance captures.
+- Preserve benchmark isolation and reproducibility. Use validated headless CPU comparisons where appropriate. Use rendered benchmarks for rendering, gameplay responsiveness and major performance milestones.
+- Preserve existing acceptance criteria. Report execution, correctness, performance and unresolved limitations separately. Follow any stricter instructions in the current task.
 
 # Temporary validation workspaces
 

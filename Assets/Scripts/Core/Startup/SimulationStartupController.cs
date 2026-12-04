@@ -145,6 +145,7 @@ public partial class SimulationStartupController : MonoBehaviour
     {
         StopPerformanceCapture();
         CancelStartupLoading();
+        RestoreBenchmarkSettings();
         RestoreWorldRoots();
         RestoreRuntimeHud();
 
@@ -325,6 +326,7 @@ public partial class SimulationStartupController : MonoBehaviour
         ClearRuntimePlanetState("returning to main menu");
 
         ShowMainMenu();
+        RestoreBenchmarkSettings();
     }
 
     public void QuickLoadFromStartScreen()
@@ -443,8 +445,8 @@ public partial class SimulationStartupController : MonoBehaviour
     }
 
     private void ResetExperimentSettings() =>
-        ResolveProfileExperiments(false, null, ref detailedGeodesicProfiling, ref lifecycleThermalSampling,
-            ref lifecycleThermalExecution, ref passiveMovement, ref passiveRadialPose);
+        activeMovement = ResolveProfileExperiments(false, null, ref detailedGeodesicProfiling, ref lifecycleThermalSampling,
+            ref lifecycleThermalExecution, ref passiveMovement, ref passiveRadialPose).GetValueOrDefault();
 
     public static void CopyNormalSettings(SimulationStartupConfig source, SimulationStartupConfig destination)
     {
@@ -633,11 +635,12 @@ public partial class SimulationStartupController : MonoBehaviour
         {
             var experiments = new SimulationStartupProfiles.ExperimentSettings(performanceAnalyzer.DetailedGeodesicProfilingActive,
                 replicatorManager?.GeodesicLifecycleThermalMode, replicatorManager?.GeodesicLifecycleThermalExecutionMode,
-                replicatorManager?.GeodesicPassiveMovementCapture?.Options, replicatorManager?.GeodesicPassiveRadialPoseMode);
+                replicatorManager?.GeodesicPassiveMovementCapture?.Options, replicatorManager?.GeodesicPassiveRadialPoseMode,
+                replicatorManager?.GeodesicActiveMovementMode);
             try
             {
                 WriteStartupCaptureSnapshot(csvPath, currentConfig, configuredSeed, configuredUseRandomSeed, sourceProfileName, modifiedSinceProfile,
-                    experiments, planetGenerator);
+                    experiments, planetGenerator, benchmarkEnvironment, benchmarkTimestepPolicy);
             }
             catch (Exception exception) when (IsProfileFileError(exception))
             {
@@ -654,7 +657,7 @@ public partial class SimulationStartupController : MonoBehaviour
         performanceAnalyzer.BeginCapture(currentConfig.performanceWriteCsv, currentConfig.performanceLogSummaryToConsole,
             currentConfig.performanceSummaryIntervalSeconds, currentConfig.performanceAppendTimestampToCsvFileName,
             detailedGeodesicProfiling && planetGenerator != null && planetGenerator.CurrentGridType == PlanetGridType.GeodesicIcosphere,
-            captureOutputDirectory, captureOutputStem);
+            captureOutputDirectory, captureOutputStem, benchmarkFramesPerWindow, benchmarkEnvironment, benchmarkTimestepPolicy);
     }
 
     private void StopPerformanceCapture()
@@ -690,7 +693,7 @@ public partial class SimulationStartupController : MonoBehaviour
         else if (currentConfig.gridType == PlanetGridType.GeodesicIcosphere)
         {
             if (replicatorManager != null && !replicatorManager.InitializeForSimulation(true, lifecycleThermalSampling,
-                lifecycleThermalExecution, passiveMovement, passiveRadialPose))
+                lifecycleThermalExecution, passiveMovement, passiveRadialPose, activeMovement))
             {
                 throw new InvalidOperationException("Geodesic biology initialization failed.");
             }

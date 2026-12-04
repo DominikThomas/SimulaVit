@@ -7,6 +7,21 @@ using UnityEngine.Rendering;
 [Serializable]
 internal sealed class GeodesicBenchmarkEnvironment
 {
+    public const string Rendered = "Rendered", Headless = "Headless";
+    public const string Adaptive = "RenderedFrameCapped", Fixed = "FixedStep1Over30";
+    public const string PolicyVariable = "SIMULAVIT_BENCHMARK_ENVIRONMENT";
+    public const string OutputVariable = "SIMULAVIT_BENCHMARK_OUTPUT";
+
+    public static string ParseSelection(string selection) => selection switch
+    {
+        null or "" or Rendered => Rendered,
+        Headless => Headless,
+        _ => throw new ArgumentException($"Unknown benchmark environment '{selection}'.")
+    };
+
+    public string measurementEnvironment, timestepPolicy, environmentUpdates;
+    public int jobWorkers;
+    public float fixedSimulationStep;
     public string unityVersion, context, platform, scriptingBackend, operatingSystem, processor, graphicsDevice, graphicsApi;
     public string graphicsDriver, quality, renderPipeline, colorSpace, fullScreenMode;
     public bool development, batchMode, burstEnabled, profilerEnabled, applicationFocused, renderAgents, cameraHdr, cameraMsaa;
@@ -20,13 +35,17 @@ internal sealed class GeodesicBenchmarkEnvironment
     public Quaternion cameraRotation;
     public int cameraLayerMask;
 
-    public static GeodesicBenchmarkEnvironment Read(Camera camera, ReplicatorManager manager)
+    public static GeodesicBenchmarkEnvironment Read(Camera camera, ReplicatorManager manager, bool headless)
     {
         int quality = QualitySettings.GetQualityLevel();
-        Resolution display = Screen.currentResolution;
+        Resolution display = headless ? default : Screen.currentResolution;
         var pipeline = GraphicsSettings.currentRenderPipeline;
         return new GeodesicBenchmarkEnvironment
         {
+            measurementEnvironment = headless ? Headless : Rendered, timestepPolicy = headless ? Fixed : Adaptive,
+            environmentUpdates = "Normal Unity Update loop driven by authoritative simulation clock",
+            jobWorkers = Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobWorkerCount,
+            fixedSimulationStep = headless ? ReplicatorSimulationPipeline.BenchmarkStepSeconds : 0,
             unityVersion = Application.unityVersion,
             context = Application.isEditor ? "Editor PlayMode" : "Standalone test Player",
             platform = Application.platform.ToString(),
@@ -40,8 +59,9 @@ internal sealed class GeodesicBenchmarkEnvironment
             graphicsApi = SystemInfo.graphicsDeviceType.ToString(), graphicsDriver = SystemInfo.graphicsDeviceVersion,
             development = Debug.isDebugBuild, batchMode = Application.isBatchMode,
             burstEnabled = BurstCompiler.IsEnabled, profilerEnabled = Profiler.enabled, applicationFocused = Application.isFocused,
-            screenWidth = Screen.width, screenHeight = Screen.height, gameViewWidth = camera.pixelWidth, gameViewHeight = camera.pixelHeight,
-            displayWidth = display.width, displayHeight = display.height, displayRefreshHz = display.refreshRateRatio.value,
+            screenWidth = headless ? 0 : Screen.width, screenHeight = headless ? 0 : Screen.height,
+            gameViewWidth = headless ? 0 : camera.pixelWidth, gameViewHeight = headless ? 0 : camera.pixelHeight,
+            displayWidth = display.width, displayHeight = display.height, displayRefreshHz = headless ? 0 : display.refreshRateRatio.value,
             fullScreenMode = Screen.fullScreenMode.ToString(), targetFrameRate = Application.targetFrameRate,
             vSyncCount = QualitySettings.vSyncCount, qualityIndex = quality, quality = QualitySettings.names[quality],
             antiAliasing = QualitySettings.antiAliasing, colorSpace = QualitySettings.activeColorSpace.ToString(),
@@ -55,7 +75,10 @@ internal sealed class GeodesicBenchmarkEnvironment
         };
     }
 
-    public bool MatchesWindow(Camera camera, ReplicatorManager manager, int requestedSpeed) =>
+    public bool MatchesWindow(Camera camera, ReplicatorManager manager, int requestedSpeed) => measurementEnvironment == Headless
+        ? !camera.isActiveAndEnabled && !manager.enableRendering && manager.SimulationSpeedMultiplier == requestedSpeed &&
+            SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null && Profiler.enabled == profilerEnabled && Time.timeScale == timeScale
+        :
         camera.isActiveAndEnabled && manager.enableRendering && manager.SimulationSpeedMultiplier == requestedSpeed &&
         camera.pixelWidth == gameViewWidth && camera.pixelHeight == gameViewHeight && Screen.width == screenWidth && Screen.height == screenHeight &&
         QualitySettings.GetQualityLevel() == qualityIndex && QualitySettings.vSyncCount == vSyncCount && Application.targetFrameRate == targetFrameRate &&

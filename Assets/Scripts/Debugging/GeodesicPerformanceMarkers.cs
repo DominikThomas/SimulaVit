@@ -6,6 +6,7 @@ internal static class GeodesicPerformanceMarkers
 {
     internal const int SlotSampleStride = 64;
     internal const int PassiveMovementExperimentStageCount = 6;
+    internal const int ActiveMovementExperimentStageCount = 2;
     private const string Prefix = "GeodesicBiology.";
 
     internal static readonly Stage LifecycleTemperature = new Stage("Lifecycle.TemperatureAndVents", true);
@@ -28,6 +29,8 @@ internal static class GeodesicPerformanceMarkers
     internal static readonly Stage PassiveRadialWritePose = new Stage("PassiveMovement.RadialPose.RadiusAndPosition", true);
     internal static readonly Stage ActiveIntegration = new Stage("ActiveMovement.Integration", true);
     internal static readonly Stage ActiveMapping = new Stage("ActiveMovement.SpatialMapping", true);
+    internal static readonly Stage ActiveEntry = new Stage("ActiveMovement.EntryValidation", true);
+    internal static readonly Stage ActivePose = new Stage("ActiveMovement.PosePublication", true);
 
     internal static readonly Stage DissolvedTransaction = new Stage("ReactionEvaluation.MeasuredTransaction", true);
     // Indexed by MetabolismType. Predation runs outside the dissolved-resource commit loop.
@@ -67,6 +70,8 @@ internal static class GeodesicPerformanceMarkers
         stages.Add(PassiveApply);
         stages.Add(PassiveRadialValidation);
         stages.Add(PassiveRadialWritePose);
+        stages.Add(ActiveEntry);
+        stages.Add(ActivePose);
         return stages.ToArray();
     }
 

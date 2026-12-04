@@ -32,10 +32,12 @@ internal sealed class SimulationStartupProfiles
         public int passiveMovementParallelBatchSize;
         public int passiveMovementMinimumNativeCount;
         public string passiveRadialPoseExecutionMode;
+        public string activeMovementExecutionMode;
 
         public ExperimentSettings(bool detailed, LifecycleThermalSamplingMode? thermalMode, LifecycleThermalExecutionMode? executionMode,
             PassiveMovementOptions? passiveMovement = null,
-            PassiveRadialPoseExecutionMode? passiveRadialPose = GeodesicBiologyRuntime.DefaultPassiveRadialPoseMode)
+            PassiveRadialPoseExecutionMode? passiveRadialPose = GeodesicBiologyRuntime.DefaultPassiveRadialPoseMode,
+            ActiveMovementExecutionMode? activeMovement = ActiveMovementExecutionMode.ReferenceManaged)
         {
             detailedGeodesicProfiling = detailed;
             lifecycleThermalSamplingMode = thermalMode?.ToString() ?? "n/a";
@@ -44,7 +46,12 @@ internal sealed class SimulationStartupProfiles
             passiveMovementParallelBatchSize = passiveMovement?.BatchSize ?? 0;
             passiveMovementMinimumNativeCount = passiveMovement?.MinimumNativeCount ?? 0;
             passiveRadialPoseExecutionMode = passiveRadialPose?.ToString() ?? "n/a";
+            activeMovementExecutionMode = activeMovement?.ToString() ?? "n/a";
         }
+
+        public ActiveMovementExecutionMode ActiveMovement =>
+            activeMovementExecutionMode == nameof(ActiveMovementExecutionMode.OptimizedManaged)
+                ? ActiveMovementExecutionMode.OptimizedManaged : ActiveMovementExecutionMode.ReferenceManaged;
 
         public PassiveRadialPoseExecutionMode PassiveRadialPose => passiveRadialPoseExecutionMode switch
         {

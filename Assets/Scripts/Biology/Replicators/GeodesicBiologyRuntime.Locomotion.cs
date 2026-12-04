@@ -4,11 +4,21 @@ using Unity.Profiling;
 using UnityEngine;
 using static GeodesicPerformanceMarkers;
 
+internal enum ActiveMovementExecutionMode
+{
+    ReferenceManaged = 0,
+    OptimizedManaged = 1
+}
+
 public sealed partial class GeodesicBiologyRuntime
 {
     private static readonly ProfilerMarker ActiveMovementMarker = new ProfilerMarker("GeodesicBiology.ActiveMovement");
     private static readonly ProfilerMarker ActiveSensingMarker = new ProfilerMarker("GeodesicBiology.ActiveMovement.Sensing");
     private static readonly ProfilerMarker ActiveVerticalMarker = new ProfilerMarker("GeodesicBiology.ActiveMovement.Vertical");
+    internal ActiveMovementExecutionMode ActiveMovementMode { get; private set; }
+
+    internal void SetActiveMovementMode(ActiveMovementExecutionMode mode) =>
+        ActiveMovementMode = mode == ActiveMovementExecutionMode.OptimizedManaged ? mode : ActiveMovementExecutionMode.ReferenceManaged;
     private GeodesicLocomotionSettings locomotionSettings = GeodesicLocomotionSettings.Default;
     private ReplicatorSteeringSystem.Settings steeringSettings;
     private float activeMoveSpeed = 4f, amoeboidSpeed = 0.7f, flagellarSpeed = 1.2f;
@@ -51,6 +61,9 @@ public sealed partial class GeodesicBiologyRuntime
         public long PassiveSteps, AmoeboidSteps, FlagellarSteps, AnchoredSteps;
         public long IntegrationSteps, Senses, BoundarySearches, NeighborEvaluations, HabitatObservations;
         public long CellCrossings, VerticalTrials;
+        internal long ActiveReferenceSlots, ActiveOptimizedSlots, ActiveCallbackFallbacks, ActiveExceptionalFallbacks;
+        internal long ActiveEntryRepairs, ActiveZeroSubstepSlots, ActiveSingleSubstepSlots, ActiveMultiSubstepSlots;
+        internal long ActiveVerticalArrivals, ActiveDepthRejections;
         internal PassiveHorizontalWork PassiveHorizontal;
         internal long PassiveRadialFastPaths, PassiveRadialFullPaths, PassiveRadialRepairs;
         public long ActiveSteps => AmoeboidSteps + FlagellarSteps;
@@ -68,6 +81,16 @@ public sealed partial class GeodesicBiologyRuntime
             HabitatObservations += Delta(current.HabitatObservations, previous.HabitatObservations);
             CellCrossings += Delta(current.CellCrossings, previous.CellCrossings);
             VerticalTrials += Delta(current.VerticalTrials, previous.VerticalTrials);
+            ActiveReferenceSlots += Delta(current.ActiveReferenceSlots, previous.ActiveReferenceSlots);
+            ActiveOptimizedSlots += Delta(current.ActiveOptimizedSlots, previous.ActiveOptimizedSlots);
+            ActiveCallbackFallbacks += Delta(current.ActiveCallbackFallbacks, previous.ActiveCallbackFallbacks);
+            ActiveExceptionalFallbacks += Delta(current.ActiveExceptionalFallbacks, previous.ActiveExceptionalFallbacks);
+            ActiveEntryRepairs += Delta(current.ActiveEntryRepairs, previous.ActiveEntryRepairs);
+            ActiveZeroSubstepSlots += Delta(current.ActiveZeroSubstepSlots, previous.ActiveZeroSubstepSlots);
+            ActiveSingleSubstepSlots += Delta(current.ActiveSingleSubstepSlots, previous.ActiveSingleSubstepSlots);
+            ActiveMultiSubstepSlots += Delta(current.ActiveMultiSubstepSlots, previous.ActiveMultiSubstepSlots);
+            ActiveVerticalArrivals += Delta(current.ActiveVerticalArrivals, previous.ActiveVerticalArrivals);
+            ActiveDepthRejections += Delta(current.ActiveDepthRejections, previous.ActiveDepthRejections);
             PassiveHorizontal.AddSince(current.PassiveHorizontal, previous.PassiveHorizontal);
             PassiveRadialFastPaths += Delta(current.PassiveRadialFastPaths, previous.PassiveRadialFastPaths);
             PassiveRadialFullPaths += Delta(current.PassiveRadialFullPaths, previous.PassiveRadialFullPaths);
@@ -86,6 +109,7 @@ public sealed partial class GeodesicBiologyRuntime
             MovementWork snapshot = movementPerformance;
             snapshot.CellCrossings = activeCellCrossings;
             snapshot.VerticalTrials = verticalTrials;
+            snapshot.ActiveDepthRejections = depthBoundaryRejections;
             return snapshot;
         }
     }
@@ -270,6 +294,13 @@ public sealed partial class GeodesicBiologyRuntime
     {
         bool samplesReady = false;
         bool observeMovement = ObserveActiveMovementDiagnostics();
+        bool detailed = DetailedPerformanceEnabled;
+        bool optimize = ActiveMovementMode == ActiveMovementExecutionMode.OptimizedManaged;
+        bool callbackFallback = false;
+#if UNITY_EDITOR
+        callbackFallback = optimize && DiagnosticSteeringObservationOverride != null;
+#endif
+        bool tryFastPath = optimize && !callbackFallback;
         int sampleOffset = PerformanceSampleOffset;
         BeginDetailedTaxisBatch();
         for (int i = 0; i < state.Count; i++)
@@ -279,16 +310,35 @@ public sealed partial class GeodesicBiologyRuntime
             bool sample = IsPerformanceSample(i, sampleOffset);
             int trackedSlot = locomotionSettings.detailedTaxisDiagnostics ? TrackTaxisOrganism(agents[i].DiagnosticId, type) : -1;
             if (!samplesReady) { BeginMovementSamples(); samplesReady = true; }
-            using (ActiveMapping.Measure(sample))
-                if (!EnsureActiveHabitat(i, state)) continue;
-            int cell = state.GeodesicCellIndex[i];
-            EnsurePassiveKinematicState(i, state, worldToLocal);
             ref GeodesicActiveMovementState active = ref state.ActiveMovement[i];
-            if (!ValidActiveMemory(active))
+            bool optimizedSlot;
+            using (ActiveEntry.Measure(sample))
             {
-                float pending = SafeMovementValue(active.pendingSeconds, 0f, 0f, 60f);
-                active = new GeodesicActiveMovementState { pendingSeconds = pending };
-                movementCorrections++;
+                bool validHabitat;
+                bool repaired;
+                using (ActiveMapping.Measure(sample))
+                    validHabitat = EnsureActiveHabitat(i, state, out repaired);
+
+                bool validMemory = validHabitat && ValidActiveMemory(active);
+                optimizedSlot = tryFastPath && validHabitat && !repaired && validMemory && HasValidActiveKinematics(i, state);
+                if (optimizedSlot) movementPerformance.ActiveOptimizedSlots++;
+                else
+                {
+                    movementPerformance.ActiveReferenceSlots++;
+                    if (callbackFallback) movementPerformance.ActiveCallbackFallbacks++;
+                    if (tryFastPath) movementPerformance.ActiveExceptionalFallbacks++;
+                }
+                if (!validHabitat) continue;
+
+                if (!optimizedSlot) repaired |= EnsurePassiveKinematicState(i, state, worldToLocal);
+                if (!validMemory)
+                {
+                    float pending = SafeMovementValue(active.pendingSeconds, 0f, 0f, 60f);
+                    active = new GeodesicActiveMovementState { pendingSeconds = pending };
+                    movementCorrections++;
+                    repaired = true;
+                }
+                if (detailed && repaired) movementPerformance.ActiveEntryRepairs++;
             }
             float remaining = Mathf.Min(elapsed, active.pendingSeconds);
             if (!active.initialized)
@@ -306,11 +356,21 @@ public sealed partial class GeodesicBiologyRuntime
             int step = 0;
             for (; remaining > 1e-6f && step < MaximumKinematicCatchUpSteps; step++)
             {
-                cell = state.GeodesicCellIndex[i];
-                if (!(movementSafeAngles[cell] > 0f))
-                    movementSafeAngles[cell] = Mathf.Max(1e-7f, GetMinimumNeighborSpacingRadians(cell) * 0.2f);
+                int cell = state.GeodesicCellIndex[i];
                 float stepDt = Mathf.Min(remaining, PassiveKinematicsIntervalSeconds);
-                if (speed > 0f) stepDt = Mathf.Min(stepDt, movementSafeAngles[cell] / speed);
+                if (optimizedSlot)
+                {
+                    float safeAngle = movementSafeAngles[cell];
+                    if (!(safeAngle > 0f))
+                        movementSafeAngles[cell] = safeAngle = Mathf.Max(1e-7f, GetMinimumNeighborSpacingRadians(cell) * 0.2f);
+                    if (speed > 0f) stepDt = Mathf.Min(stepDt, safeAngle / speed);
+                }
+                else
+                {
+                    if (!(movementSafeAngles[cell] > 0f))
+                        movementSafeAngles[cell] = Mathf.Max(1e-7f, GetMinimumNeighborSpacingRadians(cell) * 0.2f);
+                    if (speed > 0f) stepDt = Mathf.Min(stepDt, movementSafeAngles[cell] / speed);
+                }
                 bool canReuseObservation;
                 using (ActiveSensingMarker.Auto()) canReuseObservation = SenseActiveHabitat(i, state, stepDt, trackedSlot, observeMovement);
                 using (ActiveVerticalMarker.Auto()) PrepareVerticalExploration(i, state, stepDt, canReuseObservation);
@@ -381,16 +441,39 @@ public sealed partial class GeodesicBiologyRuntime
                 continuousKinematicUpdates++;
             }
             movementPerformance.IntegrationSteps += step;
-            Vector3 normal = state.PassiveDriftDirection[i];
-            Vector3 worldNormal = localToWorld.MultiplyVector(normal).normalized;
-            Vector3 worldTangent = localToWorld.MultiplyVector(state.PassiveDriftTangent[i]).normalized;
-            state.Position[i] = localToWorld.MultiplyPoint3x4(normal * state.PassiveVisualRadius[i]);
-            state.CurrentDirection[i] = worldNormal;
-            state.MoveDirection[i] = state.DesiredMoveDirection[i] = worldTangent;
-            state.Rotation[i] = Quaternion.LookRotation(worldTangent, worldNormal);
-            state.PreferredOceanLayerIndex[i] = state.CurrentOceanLayerIndex[i];
+            if (detailed)
+            {
+                if (step == 0) movementPerformance.ActiveZeroSubstepSlots++;
+                else if (step == 1) movementPerformance.ActiveSingleSubstepSlots++;
+                else movementPerformance.ActiveMultiSubstepSlots++;
+            }
+            using (ActivePose.Measure(sample))
+            {
+                Vector3 normal = state.PassiveDriftDirection[i];
+                Vector3 worldNormal = localToWorld.MultiplyVector(normal).normalized;
+                Vector3 worldTangent = localToWorld.MultiplyVector(state.PassiveDriftTangent[i]).normalized;
+                state.Position[i] = localToWorld.MultiplyPoint3x4(normal * state.PassiveVisualRadius[i]);
+                state.CurrentDirection[i] = worldNormal;
+                state.MoveDirection[i] = state.DesiredMoveDirection[i] = worldTangent;
+                state.Rotation[i] = Quaternion.LookRotation(worldTangent, worldNormal);
+                state.PreferredOceanLayerIndex[i] = state.CurrentOceanLayerIndex[i];
+            }
         }
         EndDetailedTaxisBatch();
+    }
+
+    private static bool HasValidActiveKinematics(int index, ReplicatorPopulationState state)
+    {
+        Vector3 direction = state.PassiveDriftDirection[index];
+        if (!GeodesicBiologyDiagnostics.FinitePosition(direction)) return false;
+        float squaredMagnitude = direction.sqrMagnitude;
+        if (!(squaredMagnitude > 0.9f) || Mathf.Abs(squaredMagnitude - 1f) > 1e-4f) return false;
+
+        Vector3 tangent = state.PassiveDriftTangent[index];
+        float radius = state.PassiveVisualRadius[index];
+        return GeodesicBiologyDiagnostics.FinitePosition(tangent) && tangent.sqrMagnitude > 0.9f
+            && Mathf.Abs(Vector3.Dot(direction, tangent)) <= 1e-4f
+            && float.IsFinite(radius) && radius > 0f;
     }
 
     private static bool ValidActiveMemory(in GeodesicActiveMovementState active) =>
@@ -430,8 +513,9 @@ public sealed partial class GeodesicBiologyRuntime
         movementCorrections++;
     }
 
-    private bool EnsureActiveHabitat(int i, ReplicatorPopulationState state)
+    private bool EnsureActiveHabitat(int i, ReplicatorPopulationState state, out bool repaired)
     {
+        repaired = false;
         int cell = state.GeodesicCellIndex[i], layer = state.CurrentOceanLayerIndex[i];
         if (grid.IsNodeActive(cell, layer)) return true;
         if (cell < 0 || cell >= grid.CellCount || grid.ActiveLayerCountByCell[cell] == 0)
@@ -450,6 +534,7 @@ public sealed partial class GeodesicBiologyRuntime
         }
         state.CurrentOceanLayerIndex[i] = resolved;
         state.ActiveMovement[i] = default;
+        repaired = true;
         movementCorrections++;
         invalidLayerCorrections++;
         return true;
@@ -642,6 +727,7 @@ public sealed partial class GeodesicBiologyRuntime
         }
         if (Mathf.Abs(nextRadius - targetRadius) < 1e-7f)
         {
+            movementPerformance.ActiveVerticalArrivals++;
             active.verticalMoving = false;
             active.verticalObservationPending = true;
             // Freeze the actual arrival experience now, before any later horizontal motion.
@@ -796,6 +882,7 @@ public sealed partial class GeodesicBiologyRuntime
 
     private void ClearLocomotion()
     {
+        SetActiveMovementMode(ActiveMovementExecutionMode.ReferenceManaged);
 #if UNITY_EDITOR
         CollectActiveMovementDiagnostics = false;
 #endif

@@ -10,6 +10,8 @@ internal sealed class GeodesicBenchmarkWorkload
     public static readonly GeodesicBenchmarkWorkload D2Mixed = new("D2_11000", "D2_10000_Mixed", 11000, 10, mixed: true);
     public static readonly GeodesicBenchmarkWorkload D2Stress = new("D2_33000", "D2_30000_Mixed", 33000, 1, mixed: true);
     public static readonly GeodesicBenchmarkWorkload C10000 = new("C10000_Active", "C_10000_Active_Chemotaxis", 10000, 10, activeHeavy: true);
+    public static readonly GeodesicBenchmarkWorkload C10000Detailed =
+        new("C10000_Active_Detailed", C10000.Profile, 10000, 10, detailed: true, activeHeavy: true);
     public static readonly GeodesicBenchmarkWorkload[] Matrix =
     {
         A10000Basic, A10000Detailed, A1000, D2Mixed, D2Stress, C10000
@@ -59,9 +61,10 @@ internal sealed class GeodesicBenchmarkSettings
         public int speedMultiplier;
     }
 
-    public static GeodesicBenchmarkSettings Load(string directory, bool smoke)
+    public static GeodesicBenchmarkSettings Load(string directory, bool smoke, bool headlessScreen = false)
     {
         var settings = new GeodesicBenchmarkSettings();
+        if (headlessScreen) settings.minimumMeasuredRealSeconds = 20;
         string path = Path.Combine(directory, "benchmark-settings.json");
         if (File.Exists(path)) JsonUtility.FromJsonOverwrite(File.ReadAllText(path), settings);
         if (smoke)
@@ -83,7 +86,7 @@ internal sealed class GeodesicBenchmarkSettings
             if (!double.IsFinite(value) || value < 0)
                 throw new InvalidDataException("Benchmark ages, durations and regression limit must be finite and nonnegative.");
         }
-        if (settings.minimumMeasuredRealSeconds < (smoke ? 2 : 60) || (!smoke && settings.targetSimulatedAge < 350) ||
+        if (settings.minimumMeasuredRealSeconds < (smoke ? 2 : headlessScreen ? 20 : 60) || (!smoke && settings.targetSimulatedAge < 350) ||
             settings.maximumCaptureRealSeconds <= settings.warmupRealSeconds + settings.minimumMeasuredRealSeconds ||
             settings.repetitions < 1)
             throw new InvalidDataException("Benchmark measurement minima, timeout or repetition count are invalid.");

@@ -20,6 +20,7 @@ public partial class SimulationStartupController
     private LifecycleThermalExecutionMode lifecycleThermalExecution = GeodesicBiologyRuntime.DefaultLifecycleThermalExecution;
     private PassiveMovementOptions passiveMovement = PassiveMovementOptions.Default;
     private PassiveRadialPoseExecutionMode passiveRadialPose = GeodesicBiologyRuntime.DefaultPassiveRadialPoseMode;
+    private ActiveMovementExecutionMode activeMovement;
     private GUIStyle setupHelpStyle, setupSectionStyle, setupTabStyle, selectedSetupTabStyle;
     private readonly System.Collections.Generic.Dictionary<string, GUIContent> setupLabelContents = new();
     private sealed class SetupNumericEdit
@@ -595,6 +596,11 @@ public partial class SimulationStartupController
             GUILayout.Label("Passive radial/pose execution", setupHelpStyle, GUILayout.Width(240f));
             passiveRadialPose = (PassiveRadialPoseExecutionMode)GUILayout.SelectionGrid(
                 (int)passiveRadialPose, ManagedExecutionNames, 2, buttonStyle, GUILayout.Height(28f));
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Active movement execution", setupHelpStyle, GUILayout.Width(240f));
+            activeMovement = (ActiveMovementExecutionMode)GUILayout.SelectionGrid(
+                (int)activeMovement, ManagedExecutionNames, 2, buttonStyle, GUILayout.Height(28f));
             GUILayout.EndHorizontal();
         }
         SetupBool("Write CSV", ref currentConfig.performanceWriteCsv);

@@ -13,7 +13,15 @@ public sealed class GeodesicFermentationEcologyTests
         public double consumed, assimilated, co2, h2, energy, deathDissolvedCarbon, remainingOrganic, carbonResidual;
         public double meanTemperaturePerformance, meanLocalOrganicC;
     }
-    private static void Save(string name,object report) { string dir=Path.GetFullPath(Path.Combine(Application.dataPath,"../Artifacts/FermentationAudit")); Directory.CreateDirectory(dir); File.WriteAllText(Path.Combine(dir,name+".json"),JsonUtility.ToJson(report,true)); }
+    private static void Save(string name, object report)
+    {
+        string output = Environment.GetEnvironmentVariable("SIMULAVIT_TEST_OUTPUT");
+        string directory = string.IsNullOrEmpty(output)
+            ? Path.GetFullPath(Path.Combine(Application.dataPath, "../Artifacts/FermentationAudit"))
+            : Path.Combine(output, "FermentationAudit");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, name + ".json"), JsonUtility.ToJson(report, true));
+    }
 
     [TestCase(LocomotionType.Anchored)][TestCase(LocomotionType.Amoeboid)][TestCase(LocomotionType.Flagellum)]
     public void FiniteOrganicRichAndOrganicPoorHabitatsUseTheSavedYieldAndActualMovementCosts(LocomotionType phenotype)

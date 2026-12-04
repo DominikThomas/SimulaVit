@@ -1,5 +1,9 @@
 # Geodesic test-suite maintenance
 
+Use the [local Unity test launcher](AUTOMATED_LOCAL_TESTING.md) for ordinary EditMode, PlayMode and Windows Player correctness checks. It reports intentional skips and unselected explicit entries separately. The known river visible-grade issue is identified by its full test name and assertion signature.
+
+The December 4 launcher validation recorded 895 EditMode passes and the known `GeodesicRiverVisibleGradeAuditTests.AuditFindsInteriorRiseWhenBothEndpointsHaveEqualRadius` failure. PlayMode recorded 67 passes and zero failures. The individual skip counts, wall times and raw XML paths are in the [local validation evidence](AUTOMATED_LOCAL_TESTING.md#local-validation--2026-12-04).
+
 ## Baseline and verification status
 
 The EditMode exports are from user runs on 26 November 2026. The original failure ledger preserves the case names and arguments from `SimulaVit.EditModeTests.dll`. The [follow-up failure dispositions](#a-full-world-experiment-context) cover the ten cases remaining after the first repair.

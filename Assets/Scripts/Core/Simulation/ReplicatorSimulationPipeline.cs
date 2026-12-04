@@ -40,6 +40,8 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
     private bool discardNextFrameDelta;
     private int consecutiveClampedFrames;
     private bool warnedSustainedDeltaClamping;
+    internal bool UseBenchmarkFixedStep { get; set; }
+    internal const float BenchmarkStepSeconds = 1f / 30f;
 
     public int SimulationStepsPerFrame => simulationStepsPerFrame;
     public float SimulationSpeedMultiplier => simulationSpeedMultiplier;
@@ -212,12 +214,9 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
         rawRenderedFrameDelta = Time.unscaledDeltaTime;
         frameDeltaTime = rawRenderedFrameDelta;
         simulationSpeedMultiplier = simulationStepsPerFrame;
-        simulationDeltaTime = simulationStepsPerFrame > 0 ? Mathf.Min(rawRenderedFrameDelta, Mathf.Max(0.001f, maximumSimulationStepDeltaSeconds)) : 0f;
-        simulationStepDeltaClamped = simulationDeltaTime + 1e-7f < rawRenderedFrameDelta;
-        frameSimulationDeltaTime = (float)CalculateAuthoritativeFrameAdvance(
-            rawRenderedFrameDelta,
-            simulationSpeedMultiplier,
-            maximumSimulationStepDeltaSeconds);
+        simulationDeltaTime = UseBenchmarkFixedStep ? BenchmarkStepSeconds : Mathf.Min(rawRenderedFrameDelta, Mathf.Max(0.001f, maximumSimulationStepDeltaSeconds));
+        simulationStepDeltaClamped = !UseBenchmarkFixedStep && simulationDeltaTime + 1e-7f < rawRenderedFrameDelta;
+        frameSimulationDeltaTime = (float)((double)simulationDeltaTime * simulationStepsPerFrame);
         simulationStepsExecutedThisFrame = replicatorManager.IsInitializedForSimulation ? simulationStepsPerFrame : 0;
         effectiveSimulationTimeAdvanceThisFrame = frameSimulationDeltaTime;
         if (simulationStepDeltaClamped)

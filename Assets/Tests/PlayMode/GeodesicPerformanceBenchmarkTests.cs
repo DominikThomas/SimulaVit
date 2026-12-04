@@ -19,7 +19,7 @@ using Random = UnityEngine.Random;
 [Category("SimulaVitPerformanceBenchmarks")]
 public sealed class GeodesicPerformanceBenchmarkTests
 {
-    private const string OptIn = "Select this test by name and click Run Selected to start a rendered benchmark.";
+    private const string OptIn = "Select this exact test or use the local benchmark launcher.";
     private const int FrameworkTimeoutMs = int.MaxValue;
     private const PassiveMovementExecutionMode Reference = PassiveMovementExecutionMode.ReferenceManaged;
     private const PassiveMovementExecutionMode Parallel = PassiveMovementExecutionMode.BurstParallel;
@@ -68,6 +68,14 @@ public sealed class GeodesicPerformanceBenchmarkTests
     public IEnumerator RunP2b_FormalAcceptanceCampaign() => Run(nameof(RunP2b_FormalAcceptanceCampaign),
         GeodesicBenchmarkWorkload.Matrix, formal: true, axis: GeodesicBenchmarkAxis.PassiveRadialPose);
 
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP3a_C10000_Basic() => Run(nameof(RunP3a_C10000_Basic),
+        new[] { GeodesicBenchmarkWorkload.C10000 }, axis: GeodesicBenchmarkAxis.ActiveMovement);
+
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP3a_C10000_Detailed() => Run(nameof(RunP3a_C10000_Detailed),
+        new[] { GeodesicBenchmarkWorkload.C10000Detailed }, axis: GeodesicBenchmarkAxis.ActiveMovement);
+
     internal static PassiveMovementExecutionMode[] CaptureOrder(bool includeSequential, int repetition)
     {
         var order = includeSequential ? new[] { Reference, Parallel, PassiveMovementExecutionMode.BurstSequential } : new[] { Reference, Parallel };
@@ -76,15 +84,21 @@ public sealed class GeodesicPerformanceBenchmarkTests
     }
 
     private static SimulationStartupProfiles.ExperimentSettings CaptureExperiments(bool detailed, PassiveMovementExecutionMode backend,
-        PassiveRadialPoseExecutionMode radialPose) =>
+        PassiveRadialPoseExecutionMode radialPose, ActiveMovementExecutionMode activeMovement = ActiveMovementExecutionMode.ReferenceManaged) =>
         new SimulationStartupProfiles.ExperimentSettings(detailed, LifecycleThermalSamplingMode.Optimized,
             LifecycleThermalExecutionMode.OptimizedManaged, new PassiveMovementOptions { Mode = backend, BatchSize = 64, MinimumNativeCount = 0 },
-            radialPose);
+            radialPose, activeMovement);
 
     internal static IEnumerable<SimulationStartupProfiles.ExperimentSettings> CaptureVariants(GeodesicBenchmarkAxis axis,
         bool detailed, bool includeSequential, int repetition)
     {
-        if (axis == GeodesicBenchmarkAxis.PassiveRadialPose)
+        if (axis == GeodesicBenchmarkAxis.ActiveMovement)
+        {
+            var order = new[] { ActiveMovementExecutionMode.ReferenceManaged, ActiveMovementExecutionMode.OptimizedManaged };
+            if (repetition % 2 == 0) Array.Reverse(order);
+            foreach (var active in order) yield return CaptureExperiments(detailed, Parallel, PassiveRadialPoseExecutionMode.OptimizedManaged, active);
+        }
+        else if (axis == GeodesicBenchmarkAxis.PassiveRadialPose)
         {
             var order = new[] { PassiveRadialPoseExecutionMode.ReferenceManaged, PassiveRadialPoseExecutionMode.OptimizedManaged };
             if (repetition % 2 == 0) Array.Reverse(order);
@@ -137,7 +151,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
 
         private sealed class Workload
         {
-            public string profileName;
+            public string profileName, originalProfile;
             public SimulationStartupConfig profile, settings;
         }
 
@@ -152,8 +166,11 @@ public sealed class GeodesicPerformanceBenchmarkTests
         private readonly GeodesicBenchmarkSettings settings;
         private readonly GeodesicBenchmarkReport report;
         private readonly GeodesicBenchmarkAxis axis;
-        private readonly bool smoke, formal;
+        private readonly bool smoke, formal, headless, commandLine;
+        private readonly string measurementEnvironment, timestepPolicy;
+        private int FramesPerWindow => headless ? (smoke ? 30 : 150) : 0;
         private bool ComparesRadialPose => axis == GeodesicBenchmarkAxis.PassiveRadialPose;
+        private bool ComparesActive => axis == GeodesicBenchmarkAxis.ActiveMovement;
         private Workload[] workloads;
         private Result lastResult;
         private GeodesicBenchmarkReport.Capture activeCapture;
@@ -162,6 +179,8 @@ public sealed class GeodesicPerformanceBenchmarkTests
         private PlanetGenerator planet;
         private SimulationPerformanceAnalyzer analyzer;
         private RandomMusicPlayer music;
+        private Camera captureCamera;
+        private int renderedCameraFrames, latestRenderedFrame;
         private Scene previousScene, worldScene;
         private AsyncOperation sceneOperation;
         private AsyncOperation unloadUnusedAssets;
@@ -176,9 +195,22 @@ public sealed class GeodesicPerformanceBenchmarkTests
             this.smoke = smoke;
             this.formal = formal;
             this.axis = axis;
+            measurementEnvironment = GeodesicBenchmarkEnvironment.ParseSelection(Environment.GetEnvironmentVariable(GeodesicBenchmarkEnvironment.PolicyVariable));
+            headless = measurementEnvironment == GeodesicBenchmarkEnvironment.Headless;
+            timestepPolicy = headless ? GeodesicBenchmarkEnvironment.Fixed : GeodesicBenchmarkEnvironment.Adaptive;
             string root = Path.Combine(Application.persistentDataPath, "BenchmarkResults");
-            settings = GeodesicBenchmarkSettings.Load(root, smoke);
-            report = new GeodesicBenchmarkReport(root, entry, definitions, settings, smoke, formal, axis);
+            string output = Environment.GetEnvironmentVariable(GeodesicBenchmarkEnvironment.OutputVariable);
+            commandLine = !string.IsNullOrEmpty(output);
+            settings = GeodesicBenchmarkSettings.Load(root, smoke, headless && !formal);
+            if (ComparesActive)
+            {
+                settings.seed = 283;
+                settings.repetitions = 1;
+                settings.includeBurstSequential = false;
+                settings.workloads = Array.Empty<GeodesicBenchmarkSettings.WorkloadOverride>();
+            }
+            report = new GeodesicBenchmarkReport(commandLine ? output : root, entry, definitions, settings, smoke, formal, axis,
+                measurementEnvironment, timestepPolicy, FramesPerWindow, invocationRoot: commandLine);
             Application.quitting += OnQuitting;
 #if UNITY_EDITOR
             EditorApplication.playModeStateChanged += OnPlayModeChanged;
@@ -188,7 +220,9 @@ public sealed class GeodesicPerformanceBenchmarkTests
 
         public IEnumerable<object> Execute()
         {
-            Require(SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null, "A rendered benchmark requires an active graphics device.");
+            Require(headless == (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null), headless
+                ? "A headless benchmark requires the Null graphics device. Launch with -batchmode -nographics."
+                : "A rendered benchmark requires an active graphics device.");
             Require(BurstCompiler.IsEnabled, "Burst compilation is disabled. Enable Burst before running this benchmark.");
             for (int index = 0; index < definitions.Length; index++)
             {
@@ -205,14 +239,17 @@ public sealed class GeodesicPerformanceBenchmarkTests
                         foreach (object frame in RunCapture(index, repetition, experiments)) yield return frame;
                         results.Add(lastResult);
                     }
-                    Result reference = results.Single(result => ComparesRadialPose
-                        ? result.capture.experiments.PassiveRadialPose == PassiveRadialPoseExecutionMode.ReferenceManaged
-                        : result.capture.experiments.PassiveMovement.Mode == Reference);
+                    Result reference = results.Single(result => axis switch
+                    {
+                        GeodesicBenchmarkAxis.ActiveMovement => result.capture.experiments.ActiveMovement == ActiveMovementExecutionMode.ReferenceManaged,
+                        GeodesicBenchmarkAxis.PassiveRadialPose => result.capture.experiments.PassiveRadialPose == PassiveRadialPoseExecutionMode.ReferenceManaged,
+                        _ => result.capture.experiments.PassiveMovement.Mode == Reference
+                    });
                     foreach (Result candidate in results.Where(result => result != reference))
                     {
                         Require(reference.geometry == candidate.geometry && reference.environment == candidate.environment,
                             $"{definition.Id} repetition {repetition} changed geometry or runtime environment between captures.");
-                        var comparison = GeodesicBenchmarkMeasurements.Compare(reference.measuredRows, candidate.measuredRows, definition, settings, smoke);
+                        var comparison = GeodesicBenchmarkMeasurements.Compare(reference.measuredRows, candidate.measuredRows, definition, settings, smoke, headless, ComparesActive);
                         report.Pair(reference.capture, candidate.capture, comparison);
                     }
                 }
@@ -231,13 +268,17 @@ public sealed class GeodesicPerformanceBenchmarkTests
             string level = definition.Detailed ? "Detailed" : "Basic";
             var backend = experiments.PassiveMovement.Mode;
             var radialPose = experiments.PassiveRadialPose;
-            string variant = ComparesRadialPose ? radialPose.ToString() : backend.ToString();
+            var active = experiments.ActiveMovement;
+            string variant = ComparesActive ? active.ToString() : ComparesRadialPose ? radialPose.ToString() : backend.ToString();
             string stem = FormattableString.Invariant($"{definition.Id}_{variant}_r{repetition:D2}_seed{settings.seed}_{level}");
             var capture = new GeodesicBenchmarkReport.Capture
             {
                 workload = definition.Id, workloadIndex = index + 1, workloadCount = definitions.Length, repetition = repetition,
                 profile = profileName, recordingLevel = level, backend = backend.ToString(), seed = settings.seed, speed = speed,
                 radialPose = radialPose.ToString(),
+                activeMovement = active.ToString(),
+                measurementEnvironment = measurementEnvironment, timestepPolicy = timestepPolicy,
+                framesPerWindow = FramesPerWindow,
                 targetPopulation = definition.TargetPopulation,
                 csvFile = stem + ".csv", configFile = stem + ".config.json", status = "starting", cleanup = "pending",
                 experiments = experiments
@@ -278,8 +319,11 @@ public sealed class GeodesicPerformanceBenchmarkTests
             Require(analyzer != null, "PlanetScene is missing its performance analyzer.");
             ResolveProfiles();
             Workload workload = workloads[index];
+            string startupSavePath = startup.BenchmarkStartupSavePath;
+            string startupSave = ReadOptionalFile(startupSavePath);
             Camera camera = SetCamera();
-            startup.StartBenchmark(workload.profile, workload.settings, workload.profileName, capture.experiments, report.DirectoryPath, stem);
+            startup.StartBenchmark(workload.profile, workload.settings, workload.profileName, capture.experiments, report.DirectoryPath, stem,
+                measurementEnvironment, timestepPolicy, FramesPerWindow);
             while (!startup.StartupComplete)
             {
                 Require(!startup.GenerationFailed, "Planet generation failed. See the startup exception in the Console.");
@@ -287,13 +331,14 @@ public sealed class GeodesicPerformanceBenchmarkTests
                 yield return null;
             }
             CheckDeadline("finishing world generation");
-            Require(manager.IsInitializedForSimulation && manager.enableRendering && planet.HasRuntimeDescriptor && planet.GeodesicTopology != null &&
+            Require(manager.IsInitializedForSimulation && manager.enableRendering != headless && planet.HasRuntimeDescriptor && planet.GeodesicTopology != null &&
                 manager.SimulationSpeedMultiplier == speed && analyzer.ActiveCsvOutputPath != null,
-                "Startup completed without the initialized, rendered Geodesic workload, requested speed or active CSV.");
+                "Startup completed without the initialized Geodesic workload, expected rendering policy, requested speed or active CSV.");
 
-            Require(settings.cameraDistance > planet.MaximumSurfaceRadius, "Benchmark camera distance must clear the generated terrain.");
-            capture.environment = GeodesicBenchmarkEnvironment.Read(camera, manager);
-            Require(capture.environment.gameViewWidth > 0 && capture.environment.gameViewHeight > 0, "The Game View has no render area.");
+            if (headless) DisableRuntimePresentation();
+            else Require(settings.cameraDistance > planet.MaximumSurfaceRadius, "Benchmark camera distance must clear the generated terrain.");
+            capture.environment = GeodesicBenchmarkEnvironment.Read(camera, manager, headless);
+            Require(headless || (capture.environment.gameViewWidth > 0 && capture.environment.gameViewHeight > 0), "The Game View has no render area.");
             capture.startupRealSeconds = Time.realtimeSinceStartupAsDouble - captureStarted;
             capture.csvFile = Path.GetFileName(analyzer.ActiveCsvOutputPath);
             capture.configFile = Path.GetFileName(SimulationStartupController.StartupCaptureSnapshotPath(capture.csvFile));
@@ -309,6 +354,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
 
             int observed = 0, extraWindows = 0;
             double real = 0, firstAge = 0;
+            int measuredRenderStart = 0, measuredFrameStart = 0;
             bool minimaMet = false;
             while (true)
             {
@@ -318,6 +364,8 @@ public sealed class GeodesicPerformanceBenchmarkTests
                 {
                     Require(window.Number == observed + 1 && !analyzer.CsvWriteFailed && capture.environment.MatchesWindow(camera, manager, speed),
                         "A recorder window was lost or the requested scene, speed or environment changed during capture.");
+                    Require(headless || !commandLine || renderedCameraFrames > 0,
+                        "The command-line Editor did not render the benchmark camera. Use a graphical test Player or the interactive Editor.");
                     observed = window.Number;
                     if (window.SimulatedStart >= capture.warmupSimulatedAge && window.RealStart >= analyzer.CaptureStartRealTime + settings.warmupRealSeconds)
                     {
@@ -326,6 +374,8 @@ public sealed class GeodesicPerformanceBenchmarkTests
                         {
                             firstAge = window.SimulatedStart;
                             capture.firstMeasuredWindow = window.Number;
+                            measuredRenderStart = renderedCameraFrames;
+                            measuredFrameStart = Time.frameCount;
                         }
                         capture.lastMeasuredWindow = window.Number;
                         real += window.RealSeconds;
@@ -341,21 +391,36 @@ public sealed class GeodesicPerformanceBenchmarkTests
 
             // Stop the recorder before result parsing or Unity scene teardown enters the frame samples.
             StopRecorder();
-            Require(environment == JsonUtility.ToJson(GeodesicBenchmarkEnvironment.Read(camera, manager)), "The benchmark environment changed before capture ended.");
+            capture.renderedCameraFrames = renderedCameraFrames - measuredRenderStart;
+            Require(headless || !commandLine || capture.renderedCameraFrames >= Math.Max(1, Time.frameCount - measuredFrameStart - 1),
+                "The benchmark camera did not render throughout the measured interval.");
+            Require(environment == JsonUtility.ToJson(GeodesicBenchmarkEnvironment.Read(camera, manager, headless)), "The benchmark environment changed before capture ended.");
             string geometry = SimulationStartupController.ReadGeodesicCaptureGeometry(Path.Combine(report.DirectoryPath, capture.csvFile),
-                workload.settings, workload.profileName, capture.experiments);
+                workload.settings, workload.profileName, capture.experiments, measurementEnvironment, timestepPolicy);
             var rows = ReadCapture();
-            GeodesicBenchmarkMeasurements.CheckBackend(rows, backend, speed, definition.Detailed, radialPose);
+            GeodesicBenchmarkMeasurements.CheckBackend(rows, backend, speed, definition.Detailed, radialPose, active);
             var measured = MeasuredRows(rows);
+            if (headless) GeodesicBenchmarkMeasurements.CheckHeadlessWindows(measured, FramesPerWindow, speed);
             var stats = new GeodesicBenchmarkMeasurements.Statistics(measured);
+            if (ComparesActive)
+                Require(active == ActiveMovementExecutionMode.OptimizedManaged
+                    ? stats.Metrics["active_optimized_slots"] is > 0
+                    : stats.Metrics["active_reference_slots"] is > 0,
+                    "C10000 did not exercise the selected active movement path.");
             Require(stats.Real + 0.00005 * measured.Length >= settings.minimumMeasuredRealSeconds && stats.Steps > 0 && stats.Simulated > 0 &&
                 stats.Metrics["population_avg"] is > 0 && stats.Metrics["passive_horizontal_due_inputs"] is > 0 &&
                 stats.Metrics["simulation_ms_per_step"] is > 0,
                 "The finalized CSV has no usable simulation, population, or horizontal backend work in the measurement range.");
+            Require(!headless || stats.Metrics["lifecycle_ms_per_step"] is > 0,
+                "Headless capture did not record lifecycle CPU work.");
             LogCapture($"capture complete. Flushed {rows.Count} CSV windows");
             capture.status = "captured";
             report.Finish(capture, stats);
             foreach (object frame in ReleaseWorld()) yield return frame;
+            var profiles = new SimulationStartupProfiles(Application.persistentDataPath);
+            profiles.Load(workload.profileName, workload.profile, out _, out string profileAfterCapture);
+            capture.startupFilesPreserved = profileAfterCapture == workload.originalProfile && ReadOptionalFile(startupSavePath) == startupSave;
+            Require(capture.startupFilesPreserved, "A saved startup file changed during the benchmark.");
             capture.status = "completed";
             report.RefreshCapture(capture);
             lastResult = new Result { capture = capture, measuredRows = measured, geometry = geometry, environment = environment };
@@ -394,24 +459,62 @@ public sealed class GeodesicPerformanceBenchmarkTests
                 Require(resolved.gridType == PlanetGridType.GeodesicIcosphere, $"Profile '{name}' must use Geodesic Icosphere.");
                 SimulationStartupProfiles.WriteNewJson(Path.Combine(report.DirectoryPath, definition.Id + ".resolved.json"),
                     SimulationStartupController.SerializeSavedConfig(resolved, prettyPrint: true));
-                workloads[i] = new Workload { profileName = name, profile = source, settings = resolved };
+                workloads[i] = new Workload { profileName = name, originalProfile = original, profile = source, settings = resolved };
             }
         }
 
         private int CaptureSpeed(GeodesicBenchmarkWorkload definition, int speedOverride) =>
             !ComparesRadialPose && speedOverride > 0 ? speedOverride : definition.Speed;
 
+        private static string ReadOptionalFile(string path) => File.Exists(path) ? File.ReadAllText(path) : null;
+
         private Camera SetCamera()
         {
             Camera camera = Camera.main;
             Require(camera != null && camera.gameObject.scene == worldScene && camera.isActiveAndEnabled && camera.targetTexture == null &&
-                Camera.allCamerasCount == 1, "PlanetScene requires one enabled main camera rendering to the Game View.");
+                Camera.allCamerasCount == 1, "PlanetScene requires one enabled main camera.");
             var orbit = camera.GetComponent<CameraRotation>();
             if (orbit != null) orbit.enabled = false;
             Vector3 center = planet.transform.position;
             Vector3 offset = Quaternion.Euler(settings.cameraPitch, settings.cameraYaw, 0) * Vector3.back * settings.cameraDistance;
             camera.transform.SetPositionAndRotation(center + offset, Quaternion.LookRotation(-offset, Vector3.up));
+            if (headless) camera.enabled = false;
+            else if (commandLine)
+            {
+                captureCamera = camera;
+                renderedCameraFrames = 0;
+                latestRenderedFrame = -1;
+                RenderPipelineManager.endCameraRendering += CountSrpCameraFrame;
+                Camera.onPostRender += CountCameraFrame;
+            }
             return camera;
+        }
+
+        private void DisableRuntimePresentation()
+        {
+            foreach (GameObject root in worldScene.GetRootGameObjects())
+            {
+                foreach (var component in root.GetComponentsInChildren<Behaviour>(true))
+                    if (component is GeodesicOceanFe2Visual or GeodesicOceanSedimentVisual or VentVisualizer or
+                        UnderwaterVolumeController or SimulationSpeedController or PlanetCellInspectorController or GeodesicCellPicker)
+                        component.enabled = false;
+            }
+        }
+
+        private void CountSrpCameraFrame(ScriptableRenderContext context, Camera camera) => CountCameraFrame(camera);
+
+        private void CountCameraFrame(Camera camera)
+        {
+            if (camera != captureCamera || latestRenderedFrame == Time.frameCount) return;
+            latestRenderedFrame = Time.frameCount;
+            renderedCameraFrames++;
+        }
+
+        private void StopCountingCameraFrames()
+        {
+            RenderPipelineManager.endCameraRendering -= CountSrpCameraFrame;
+            Camera.onPostRender -= CountCameraFrame;
+            captureCamera = null;
         }
 
         private void CheckDeadline(string phase)
@@ -448,6 +551,12 @@ public sealed class GeodesicPerformanceBenchmarkTests
             if (scene.path != ScenePath || mode != LoadSceneMode.Additive) return;
             worldScene = scene;
             SceneManager.SetActiveScene(scene);
+            if (headless)
+            {
+                // This presentation component uses the global Unity random stream and depends on audio playback.
+                music = Object.FindFirstObjectByType<RandomMusicPlayer>();
+                if (music != null) music.enabled = false;
+            }
         }
 
         private void FindWorldObjects()
@@ -470,6 +579,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
 
         private IEnumerable<object> ReleaseWorld()
         {
+            StopCountingCameraFrames();
             double deadline = Time.realtimeSinceStartupAsDouble + 120;
             if (sceneOperation != null && !unloading)
             {
@@ -572,6 +682,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
 
         public void Unsubscribe()
         {
+            StopCountingCameraFrames();
             SceneManager.sceneLoaded -= OnSceneLoaded;
             Application.quitting -= OnQuitting;
 #if UNITY_EDITOR
@@ -614,7 +725,8 @@ public sealed class GeodesicPerformanceBenchmarkTests
         }
 #endif
 
-        private string CaptureVariant => ComparesRadialPose ? activeCapture.radialPose : activeCapture.backend;
+        private string CaptureVariant => ComparesActive ? activeCapture.activeMovement
+            : ComparesRadialPose ? activeCapture.radialPose : activeCapture.backend;
 
         private void LogCapture(string message) => Debug.Log($"{Tag} {activeCapture.workloadIndex}/{activeCapture.workloadCount} {activeCapture.workload} " +
             $"{CaptureVariant} repetition {activeCapture.repetition} {message}. Output {report.DirectoryPath}");

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
@@ -234,6 +235,10 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
     [Test]
     public void ManagedModesMatchOrderedLifecycleAcrossVariableSteps() => CompareOrderedLifecycleAcrossVariableSteps(null);
 
+    [Test]
+    public void ActiveModesMatchReactionsAndOrderedLifecycle() =>
+        CompareOrderedLifecycleAcrossVariableSteps(null, compareActive: true);
+
     [TestCase(1)]
     [TestCase(2)]
     [TestCase(3)]
@@ -256,7 +261,8 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         CompareOrderedLifecycleAcrossVariableSteps((PassiveMovementExecutionMode)executionMode, compareRadialPose: true);
     }
 
-    private static void CompareOrderedLifecycleAcrossVariableSteps(PassiveMovementExecutionMode? passiveMode, bool compareRadialPose = false)
+    private static void CompareOrderedLifecycleAcrossVariableSteps(PassiveMovementExecutionMode? passiveMode,
+        bool compareRadialPose = false, bool compareActive = false)
     {
         using var reference = new Fixture(1d, 1d, withVents: true);
         using var optimized = new Fixture(1d, 1d, withVents: true);
@@ -265,6 +271,7 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         reference.SetRadialPoseMode(PassiveRadialPoseExecutionMode.ReferenceManaged);
         optimized.SetRadialPoseMode(compareRadialPose
             ? PassiveRadialPoseExecutionMode.OptimizedManaged : PassiveRadialPoseExecutionMode.ReferenceManaged);
+        if (compareActive) optimized.SetActiveMode(ActiveMovementExecutionMode.OptimizedManaged);
         var settings = GeodesicBiologyTemperatureSettings.Default;
         settings.HeatExposureDeathSeconds = .0625f;
         settings.ReplicationMinEfficiency = .75f;
@@ -274,7 +281,7 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         for (int i = 0; i < fixtures.Length; i++)
         {
             var f = fixtures[i];
-            f.EnableThermalExecution(passiveMode.HasValue || i != 0);
+            f.EnableThermalExecution(compareActive || passiveMode.HasValue || i != 0);
             f.SetThermalMode(optimized: true);
             f.PublishVentSource(130f);
             f.SeedInventory(GeodesicOceanResource.CO2, 1, 1d);
@@ -321,6 +328,8 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
             Assert.That(f.ReadLifecycleTemperature(2), Is.EqualTo(movedTemperature));
             Assert.That(f.ThermalWork.CacheMisses, Is.EqualTo(work.CacheMisses + 1));
             Assert.That(f.ThermalWork.CacheHits, Is.EqualTo(work.CacheHits + 1));
+            if (compareActive)
+                f.State.Locomotion[1] = LocomotionType.Flagellum;
         }
         int step = 1;
         AssertLifecycleStateMatches(reference, optimized, passiveMode, step, .0625f);
@@ -333,6 +342,7 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
                 if (cap == 3) Assert.That(f.State.Count, Is.EqualTo(3), "At capacity the gated reproduction does not create a daughter.");
             }
             AssertLifecycleStateMatches(reference, optimized, passiveMode, ++step, dt);
+            if (compareActive) AssertActiveStateBits(reference.State, optimized.State);
         }
         for (int i = 0; i < fixtures.Length; i++)
         {
@@ -345,9 +355,131 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
             AssertPassiveBackend(reference.PassiveWork, passiveMode.Value);
             Assert.That(optimized.NextLifecycleRandomValues(), Is.EqualTo(reference.NextLifecycleRandomValues()));
         }
+        if (compareActive)
+        {
+            Assert.That(optimized.ActiveWork.ActiveOptimizedSlots, Is.Positive);
+            Assert.That(optimized.NextLifecycleRandomValues(), Is.EqualTo(reference.NextLifecycleRandomValues()));
+        }
+    }
+
+    [TestCase(true, true)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    public void ActiveModesMatchPackedMovementAcrossEvents(bool chemotaxis, bool metabolism)
+    {
+        using var reference = new Fixture(1d, 1d, withVents: true);
+        using var optimized = new Fixture(1d, 1d, withVents: true);
+        optimized.SetActiveMode(ActiveMovementExecutionMode.OptimizedManaged);
+        foreach (var f in new[] { reference, optimized })
+            f.PrepareActiveMovementCases(chemotaxis, metabolism);
+
+        foreach (float dt in new[] { 0f, .000001f, .099999f, .025f, .275f, .1f, .25f, .25f })
+        {
+            foreach (var f in new[] { reference, optimized })
+            {
+                if (dt == .275f)
+                {
+                    f.TransformPlanet();
+                    f.PublishTemperature(320f, 275f);
+                    f.SeedInventory(GeodesicOceanResource.H2, 1, -1d);
+                }
+                f.Move(dt);
+            }
+            AssertActiveStateBits(reference.State, optimized.State);
+        }
+        var expected = reference.ActiveWork;
+        var work = optimized.ActiveWork;
+        Assert.That(work.ActiveOptimizedSlots, Is.Positive);
+        Assert.That(work.ActiveExceptionalFallbacks, Is.Positive);
+        Assert.That(work.ActiveEntryRepairs, Is.Positive);
+        Assert.That(work.ActiveZeroSubstepSlots, Is.Positive);
+        Assert.That(work.ActiveMultiSubstepSlots, Is.Positive);
+        Assert.That(work.ActiveSingleSubstepSlots, Is.Positive);
+        Assert.That(work.CellCrossings, Is.Positive);
+        Assert.That(optimized.ActiveCounter("landBoundaryRejections"), Is.Positive);
+        Assert.That(work.ActiveDepthRejections, Is.Positive);
+        Assert.That(work.Senses, Is.Positive);
+        Assert.That(work.Senses, Is.LessThan(work.IntegrationSteps));
+        Assert.That(work.VerticalTrials, Is.Positive);
+        Assert.That(work.ActiveVerticalArrivals, Is.Positive);
+        Assert.That(optimized.ActiveCounter("activeLayerTransitions"), Is.Positive);
+        Assert.That(optimized.ActiveCounter("energyLimitedSteps"), Is.Positive);
+        Assert.That((work.IntegrationSteps, work.Senses, work.HabitatObservations, work.CellCrossings,
+                work.VerticalTrials, work.ActiveVerticalArrivals, work.ActiveDepthRejections),
+            Is.EqualTo((expected.IntegrationSteps, expected.Senses, expected.HabitatObservations, expected.CellCrossings,
+                expected.VerticalTrials, expected.ActiveVerticalArrivals, expected.ActiveDepthRejections)));
+    }
+
+    private static void AssertActiveStateBits(ReplicatorPopulationState reference, ReplicatorPopulationState candidate)
+    {
+        Assert.That(candidate.Count, Is.EqualTo(reference.Count));
+        for (int i = 0; i < reference.Count; i++)
+        {
+            string slot = $"active replay slot {i}";
+            Assert.That(candidate.GeodesicCellIndex[i], Is.EqualTo(reference.GeodesicCellIndex[i]), slot);
+            Assert.That(candidate.CurrentOceanLayerIndex[i], Is.EqualTo(reference.CurrentOceanLayerIndex[i]), slot);
+            Assert.That(candidate.PreferredOceanLayerIndex[i], Is.EqualTo(reference.PreferredOceanLayerIndex[i]), slot);
+            Assert.That(candidate.Locomotion[i], Is.EqualTo(reference.Locomotion[i]), slot);
+            AssertBits(candidate.ActiveMovement[i], reference.ActiveMovement[i], $"{slot} memory");
+            AssertBits(candidate.Position[i], reference.Position[i], $"{slot} position");
+            AssertBits(candidate.Rotation[i], reference.Rotation[i], $"{slot} rotation");
+            AssertBits(candidate.CurrentDirection[i], reference.CurrentDirection[i], $"{slot} direction");
+            AssertBits(candidate.MoveDirection[i], reference.MoveDirection[i], $"{slot} heading");
+            AssertBits(candidate.DesiredMoveDirection[i], reference.DesiredMoveDirection[i], $"{slot} desired heading");
+            AssertBits(candidate.PassiveDriftDirection[i], reference.PassiveDriftDirection[i], $"{slot} local direction");
+            AssertBits(candidate.PassiveDriftTangent[i], reference.PassiveDriftTangent[i], $"{slot} local tangent");
+            AssertBits(candidate.PassiveVisualRadius[i], reference.PassiveVisualRadius[i], $"{slot} radius");
+            AssertBits(candidate.Energy[i], reference.Energy[i], $"{slot} energy");
+            AssertBits(candidate.TumbleProbability[i], reference.TumbleProbability[i], $"{slot} hazard");
+            AssertBits(candidate.LastHabitatValue[i], reference.LastHabitatValue[i], $"{slot} habitat value");
+        }
+    }
+
+    private static void AssertBits(object candidate, object reference, string label)
+    {
+        if (candidate is float single)
+            Assert.That(BitConverter.SingleToInt32Bits(single), Is.EqualTo(BitConverter.SingleToInt32Bits((float)reference)), label);
+        else if (candidate is double number)
+            Assert.That(BitConverter.DoubleToInt64Bits(number), Is.EqualTo(BitConverter.DoubleToInt64Bits((double)reference)), label);
+        else if (candidate.GetType().IsPrimitive)
+            Assert.That(candidate, Is.EqualTo(reference), label);
+        else
+            foreach (var field in candidate.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public))
+                AssertBits(field.GetValue(candidate), field.GetValue(reference), label + "." + field.Name);
     }
 
 #if UNITY_EDITOR
+    [Test]
+    public void ActiveCallbackFallbackObservesEarlierPoseAndChangesLaterSlot()
+    {
+        using var reference = new Fixture(1d, 1d, withVents: true);
+        using var optimized = new Fixture(1d, 1d, withVents: true);
+        optimized.SetActiveMode(ActiveMovementExecutionMode.OptimizedManaged);
+        foreach (var f in new[] { reference, optimized })
+        {
+            f.PrepareActiveMovementCases(true, true);
+            Vector3 priorPose = f.State.Position[0];
+            var observed = new List<int>();
+            f.SetSteeringOverride((slot, state, observation) =>
+            {
+                observed.Add(slot);
+                if (slot == 0) state.Energy[1] = 0f;
+                if (slot == 1)
+                {
+                    Assert.That(state.Position[0], Is.Not.EqualTo(priorPose));
+                    Assert.That(state.Energy[1], Is.Zero);
+                }
+                return observation;
+            });
+            f.Move(.1f);
+            Assert.That(observed.Take(2), Is.EqualTo(new[] { 0, 1 }));
+        }
+        AssertActiveStateBits(reference.State, optimized.State);
+        Assert.That(optimized.ActiveWork.ActiveCallbackFallbacks, Is.Positive);
+        Assert.That(optimized.ActiveWork.ActiveOptimizedSlots, Is.Zero);
+        Assert.That(optimized.ActiveWork.ActiveReferenceSlots, Is.EqualTo(reference.ActiveWork.ActiveReferenceSlots));
+    }
+
     [TestCase(0)]
     [TestCase(1)]
     [TestCase(2)]
@@ -582,6 +714,68 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
             runtime.SetPassiveMovementOptions(new PassiveMovementOptions { Mode = mode });
 
         public void SetRadialPoseMode(PassiveRadialPoseExecutionMode mode) => runtime.SetPassiveRadialPoseMode(mode);
+        public void SetActiveMode(ActiveMovementExecutionMode mode) => runtime.SetActiveMovementMode(mode);
+        public GeodesicBiologyRuntime.MovementWork ActiveWork => runtime.MovementPerformance;
+        public long ActiveCounter(string name) => (long)Get(runtime, name);
+        public void Move(float dt) => Invoke(runtime, "RunGeodesicMovement", dt, agents, State);
+
+        public void PrepareActiveMovementCases(bool chemotaxis, bool metabolism)
+        {
+            runtime.DetailedPerformanceEnabled = true;
+            var settings = GeodesicLocomotionSettings.Default;
+            settings.verticalSpeedMetersPerSecond = 1000f;
+            runtime.SetLocomotionSettings(settings, new ReplicatorSteeringSystem.Settings
+            {
+                ActiveMovementMetabolismSuitabilityEnabled = metabolism,
+                AmoeboidSenseInterval = .2f, FlagellumSenseInterval = .3f,
+                MovementSuitabilityImprovementThreshold = .05f, MovementSuitabilityWorseningThreshold = .05f
+            }, 4f, .7f, 1.2f, .5f, 1.5f, 0f, 0f, 0f, false, 0f);
+            runtime.SetChemotaxisABContext(chemotaxis, false, 0d);
+            Set(runtime, "movementHydrogenCo2", .002f);
+            Set(runtime, "movementHydrogenH2", .002f);
+            Set(runtime, "movementSulfurCO2", .002f);
+            Set(runtime, "movementSulfurH2S", .002f);
+            Set(runtime, "sulfurActivity", 1f);
+            Set(runtime, "fermentationNeed", .002f);
+            foreach (var resource in new[] { GeodesicOceanResource.CO2, GeodesicOceanResource.H2, GeodesicOceanResource.H2S, GeodesicOceanResource.OrganicC })
+                SeedInventory(resource, 1, 1d);
+
+            var topology = grid.SourceTopology;
+            int shallow = topology.Neighbors6[2];
+            grid.ActiveLayerCountByCell[shallow] = 1;
+            Vector3 center = topology.CellDirections[0];
+            for (int i = 0; i < 10; i++)
+            {
+                AddVentAgent(WorldCellPosition(0, 1));
+                State.Locomotion[i] = i == 9 ? LocomotionType.PassiveDrift : i % 2 == 0 ? LocomotionType.Flagellum : LocomotionType.Amoeboid;
+                State.Metabolism[i] = i switch
+                {
+                    1 => MetabolismType.SulfurChemosynthesis,
+                    2 => MetabolismType.Fermentation,
+                    3 => MetabolismType.Methanotrophy,
+                    _ => MetabolismType.Hydrogenotrophy
+                };
+                int target = i switch { 0 => NeighborCell, 1 => topology.Neighbors6[0], 2 => shallow, _ => 0 };
+                Vector3 targetDirection = topology.CellDirections[target];
+                Vector3 direction = i < 3 ? Vector3.Slerp(center, targetDirection, .49999f) : center;
+                Vector3 tangent = i < 3 ? Vector3.ProjectOnPlane(targetDirection, direction).normalized
+                    : GeodesicBiologyRuntime.CreateInitialPassiveTangent(center, 9u);
+                int node = grid.GetNodeIndex(0, 1);
+                float radius = i == 4 ? grid.LayerOuterRadius[node] : grid.LayerCenterRadius[node];
+                State.Position[i] = root.transform.TransformPoint(direction * radius);
+                State.PassiveDriftDirection[i] = i == 3 ? Vector3.zero : direction;
+                State.PassiveDriftTangent[i] = i == 3 ? new Vector3(float.NaN, 0f, 0f) : tangent;
+                State.PassiveVisualRadius[i] = i == 3 ? float.PositiveInfinity : radius;
+                State.ActiveMovement[i] = new GeodesicActiveMovementState
+                {
+                    initialized = true, desiredTangentLocal = tangent, verticalCountdown = i == 4 ? 0f : 20f,
+                    verticalDirection = -1, verticalTargetLayer = 1, verticalMoving = i == 5,
+                    pendingSeconds = i == 6 ? float.NaN : 0f
+                };
+            }
+            State.CurrentOceanLayerIndex[7] = 99;
+            State.Energy[8] = .00001f;
+        }
         public long RadialPoseRepairs => runtime.MovementPerformance.PassiveRadialRepairs;
         public (int Reproduction, int TemperatureMutation) NextLifecycleRandomValues() =>
             (((System.Random)Get(runtime, "reproductionRandom")).Next(), ((System.Random)Get(runtime, "temperatureMutationRandom")).Next());

@@ -52,12 +52,15 @@ In **New Game → Advanced → Performance recording**, configure the existing s
 | Passive movement execution (Geodesic) | Burst Parallel |
 | Native minimum eligible count / parallel batch size | 0 / 64 |
 | Passive radial/pose execution (Geodesic) | Optimized Managed |
+| Active movement execution (Geodesic) | Reference Managed |
 | Write CSV | On |
 | Log periodic summaries to Console | Off |
 | Summary interval (real seconds) | 5 seconds, minimum 1 |
 | Append timestamp to CSV filename | On |
 
 Startup saves the basic recording options with the other settings. The detailed toggle appears when recording is enabled for a Geodesic world and applies to this session. **Reset Advanced to Defaults** restores the recording options. **Start** and **Start Paused** begin a fresh capture once the world is ready. The runtime **Esc** menu displays the active CSV path and can copy it to the clipboard. Returning to the main menu stops recording and flushes the completed samples. [Performance recording and CSV details](GeodesicPerformanceBaseline.md) · [Detailed attribution and capture modes](GEODESIC_PERFORMANCE_BENCHMARKS.md#profiling-modes-and-overhead)
+
+**Active movement execution** is an independent session experiment. The named-profile experiment opt-ins include its selected mode. Missing or unknown metadata and Reset Defaults resolve to Reference Managed. The capture configuration records the selected mode. The CSV records actual reference and optimized work and any fallback. [P3a managed experiment](GeodesicActiveManagedExperiment.md)
 
 **Lifecycle thermal sampling** selects **Reference** or **Optimized** for the next Geodesic world. **Lifecycle thermal execution** independently selects **Reference Managed** or **Optimized Managed**. Both remain available with recording off. **Passive movement execution** also appears with recording off and selects **Reference Managed**, **Staged Managed**, **Burst Sequential** or **Burst Parallel**. Native modes expose the minimum eligible count (0 requests native whenever available). Burst Parallel exposes the parallel batch size. **Reset Advanced to Defaults** restores the table defaults. **Reset Defaults** applies to normal setup settings. [Lifecycle thermal sampling](GeodesicLifecycleThermalOptimization.md) · [Managed thermal execution](GeodesicLifecycleThermalManagedExperiment.md) · [Passive movement experiment](GeodesicPassiveHorizontalExperiment.md)
 

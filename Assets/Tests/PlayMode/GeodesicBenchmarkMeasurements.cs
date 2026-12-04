@@ -20,6 +20,8 @@ internal static class GeodesicBenchmarkMeasurements
         ("radial_pose_ms_per_step", "GeodesicBiology.PassiveMovement.VisualTarget_avg_ms"),
         ("passive_vertical_events_ms_per_step", "GeodesicBiology.PassiveMovement.VerticalEvents_avg_ms"),
         ("active_ms_per_step", "active_movement_including_sensing_avg_ms"),
+        ("active_sensing_ms_per_step", "GeodesicBiology.ActiveMovement.Sensing_avg_ms"),
+        ("active_vertical_ms_per_step", "GeodesicBiology.ActiveMovement.Vertical_avg_ms"),
         ("lifecycle_ms_per_step", "biology_lifecycle_and_founders_avg_ms"),
         ("reactions_ms_per_step", "biology_reactions_including_competition_avg_ms"),
         ("abiotic_chemistry_ms_per_step", "abiotic_chemistry_avg_ms"),
@@ -27,7 +29,11 @@ internal static class GeodesicBenchmarkMeasurements
     };
     private static readonly string[] WorkCounters =
     {
-        "lifecycle_births", "lifecycle_deaths", "active_organism_steps", "active_senses", "active_integration_steps",
+        "lifecycle_births", "lifecycle_deaths", "active_organism_steps", "active_senses", "active_integration_steps", "active_vertical_trials",
+        "active_habitat_observations", "active_boundary_searches", "active_neighbor_evaluations", "active_cell_crossings",
+        "active_reference_slots", "active_optimized_slots", "active_callback_fallbacks", "active_exceptional_fallbacks",
+        "active_vertical_arrivals", "active_depth_rejections", "active_entry_repairs",
+        "active_zero_substep_slots", "active_single_substep_slots", "active_multi_substep_slots",
         "chemistry_ticks", "chemistry_candidates_processed", "chemistry_nodes_processed", "predation_searches",
         "predation_candidates_examined", "predation_capture_attempts", "predation_captures", "lifecycle_thermal_evaluated",
         "lifecycle_thermal_captured_prey_bypassed", "lifecycle_thermal_cache_hits_sampled", "lifecycle_thermal_cache_misses_sampled",
@@ -105,7 +111,7 @@ internal static class GeodesicBenchmarkMeasurements
     }
 
     public static void CheckBackend(List<Row> rows, PassiveMovementExecutionMode backend, int speed, bool detailed,
-        PassiveRadialPoseExecutionMode radialPose)
+        PassiveRadialPoseExecutionMode radialPose, ActiveMovementExecutionMode active)
     {
         string expected = backend switch
         {
@@ -121,6 +127,7 @@ internal static class GeodesicBenchmarkMeasurements
             double batches = row.Required(PassiveHorizontal + expected);
             if (row.Text("passive_movement_execution_mode") != backend.ToString() ||
                 row.Text("passive_radial_pose_execution_mode") != radialPose.ToString() ||
+                row.Text("active_movement_execution_mode") != active.ToString() ||
                 row.Text("lifecycle_thermal_sampling_mode") != nameof(LifecycleThermalSamplingMode.Optimized) ||
                 row.Text("lifecycle_thermal_execution_mode") != nameof(LifecycleThermalExecutionMode.OptimizedManaged) ||
                 row.Required("passive_movement_parallel_batch_size") != 64 || row.Required("passive_movement_minimum_native_count") != 0 ||
@@ -132,6 +139,12 @@ internal static class GeodesicBenchmarkMeasurements
                 row.Required(PassiveHorizontal + "staged_fallback_batches") != 0 ||
                 batchColumns.Any(column => column != expected && row.Required(PassiveHorizontal + column) != 0))
                 throw new InvalidDataException($"Unexpected {backend} batch, incomplete work or fallback in window {row.Number}.");
+            double referenceSlots = row.Required("active_reference_slots"), optimizedSlots = row.Required("active_optimized_slots");
+            double callbackFallbacks = row.Required("active_callback_fallbacks"), exceptionalFallbacks = row.Required("active_exceptional_fallbacks");
+            if (referenceSlots < 0 || optimizedSlots < 0 || callbackFallbacks != 0 ||
+                (active == ActiveMovementExecutionMode.ReferenceManaged && (optimizedSlots != 0 || exceptionalFallbacks != 0)) ||
+                (active == ActiveMovementExecutionMode.OptimizedManaged && exceptionalFallbacks != referenceSlots))
+                throw new InvalidDataException($"Unexpected active movement execution or fallback in window {row.Number}.");
             if (detailed)
             {
                 double updates = row.Required("passive_radial_pose_updates");
@@ -143,6 +156,17 @@ internal static class GeodesicBenchmarkMeasurements
                     throw new InvalidDataException($"Unexpected {radialPose} work counts in window {row.Number}.");
             }
         }
+    }
+
+    public static void CheckHeadlessWindows(Row[] rows, int frames, int stepsPerFrame)
+    {
+        if (rows.Length < 2 || rows.Any(row => row.Text("benchmark_environment") != GeodesicBenchmarkEnvironment.Headless ||
+            row.Text("benchmark_timestep_policy") != GeodesicBenchmarkEnvironment.Fixed || row.Frames != frames ||
+            row.Steps != frames * stepsPerFrame || Math.Abs(row.Simulated - row.Steps * (double)ReplicatorSimulationPipeline.BenchmarkStepSeconds) > 0.00006))
+            throw new InvalidDataException("Headless recording did not contain complete fixed-step windows.");
+        if (rows[^1].Required("end_transport_ticks") <= rows[0].Required("end_transport_ticks") ||
+            rows[^1].Required("end_thermal_integrated_seconds") <= rows[0].Required("end_thermal_integrated_seconds"))
+            throw new InvalidDataException("Headless ocean transport or temperature did not advance through the measured windows.");
     }
 
     internal sealed class Statistics
@@ -191,6 +215,19 @@ internal static class GeodesicBenchmarkMeasurements
             Metrics["active_locomotion_share"] = Share(Metrics, Locomotions, "amoeboid_avg") + Share(Metrics, Locomotions, "flagellar_avg");
             foreach (var stage in StageCosts) Metrics[stage.Metric] = Ratio(Total(stage.Column, row => row.Frames), Steps);
             foreach (string column in WorkCounters) Metrics[column] = Total(column, _ => 1);
+            double? activeMs = Metrics["active_ms_per_step"] * Steps;
+            Metrics["active_ms_per_simulated_second"] = Ratio(activeMs, Simulated);
+            Metrics["active_us_per_organism_step"] = Ratio(activeMs * 1000, Metrics["active_organism_steps"].GetValueOrDefault());
+            Metrics["active_us_per_integration_substep"] = Ratio(activeMs * 1000, Metrics["active_integration_steps"].GetValueOrDefault());
+            if (rows[0].Columns.Contains("end_transport_ticks"))
+            {
+                Metrics["end_transport_ticks"] = rows[^1].Required("end_transport_ticks");
+                Metrics["end_thermal_integrated_seconds"] = rows[^1].Required("end_thermal_integrated_seconds");
+            }
+            Metrics["radial_pose_us_per_update"] = Ratio(Metrics["radial_pose_ms_per_step"] * Steps * 1000,
+                Metrics["passive_radial_pose_updates"].GetValueOrDefault());
+            Metrics["horizontal_us_per_due_input"] = Ratio(Metrics["horizontal_ms_per_step"] * Steps * 1000,
+                Metrics[PassiveHorizontal + "due_inputs"].GetValueOrDefault());
             foreach (string field in new[] { "staging_capacity", "native_staging_bytes", "slot_map_bytes", "world_mirror_bytes", "world_setup_ms", "first_native_dispatch_ms" })
                 Metrics[PassiveHorizontal + field + "_max"] = rows.Max(row => row.Value(PassiveHorizontal + field));
 
@@ -233,28 +270,29 @@ internal static class GeodesicBenchmarkMeasurements
     }
 
     public static Comparison Compare(Row[] reference, Row[] candidate, GeodesicBenchmarkWorkload workload,
-        GeodesicBenchmarkSettings settings, bool smoke)
+        GeodesicBenchmarkSettings settings, bool smoke, bool headless = false, bool activeExperiment = false)
     {
         if (!smoke)
         {
             Comparison best = null;
-            foreach (Row[] a in QualifiedSpans(reference, workload))
-            foreach (Row[] b in QualifiedSpans(candidate, workload))
+            foreach (Row[] a in QualifiedSpans(reference, workload, activeExperiment))
+            foreach (Row[] b in QualifiedSpans(candidate, workload, activeExperiment))
             {
                 if (a[0].Start >= b[b.Length - 1].End || b[0].Start >= a[a.Length - 1].End) continue;
-                Comparison match = CompareSpan(a, b, settings, false);
+                Comparison match = CompareSpan(a, b, settings, false, headless, activeExperiment);
                 if (match.Qualification == "matched" && (best == null ||
                     Math.Min(match.Reference.Real, match.Candidate.Real) > Math.Min(best.Reference.Real, best.Candidate.Real)))
                     best = match;
             }
             if (best != null) return best;
         }
-        var all = CompareSpan(reference, candidate, settings, smoke);
+        var all = CompareSpan(reference, candidate, settings, smoke, headless, activeExperiment);
         if (smoke || all.Qualification != "matched") return all;
         return new Comparison(all.Reference, all.Candidate, "target population or workload composition lacks a full matched interval");
     }
 
-    private static Comparison CompareSpan(Row[] reference, Row[] candidate, GeodesicBenchmarkSettings settings, bool smoke)
+    private static Comparison CompareSpan(Row[] reference, Row[] candidate, GeodesicBenchmarkSettings settings, bool smoke,
+        bool headless, bool activeExperiment)
     {
         double start = Math.Max(reference[0].Start, candidate[0].Start);
         double end = Math.Min(reference[reference.Length - 1].End, candidate[candidate.Length - 1].End);
@@ -268,11 +306,28 @@ internal static class GeodesicBenchmarkMeasurements
             Math.Min(a.End, b.End) - Math.Max(a.Start, b.Start) < 0.90 * Math.Max(a.End - a.Start, b.End - b.Start))
             result = "insufficient shared simulated-age coverage or real measurement time";
         else if (EcologyDiffers(a.Metrics, b.Metrics)) result = "population or ecological composition differs";
+        else if (headless && HeadlessWorkDiffers(a, b, activeExperiment)) result = "fixed-step workloads or environment publications differ";
         else result = "matched";
         return new Comparison(a, b, result);
     }
 
-    private static IEnumerable<Row[]> QualifiedSpans(Row[] rows, GeodesicBenchmarkWorkload workload)
+    private static bool HeadlessWorkDiffers(Statistics a, Statistics b, bool activeExperiment)
+    {
+        if (a.Steps != b.Steps || a.Rows.Length != b.Rows.Length || Math.Abs(a.Start - b.Start) > 0.00006 || Math.Abs(a.End - b.End) > 0.00006)
+            return true;
+        string[] columns = { "population_avg", "lifecycle_births", "lifecycle_deaths", "lifecycle_thermal_evaluated",
+            "passive_horizontal_due_inputs", "passive_horizontal_processed_inputs", "active_senses", "active_vertical_trials",
+            "chemistry_ticks", "chemistry_candidates_processed", "chemistry_nodes_processed", "end_transport_ticks", "end_thermal_integrated_seconds" };
+        if (activeExperiment)
+            columns = columns.Concat(Locomotions).Concat(Metabolisms).Concat(new[] {
+                "active_organism_steps", "active_integration_steps", "active_habitat_observations", "active_boundary_searches",
+                "active_neighbor_evaluations", "active_cell_crossings", "active_vertical_arrivals", "active_depth_rejections",
+                "active_entry_repairs", "active_zero_substep_slots", "active_single_substep_slots", "active_multi_substep_slots"
+            }).ToArray();
+        return a.Rows.Zip(b.Rows, (reference, candidate) => columns.Any(column => reference.Value(column) != candidate.Value(column))).Any(differs => differs);
+    }
+
+    private static IEnumerable<Row[]> QualifiedSpans(Row[] rows, GeodesicBenchmarkWorkload workload, bool activeExperiment)
     {
         var current = new List<Row>();
         foreach (Row row in rows)
@@ -284,6 +339,8 @@ internal static class GeodesicBenchmarkMeasurements
             {
                 qualified &= locomotion > 0 && ((row.Value("amoeboid_avg") ?? 0) + (row.Value("flagellar_avg") ?? 0)) >= locomotion * 0.60 &&
                     row.Required("active_senses") > 0 && row.Required("active_integration_steps") > 0;
+                if (activeExperiment)
+                    qualified &= row.Required("amoeboid_avg") >= locomotion * 0.10 && row.Required("flagellar_avg") >= locomotion * 0.10;
             }
             else if (workload.Mixed) qualified &= Metabolisms.Count(column => row.Required(column) >= population * 0.05) >= 2;
             else qualified &= locomotion > 0 && row.Value("passive_avg") >= locomotion * 0.95 &&

@@ -2,6 +2,10 @@
 
 The December 3, 2026 P2b Editor campaign supplies the provisional production baseline for subsequent performance phases. It uses **Burst Parallel** passive horizontal execution and **Optimized Managed** radial/pose execution. The P2, P1b and post-P1 results remain available as historical comparison baselines. [Performance roadmap](GEODESIC_PERFORMANCE_ROADMAP.md) · [Earlier P0 measurements](GEODESIC_PERFORMANCE_ROADMAP.md#preliminary-user-run-p0-measurements)
 
+The [local launcher](AUTOMATED_LOCAL_TESTING.md) selects the same explicit methods by exact test name. Rendered runs keep the adaptive scheduler and historical measurement rules. Headless runs use a tagged fixed-step CPU screen with additional work qualification. Keep its absolute timings in a separate series.
+
+The December 4 local A10000 Basic screen qualified in both the headless Editor and the graphical Windows test Player. Radial/pose CPU fell 46.06% and 46.11%, respectively. Whole-step CPU fell 8.97% and 7.27%. The headless pair matched exact step and recorded work counts. The Player pair qualified under the rendered age and ecology rules. [Local validation evidence](AUTOMATED_LOCAL_TESTING.md#local-validation--2026-12-04)
+
 ## Automated P2 benchmarks
 
 Open **Window → General → Test Runner → PlayMode**. Expand **SimulaVit.PlayModeTests → GeodesicPerformanceBenchmarkTests**, select one method by name, and click **Run Selected**. Start with **RunSmokeBenchmark**. It runs a short A1000 Reference/Parallel pair through generation, founder arrival, horizontal dispatch, CSV finalization and world unload. Use it to verify the workflow before launching a long campaign.
@@ -85,6 +89,14 @@ P2b uses the same profiles, warm-up, matched-age qualification, duration, seed, 
 The manifest records `optimizationAxis` and both effective movement modes per capture. The paired CSV records `optimization_axis` and both radial mode values, alongside the horizontal candidate backend. The `radial_pose_ms_per_step` row includes `radial_pose_improvement_percent`, where positive means faster. Its source is the existing inclusive `GeodesicBiology.PassiveMovement.VisualTarget_avg_ms` marker. The raw CSV and companion configuration carry the effective radial/pose mode. Detailed adds sampled validation and combined radius/position timings and the aggregate fast-path, full-path and actual-repair counts.
 
 The P2b gate is at least **20%** lower inclusive radial/pose CPU at A10000 Basic, with whole-step gains above the repeated reference spread. The report checks A1000, C10000 and both D2 workloads for regressions in whole-step and radial/pose cost against the existing guard threshold. Review GC, frame tails, memory and exact correctness independently. Each axis sets its own capture modes explicitly. A horizontal comparison with Optimized Managed radial/pose is a separate configuration from historical P2. [P2b acceptance evidence](#p2b-formal-editor-campaign)
+
+## Automated P3a benchmarks
+
+`RunP3a_C10000_Basic` and `RunP3a_C10000_Detailed` each run one explicit headless or rendered pair through the existing PlayMode fixture. P3a selects seed 283, `C_10000_Active_Chemotaxis`, requested 10×, Burst Parallel with minimum 0 and batch 64, Optimized Managed radial/pose and the production thermal modes. Only Active movement execution varies. The P3a entries pin the benchmark profile, speed, seed and comparison count independently of P2/P2b campaign overrides.
+
+Headless P3a requires the existing 60% active share and positive sensing/integration, plus at least 10% of each active locomotion. The pair checks identical fixed-step ages and window work, actual mode selection, zero unexpected horizontal fallback, continuing environment publications and cleanup. Read Basic for screening and Detailed for attribution. [P3a implementation and results](GeodesicActiveManagedExperiment.md) · [Local test launcher](AUTOMATED_LOCAL_TESTING.md)
+
+The December 4 headless screens both qualified at **99.67–499.67 sim s**, with **12,000 steps**, **80.55% active** and identical recorded work in each capture. Basic active CPU was **4.166 → 4.095 ms/step**, whole-step **10.516 → 10.447 ms/step**. Detailed active CPU was **4.138 → 4.129 ms/step** and measured **1.282 ms/step** sampled integration in the optimized capture. Each pair is a single screen. Reference Managed remains the default. [Matched timings and raw artifacts](GeodesicActiveManagedExperiment.md#measured-cpu-throughput-and-resource-costs)
 
 ## Hardware and project configuration
 
