@@ -98,6 +98,52 @@ public sealed class SimulationPerformanceRecorderTests
     }
 
     [Test]
+    public void VisualProfilePairsBasicAndDetailedOnTheProductionStack()
+    {
+        var variants = GeodesicPerformanceBenchmarkTests.CaptureVariants(GeodesicBenchmarkAxis.VisualProfile,
+            detailed: false, includeSequential: true, repetition: 1).ToArray();
+        Assert.That(variants.Select(capture => capture.detailedGeodesicProfiling), Is.EqualTo(new[] { false, true }));
+        foreach (var capture in variants)
+        {
+            Assert.That(capture.PassiveMovement.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
+            Assert.That(capture.PassiveMovement.BatchSize, Is.EqualTo(64));
+            Assert.That(capture.PassiveMovement.MinimumNativeCount, Is.Zero);
+            Assert.That(capture.PassiveRadialPose, Is.EqualTo(PassiveRadialPoseExecutionMode.OptimizedManaged));
+            Assert.That(capture.ActiveMovement, Is.EqualTo(ActiveMovementExecutionMode.ReferenceManaged));
+            Assert.That(capture.ThermalMode, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
+            Assert.That(capture.ThermalExecutionMode, Is.EqualTo(LifecycleThermalExecutionMode.OptimizedManaged));
+        }
+    }
+
+    [Test]
+    public void VisualProfileValidatesPartialBatchTrafficAndRecordingLevel()
+    {
+        const string header = "frames,steps_executed,real_seconds,simulated_seconds,end_simulated_seconds,replicator_flush_avg_ms," +
+            "replicator_flush_samples,replicator_set_color_arrays_samples,replicator_draw_api_samples,replicator_organisms," +
+            "replicator_records,replicator_draw_calls,replicator_growth_updates,replicator_dividing,replicator_color_array_calls," +
+            "replicator_color_array_bytes,replicator_active_matrix_bytes,frame_timing_gpu_samples";
+        var columns = header.Split(',').Select((column, index) => (column, index)).ToDictionary(pair => pair.column, pair => pair.index);
+        GeodesicBenchmarkMeasurements.Row Row(string values) => new(columns, ("1,1,1,0.03,50," + values).Split(','), 1);
+        var basic = Row("n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a,n/a");
+        var detailed = Row("0.3,1,1,1,3,4,1,2,1,3,49104,256,0");
+        var badTraffic = Row("0.3,1,1,1,3,4,1,2,1,3,192,256,0");
+        Assert.DoesNotThrow(() => GeodesicBenchmarkMeasurements.ValidateRenderCounters(basic, detailed: false));
+        Assert.DoesNotThrow(() => GeodesicBenchmarkMeasurements.ValidateRenderCounters(detailed, detailed: true));
+        Assert.Throws<System.IO.InvalidDataException>(() => GeodesicBenchmarkMeasurements.ValidateRenderCounters(detailed, detailed: false));
+        Assert.Throws<System.IO.InvalidDataException>(() => GeodesicBenchmarkMeasurements.ValidateRenderCounters(badTraffic, detailed: true));
+    }
+
+    [Test]
+    public void VisualProfileDiscardsImpossibleGpuTimestamps()
+    {
+        Assert.That(SimulationPerformanceAnalyzer.IsValidGpuFrameTime(17.2, 1), Is.True);
+        Assert.That(SimulationPerformanceAnalyzer.IsValidGpuFrameTime(0, 1), Is.False);
+        Assert.That(SimulationPerformanceAnalyzer.IsValidGpuFrameTime(double.NaN, 1), Is.False);
+        Assert.That(SimulationPerformanceAnalyzer.IsValidGpuFrameTime(double.PositiveInfinity, 1), Is.False);
+        Assert.That(SimulationPerformanceAnalyzer.IsValidGpuFrameTime(1001, 1), Is.False);
+    }
+
+    [Test]
     public void P3aBenchmarkPairsChangeOnlyActiveExecution()
     {
         foreach (bool detailed in new[] { false, true })

@@ -11,7 +11,8 @@ internal enum GeodesicBenchmarkAxis
     PassiveHorizontal,
     PassiveRadialPose,
     ActiveMovement,
-    LifecycleProfile
+    LifecycleProfile,
+    VisualProfile
 }
 
 internal sealed class GeodesicBenchmarkReport
@@ -23,6 +24,8 @@ internal sealed class GeodesicBenchmarkReport
         public string activeMovement;
         public string measurementEnvironment, timestepPolicy;
         public int framesPerWindow, renderedCameraFrames;
+        public int organismMeshVertices, organismMeshIndices;
+        public string organismMesh, organismShader;
         public bool startupFilesPreserved;
         public int workloadIndex, workloadCount, repetition, seed, speed, targetPopulation;
         public int completeWindows, firstMeasuredWindow, lastMeasuredWindow;
@@ -60,6 +63,7 @@ internal sealed class GeodesicBenchmarkReport
     private bool ComparesRadialPose => axis == GeodesicBenchmarkAxis.PassiveRadialPose;
     private bool ComparesActive => axis == GeodesicBenchmarkAxis.ActiveMovement;
     private bool ProfilesLifecycle => axis == GeodesicBenchmarkAxis.LifecycleProfile;
+    private bool ProfilesVisualSync => axis == GeodesicBenchmarkAxis.VisualProfile;
     private readonly List<(Capture Reference, Capture Candidate, GeodesicBenchmarkMeasurements.Comparison Comparison)> comparisons = new();
     private const string PairFile = "paired-comparisons.csv";
 
@@ -166,18 +170,35 @@ internal sealed class GeodesicBenchmarkReport
         if (!string.IsNullOrEmpty(manifest.failure)) summary.AppendLine().AppendLine(manifest.failure);
         summary.AppendLine().AppendLine(PerformanceStatus());
         summary.AppendLine().AppendLine($"Optimization axis **{manifest.optimizationAxis}**");
-        summary.AppendLine().AppendLine("| Workload | Repetition | Horizontal | Radial/pose | Active | Capture | Cleanup | Measured age (sim s) | Measured real s |")
-            .AppendLine("| --- | ---: | --- | --- | --- | --- | --- | --- | ---: |");
+        summary.AppendLine().AppendLine("| Workload | Repetition | Recording | Horizontal | Radial/pose | Active | Capture | Cleanup | Measured age (sim s) | Measured real s |")
+            .AppendLine("| --- | ---: | --- | --- | --- | --- | --- | --- | --- | ---: |");
         foreach (Capture capture in manifest.captures)
         {
             string ages = capture.firstMeasuredWindow > 0
                 ? $"{Number(capture.simulatedStart)}–{Number(capture.simulatedEnd)}" : "—";
-            summary.AppendLine($"| {capture.workload} | {capture.repetition} | {capture.backend} | {capture.radialPose} | {capture.activeMovement} | {capture.status} | {capture.cleanup} | {ages} | {Number(capture.realSeconds)} |");
+            summary.AppendLine($"| {capture.workload} | {capture.repetition} | {capture.recordingLevel} | {capture.backend} | {capture.radialPose} | {capture.activeMovement} | {capture.status} | {capture.cleanup} | {ages} | {Number(capture.realSeconds)} |");
         }
         if (ProfilesLifecycle)
         {
             foreach (Capture capture in manifest.captures.Where(capture => capture.firstQualifiedWindow > 0))
                 summary.AppendLine().AppendLine($"Qualified CSV windows **{capture.firstQualifiedWindow}–{capture.lastQualifiedWindow}**. The manifest contains metrics for both the qualified and full measured ranges.");
+            Replace("campaign-summary.md", summary.ToString());
+            return;
+        }
+        if (ProfilesVisualSync)
+        {
+            summary.AppendLine().AppendLine("| Qualification | Basic / Detailed age (sim s) | Basic / Detailed FPS | Basic / Detailed VisualSync (ms/frame) |")
+                .AppendLine("| --- | --- | --- | --- |");
+            foreach (var pair in comparisons)
+            {
+                var a = pair.Comparison.Reference;
+                var b = pair.Comparison.Candidate;
+                summary.AppendLine($"| {pair.Comparison.Qualification} | {StartAge(a)}–{EndAge(a)} / {StartAge(b)}–{EndAge(b)} | " +
+                    $"{Number(a.Metrics.GetValueOrDefault("fps"))} / {Number(b.Metrics.GetValueOrDefault("fps"))} | " +
+                    $"{Number(a.Metrics.GetValueOrDefault("ReplicatorManager.VisualSync_avg_ms"))} / " +
+                    $"{Number(b.Metrics.GetValueOrDefault("ReplicatorManager.VisualSync_avg_ms"))} |");
+            }
+            summary.AppendLine().AppendLine("The paired CSV contains the recording-level difference and work totals for the age-matched windows.");
             Replace("campaign-summary.md", summary.ToString());
             return;
         }
@@ -202,6 +223,7 @@ internal sealed class GeodesicBenchmarkReport
         if (ProfilesLifecycle) return manifest.status == "completed"
             ? "Profiling capture completed and workload qualified. This campaign recorded a single baseline."
             : "Profiling capture has no completed workload qualification.";
+        if (ProfilesVisualSync) return "Timing profile. One rendered early D2 33000 pair compares Basic and Detailed recording on the production stack.";
         if (smoke) return "Smoke results verify infrastructure only.";
         if (ComparesActive) return "Timing screen. One C10000 pair provides screening evidence. Formal P3 acceptance remains separate.";
         if (!formal) return "Timing screen. Formal review requires three matched A10000 Basic pairs and the workload guards.";

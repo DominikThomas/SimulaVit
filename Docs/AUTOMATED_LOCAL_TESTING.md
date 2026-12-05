@@ -92,6 +92,15 @@ For P3a, start with focused exact parity. The two C10000 commands each run one p
 
 The December 4 C10000 Basic and Detailed pairs established matching fixed-step headless work for this active-heavy profile. Both captured actual optimized active work and completed cleanup. The later P3b profiles below extend the workload evidence to early mixed D2. Exact headless/rendered state equivalence remains open. [C10000 matched workload and timings](GeodesicActiveManagedExperiment.md#headless-workload-qualification)
 
+## P6a rendered visual synchronization
+
+```powershell
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Suite PlayMode -Filter SimulationPerformanceRecorderTests
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Benchmark RunP6a_D2_33000 -Environment Rendered -UseWindowsPlayer -TimeoutSeconds 2400
+```
+
+The explicit P6a entry captures one Basic baseline and one Detailed comparison in a graphical test Player. It pins the saved `D2_30000_Mixed` early workload, seed 283, requested 1× and the production modes. Screen and workload settings come from the usual Player and profile. The entry uses the standard early-screen camera, limits and age windows so unrelated campaign overrides cannot turn it into a mature or repeated run. Compare matched rows in `paired-comparisons.csv`, then use each capture summary and raw CSV to check rendering participation, startup-file preservation, cleanup and actual biology work. Report adaptive work totals separately. Detailed batch counts and timings, as well as asynchronous scene-level render/GPU timings where available, are scoped to this benchmark. [P6a feasibility and metric definitions](GeodesicVisualSynchronizationFeasibility.md)
+
 ## P3b single-capture profiling
 
 The Phase A entries take one Detailed headless baseline each. They use seed 283, the production execution stack, the fixed 1/30-second scheduler and the saved A10000 Basic or D2 33000 mixed profile. They use the default headless screen settings and skip campaign overrides and pair alignment windows. The screen selects at least three complete measured windows with at least 20 real seconds and an end age of at least 350 simulated seconds. The per-capture timeout remains 3,600 seconds.

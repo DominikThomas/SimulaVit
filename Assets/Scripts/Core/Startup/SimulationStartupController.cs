@@ -657,7 +657,8 @@ public partial class SimulationStartupController : MonoBehaviour
         performanceAnalyzer.BeginCapture(currentConfig.performanceWriteCsv, currentConfig.performanceLogSummaryToConsole,
             currentConfig.performanceSummaryIntervalSeconds, currentConfig.performanceAppendTimestampToCsvFileName,
             detailedGeodesicProfiling && planetGenerator != null && planetGenerator.CurrentGridType == PlanetGridType.GeodesicIcosphere,
-            captureOutputDirectory, captureOutputStem, benchmarkFramesPerWindow, benchmarkEnvironment, benchmarkTimestepPolicy);
+            captureOutputDirectory, captureOutputStem, benchmarkFramesPerWindow, benchmarkEnvironment, benchmarkTimestepPolicy,
+            benchmarkVisualProfile);
     }
 
     private void StopPerformanceCapture()

@@ -38,6 +38,33 @@ function Read-SimulaVitTestXml([string]$Path) {
     $result
 }
 
+function Read-SimulaVitGpuWindows([string]$Csv, [int]$First, [int]$Last) {
+    if ($First -lt 1 -or $Last -lt $First) { return }
+    $weighted = 0.0
+    $samples = $excludedSamples = 0L
+    $excluded = [System.Collections.Generic.List[int]]::new()
+    $window = 0
+    foreach ($row in (Import-Csv -LiteralPath $Csv)) {
+        $window++
+        if ($window -lt $First -or $window -gt $Last -or !$row.frame_timing_gpu_avg_ms -or $row.frame_timing_gpu_avg_ms -eq 'n/a') { continue }
+        $mean = [double]$row.frame_timing_gpu_avg_ms
+        $count = [long]$row.frame_timing_gpu_samples
+        # Older captures contain aggregated driver timestamp outliers. Preserve the raw CSV
+        # and exclude a whole window when its per-frame mean exceeds the window's elapsed time.
+        if (![double]::IsFinite($mean) -or $mean -le 0 -or $mean -gt [double]$row.real_seconds * 1000) {
+            $excluded.Add($window)
+            $excludedSamples += $count
+            continue
+        }
+        $samples += $count
+        $weighted += $mean * $count
+    }
+    [ordered]@{
+        meanMs = if ($samples) { $weighted / $samples } else { $null }
+        samples = $samples; excludedWindows = @($excluded.ToArray()); excludedReportedSamples = $excludedSamples
+    }
+}
+
 function Read-SimulaVitCampaign([string]$Directory) {
     $manifestPath = Join-Path $Directory 'campaign-manifest.json'
     $pairPath = Join-Path $Directory 'paired-comparisons.csv'
@@ -59,7 +86,7 @@ function Read-SimulaVitCampaign([string]$Directory) {
                 if (!$file -or !(Test-Path -LiteralPath (Join-Path $Directory $file) -PathType Leaf)) { $file }
             }
         })
-        $result.captures = @($manifest.captures | ForEach-Object { [pscustomobject]$_ } | Select-Object workload, backend, radialPose, activeMovement, status, failure, cleanup, completeWindows,
+        $result.captures = @($manifest.captures | ForEach-Object { [pscustomobject]$_ } | Select-Object workload, recordingLevel, backend, radialPose, activeMovement, status, failure, cleanup, completeWindows,
             firstMeasuredWindow, lastMeasuredWindow, firstQualifiedWindow, lastQualifiedWindow, elapsedRealSeconds,
             csvFile, configFile, environment, renderedCameraFrames, startupFilesPreserved)
         $pairs = @(if (!$profile -or (Test-Path -LiteralPath $pairPath)) {
@@ -81,21 +108,29 @@ function Read-SimulaVitCampaign([string]$Directory) {
             foreach ($row in $_.Group) {
                 if ($row.metric -match '^(steps|actual_speed|mean_step_sim_seconds|radial_pose_ms_per_step|radial_pose_us_per_update|horizontal_us_per_due_input|passive_ms_per_step|simulation_ms_per_step|simulation_ms_per_simulated_second|population_avg|passive_avg|amoeboid_avg|flagellar_avg|anchored_avg|hydrogenotrophy_avg|fermentation_avg|gc_bytes_per_frame|passive_horizontal_(due_inputs|processed_inputs|.*batches|.*bytes_max)|lifecycle_(births|deaths|thermal_evaluated|ms_per_step)|chemistry_ticks|active_senses|active_vertical_trials|end_transport_ticks|end_thermal_integrated_seconds)$' -or
                     ($result.axis -eq 'ActiveMovement' -and $row.metric -match '^(active_|GeodesicBiology\.ActiveMovement\.|chemistry_(candidates|nodes)_processed$|reactions_ms_per_step$)') -or
+                    ($result.axis -eq 'VisualProfile' -and $row.metric -ne 'frame_timing_gpu_avg_ms' -and $row.metric -match '^(Replicator|replicator_|frame_timing_|scene_|rendering_visual_sync_|frame_mean_ms$|cpu_main_thread_mean_ms$|frames$|real_seconds$|simulated_seconds$|reactions_ms_per_step$|.*predation.*$|active_integration_steps$|[a-z]+_avg$)') -or
                     ($result.environment -eq 'Rendered' -and $row.metric -match '^(fps|frame_p95_ms_window_(min|max))$')) {
                     $metrics[$row.metric] = [ordered]@{ reference = $row.reference; candidate = $row.candidate; changePercent = $row.candidate_change_percent }
                 }
             }
-            [ordered]@{ workload = $first.workload; qualification = $first.qualification
+            $pairResult = [ordered]@{ workload = $first.workload; qualification = $first.qualification
                 referenceRadialPose = $first.reference_radial_pose; candidateRadialPose = $first.candidate_radial_pose
                 referenceActiveMovement = $(if ($first.PSObject.Properties['reference_active_movement']) { $first.reference_active_movement })
                 candidateActiveMovement = $(if ($first.PSObject.Properties['candidate_active_movement']) { $first.candidate_active_movement })
                 candidateHorizontal = $first.candidate_backend; referenceCsv = $first.reference_csv; candidateCsv = $first.candidate_csv
                 referenceAge = @($first.reference_sim_start, $first.reference_sim_end)
                 candidateAge = @($first.candidate_sim_start, $first.candidate_sim_end); metrics = $metrics }
+            if ($result.axis -eq 'VisualProfile') {
+                $pairResult.detailedGpuTiming = Read-SimulaVitGpuWindows (Join-Path $Directory $first.candidate_csv) $first.candidate_first_window $first.candidate_last_window
+            }
+            $pairResult
         })
         if (Test-Path -LiteralPath $result.summary) {
             $result.acceptance = Get-Content -LiteralPath $result.summary -TotalCount 10 |
                 Where-Object { $_ -match '^(Smoke results|Timing |\*\*Timing |Profiling capture completed)' } | Select-Object -First 1
+            if ($result.axis -eq 'VisualProfile' -and $result.acceptance) {
+                $result.acceptance = 'Timing profile. One rendered early D2 33000 pair compares Basic and Detailed recording.'
+            }
         }
         $expectedPairs = if ($profile) {
             $capture -and $manifest['expectedPairs'] -eq 0 -and $pairs.Count -eq 0 -and $result.expectedCaptures -eq 1 -and

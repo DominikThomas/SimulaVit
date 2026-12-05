@@ -26,6 +26,12 @@ The final early D2 Basic and Detailed single captures matched all compared work 
 
 The empty-range route accounted for **76.5%** of temperature samples. Only **0.33%** of accesses to the coarse cache reached an ocean field read. Vent influence and blending were the larger measured child of the prepared miss. Thermal response was optimal in **85.4%** of sampled evaluations. The built-in color callback produced an unchanged packed value in **77.9%** of its samples, which bounds the potential frequency of a shortcut and leaves exact eligibility unmeasured. [A2 branches, tests and raw data](GeodesicLifecycleOptimizationFeasibility.md#phase-a2-targeted-lifecycle-attribution)
 
+## P6a rendered visual synchronization
+
+The early seed-283 D2 33000 graphical Windows Player qualified one Basic and one Detailed capture under the production stack at requested 1×. Basic's complete measured range averaged **20.62 FPS**, **0.687×**, **48.51 ms/frame**, and **26.006 ms/step** of simulation CPU. The matched Basic/Detailed VisualSync timings were **16.305 / 16.285 ms/frame**. Detailed measured **15.685 ms/frame** in the renderer outside batch flush and **0.599 ms/frame** in flush including **0.551 ms/frame** at the draw API. The renderer submitted about 33,388 records with 33 C# draws and 99 color array calls per frame. The observed data favor one bounded exact managed preparation pilot. [Feasibility and workload evidence](GeodesicVisualSynchronizationFeasibility.md) · [Reprocessed compact summary](../work/LocalTesting/20261204-222354-Rendered-RunP6a_D2_33000-cfe0bc7d/summary.reprocessed.json)
+
+The legacy `rendering_visual_sync_avg_ms` aggregate continues to include the organism, ocean Fe2/sediment and vent scopes. The P6a Detailed columns identify batch flush, property calls and draw submission separately. Unity owns GPU instancing storage and transfer. The whole-scene GPU estimate is **17.14 ms** from the plausible subset of Detailed timing windows. Three matched GPU windows had impossible timestamp averages and were excluded from that estimate. Use the paired CSV to recover work totals and the reprocessed summary for the screened GPU timing.
+
 ## Automated P2 benchmarks
 
 Open **Window → General → Test Runner → PlayMode**. Expand **SimulaVit.PlayModeTests → GeodesicPerformanceBenchmarkTests**, select one method by name, and click **Run Selected**. Start with **RunSmokeBenchmark**. It runs a short A1000 Reference/Parallel pair through generation, founder arrival, horizontal dispatch, CSV finalization and world unload. Use it to verify the workflow before launching a long campaign.
@@ -334,7 +340,7 @@ Static profiler inspection establishes the following timing boundaries.
 | Remaining frame time | 3.722 |
 | Total | 50.501 |
 
-The table preserves the supplied frame-budget breakdown. The recorder's simulation root includes embedded diagnostics, and its standalone telemetry aggregate includes embedded and outside scopes. Use disjoint categories when recomputing a budget. The render/visual aggregate measures instrumented CPU work. FPS reflects elapsed rendered frame time, including GPU/engine work or waits that may sit outside the instrumented scopes.
+The source is `simulation_performance_20261128_084342_221.csv` in the SimulaVit persistent data directory, complete data rows 14–98, frame weighted over 56.256–338.323 simulated seconds. The 16.001 ms aggregate includes **15.807 ms** in `ReplicatorManager.VisualSync` plus about **0.194 ms** from ocean Fe2, sediment and vent presentation. The renderer's **15.806 ms** is nested in VisualSync. These are inclusive CPU scopes. The recorder's simulation root includes embedded diagnostics, and its telemetry aggregate combines embedded and outside scopes. FPS reflects elapsed frame time and can include engine, GPU and wait work outside instrumented scopes. [P6a provenance and newer Player scope](GeodesicVisualSynchronizationFeasibility.md#legacy-metric-provenance)
 
 At 30 FPS the mean frame budget is **33.33 ms**, requiring approximately **34%** less total frame time or **1.52×** overall throughput. Independently, target **at least 0.95× actual simulation speed at requested 1×** and **P95 frame time at or below 50 ms**. Mean FPS, simulation throughput, and frame-time consistency each need their own evidence.
 

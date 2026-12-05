@@ -175,6 +175,11 @@ foreach ($campaign in $summary.campaigns) {
     Write-Host "$($campaign.environment) $($campaign.status). $($campaign.completedCaptures)/$($campaign.expectedCaptures) captures. $($campaign.acceptance)"
     if ($campaign.issue) { Write-Host $campaign.issue }
     foreach ($pair in $campaign.comparisons) {
+        if ($campaign.axis -eq 'VisualProfile') {
+            $visual = $pair.metrics['ReplicatorManager.VisualSync_avg_ms']
+            Write-Host "$($pair.workload) [$($pair.qualification)] VisualSync $($visual.reference) -> $($visual.candidate) ms/frame (Basic -> Detailed)"
+            continue
+        }
         $primary = if ($campaign.axis -eq 'ActiveMovement') { "active $($pair.metrics.active_ms_per_step.changePercent)%" }
             else { "radial/pose $($pair.metrics.radial_pose_ms_per_step.changePercent)%" }
         Write-Host "$($pair.workload) [$($pair.qualification)] $primary, whole-step $($pair.metrics.simulation_ms_per_step.changePercent)% candidate change"

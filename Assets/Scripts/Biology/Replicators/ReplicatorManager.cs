@@ -1212,7 +1212,7 @@ public class ReplicatorManager : MonoBehaviour
     {
         if (geodesicBiology == null) return false;
         geodesicBiology.DetailedPerformanceEnabled = performanceAnalyzer != null && performanceAnalyzer.DetailedGeodesicProfilingActive;
-        geodesicBiology.BenchmarkWorkCountersEnabled = performanceAnalyzer != null && performanceAnalyzer.FixedStepWorkCountersActive;
+        geodesicBiology.BenchmarkWorkCountersEnabled = performanceAnalyzer != null && performanceAnalyzer.BenchmarkWorkCountersActive;
         ApplyGeodesicRuntimeControls();
         geodesicDeathRecorder ??= RegisterDeathCause;
         geodesicBiology.Step(stepDeltaTime, agents, populationState, basalEnergyCostPerSecond,
@@ -3850,8 +3850,11 @@ public class ReplicatorManager : MonoBehaviour
         return finalColor;
     }
 
+    internal ReplicatorRenderSystem.RenderWork TakeRenderWork() => renderSystem.TakeRenderWork();
+
     internal void RenderAgents()
     {
+        renderSystem.ProfileBatches = performanceAnalyzer != null && performanceAnalyzer.RenderBatchProfilingActive;
         renderSystem.RenderAgents(
             agents,
             populationState,

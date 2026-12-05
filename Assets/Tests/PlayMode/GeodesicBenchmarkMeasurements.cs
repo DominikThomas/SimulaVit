@@ -237,6 +237,48 @@ internal static class GeodesicBenchmarkMeasurements
         }
     }
 
+    internal static void CheckVisualProfile(Statistics stats, bool detailed)
+    {
+        CheckLifecycleProfileWork(stats.Metrics, mixed: true, detailed: detailed);
+        Row first = stats.Rows[0], last = stats.Rows[^1];
+        if (last.Required("end_transport_ticks") <= first.Required("end_transport_ticks") ||
+            last.Required("end_thermal_integrated_seconds") <= first.Required("end_thermal_integrated_seconds"))
+            throw new InvalidDataException("Rendered profiling windows lack continuing transport or thermal publications.");
+
+        foreach (Row row in stats.Rows)
+        {
+            if (row.Text("benchmark_environment") != GeodesicBenchmarkEnvironment.Rendered ||
+                row.Text("benchmark_timestep_policy") != GeodesicBenchmarkEnvironment.Adaptive ||
+                row.Required("ReplicatorRenderSystem.RenderAgents_avg_ms") <= 0 ||
+                row.Required("ReplicatorManager.VisualSync_avg_ms") <= 0)
+                throw new InvalidDataException($"Rendered profiling lacks the adaptive scheduler or organism rendering in window {row.Number}.");
+            ValidateRenderCounters(row, detailed);
+        }
+    }
+
+    internal static void ValidateRenderCounters(Row row, bool detailed)
+    {
+        double? draws = row.Value("replicator_draw_calls");
+        if (!detailed)
+        {
+            if (draws.HasValue || row.Value("replicator_flush_avg_ms").HasValue || row.Value("frame_timing_gpu_samples").HasValue)
+                throw new InvalidDataException("Basic profiling recorded Detailed rendering data.");
+            return;
+        }
+
+        double organisms = row.Required("replicator_organisms"), records = row.Required("replicator_records");
+        double growth = row.Required("replicator_growth_updates"), dividing = row.Required("replicator_dividing");
+        if (draws is not > 0 || organisms <= 0 || records < organisms || records > 2 * organisms ||
+            records > draws * ReplicatorRenderSystem.BatchCapacity || growth < 0 || growth > organisms || dividing < 0 || dividing > growth ||
+            row.Required("replicator_color_array_calls") != draws * ReplicatorRenderSystem.ColorPropertiesPerBatch ||
+            row.Required("replicator_color_array_bytes") != draws * ReplicatorRenderSystem.ColorPropertiesPerBatch *
+                ReplicatorRenderSystem.BatchCapacity * ReplicatorRenderSystem.ColorBytes ||
+            row.Required("replicator_active_matrix_bytes") != records * ReplicatorRenderSystem.MatrixBytes ||
+            row.Required("replicator_flush_samples") != draws || row.Required("replicator_set_color_arrays_samples") != draws ||
+            row.Required("replicator_draw_api_samples") != draws || row.Required("replicator_flush_avg_ms") <= 0)
+            throw new InvalidDataException($"Rendered profiling has inconsistent batch or timing counts in window {row.Number}.");
+    }
+
     internal sealed class Statistics
     {
         public readonly Row[] Rows;
@@ -273,6 +315,27 @@ internal static class GeodesicBenchmarkMeasurements
             Metrics["active_chemistry_nodes_avg"] = Mean("active_chemistry_nodes_avg", row => row.Frames);
             Metrics["simulation_ms_per_step"] = Ratio(Total("simulation_cpu_ms_per_step", row => row.Steps), Steps);
             Metrics["simulation_ms_per_simulated_second"] = Ratio(Total("simulation_cpu_ms_per_step", row => row.Steps), Simulated);
+            foreach (string column in new[] { "ReplicatorManager.VisualSync_avg_ms", "ReplicatorRenderSystem.RenderAgents_avg_ms",
+                "rendering_visual_sync_avg_ms", "ReplicatorManager.Telemetry_avg_ms", "SimulationPerformanceAnalyzer.Sample_avg_ms",
+                "GeodesicOceanFe2Visual.Update_avg_ms", "GeodesicOceanSedimentVisual.Update_avg_ms", "VentVisualizer.LateUpdate_avg_ms" })
+                Metrics[column] = Mean(column, row => row.Frames);
+            foreach (string column in rows[0].Columns.Where(column => column.StartsWith("replicator_", StringComparison.Ordinal)))
+                Metrics[column] = column.EndsWith("_avg_ms", StringComparison.Ordinal) ? Mean(column, row => row.Frames) : Total(column, _ => 1);
+            if (rows[0].Columns.Contains("replicator_flush_avg_ms"))
+            {
+                Metrics["replicator_preparation_remainder_ms"] = Metrics["ReplicatorRenderSystem.RenderAgents_avg_ms"] - Metrics["replicator_flush_avg_ms"];
+                foreach (string column in rows[0].Columns.Where(column =>
+                    (column.StartsWith("frame_timing_", StringComparison.Ordinal) || column.StartsWith("scene_", StringComparison.Ordinal)) &&
+                    column.EndsWith("_samples", StringComparison.Ordinal) && !column.EndsWith("_rejected_samples", StringComparison.Ordinal)))
+                {
+                    string prefix = column.Substring(0, column.Length - "_samples".Length);
+                    string average = prefix + (prefix.StartsWith("frame_timing_", StringComparison.Ordinal) ? "_avg_ms" : "_avg");
+                    Metrics[column] = Total(column, _ => 1);
+                    Metrics[average] = Mean(average, row => row.Value(column) ?? 0);
+                }
+                if (rows[0].Columns.Contains("frame_timing_gpu_rejected_samples"))
+                    Metrics["frame_timing_gpu_rejected_samples"] = Total("frame_timing_gpu_rejected_samples", _ => 1);
+            }
             foreach (string column in new[] { "frame_p95_ms", "cpu_main_thread_p95_ms" })
             {
                 Metrics[column + "_window_min"] = rows.Min(row => row.Value(column));
@@ -323,14 +386,15 @@ internal static class GeodesicBenchmarkMeasurements
 
         private double? Total(string column, Func<Row, double> weight)
         {
+            if (!Rows[0].Columns.Contains(column)) return null;
             double? sum = null;
             foreach (Row row in Rows)
                 if (row.Value(column) is double value) sum = (sum ?? 0) + value * weight(row);
             return sum;
         }
 
-        private double? Mean(string column, Func<Row, double> weight) =>
-            Ratio(Total(column, weight), Rows.Where(row => row.Value(column).HasValue).Sum(weight));
+        private double? Mean(string column, Func<Row, double> weight) => Rows[0].Columns.Contains(column)
+            ? Ratio(Total(column, weight), Rows.Where(row => row.Value(column).HasValue).Sum(weight)) : null;
 
         private static double? Ratio(double? numerator, double denominator) => denominator > 0 ? numerator / denominator : null;
     }

@@ -101,6 +101,9 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
     private string captureOutputDirectory, captureOutputStem;
     private string benchmarkEnvironment, benchmarkTimestepPolicy;
     private int benchmarkFramesPerWindow;
+    private bool benchmarkVisualProfile;
+    private bool BenchmarkWorkCounters => benchmarkFramesPerWindow > 0 || benchmarkVisualProfile;
+    private RenderProfile renderProfile;
     private GeodesicSurfaceTemperatureField benchmarkTemperature;
     private long endTransportTicks;
     private double endThermalSeconds;
@@ -125,7 +128,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
     public string LatestSummary => latestSummary;
     internal string ActiveCsvOutputPath => isActiveAndEnabled && !csvFailed ? csvOutputPath : null;
     internal bool DetailedGeodesicProfilingActive => detailedGeodesicProfiling && isActiveAndEnabled;
-    internal bool FixedStepWorkCountersActive => benchmarkFramesPerWindow > 0 && isActiveAndEnabled;
+    internal bool BenchmarkWorkCountersActive => BenchmarkWorkCounters && isActiveAndEnabled;
+    internal bool RenderBatchProfilingActive => renderProfile != null && isActiveAndEnabled;
     internal bool CsvWriteFailed => csvFailed;
     internal CompletedWindow LatestCompletedWindow { get; private set; }
     internal double CaptureStartRealTime { get; private set; }
@@ -133,9 +137,12 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
     internal static float NormalizeSummaryInterval(float seconds) =>
         float.IsFinite(seconds) ? Mathf.Max(MinimumSummaryIntervalSeconds, seconds) : DefaultSummaryIntervalSeconds;
 
+    internal static bool IsValidGpuFrameTime(double milliseconds, double applicationUptimeSeconds) =>
+        milliseconds > 0d && milliseconds <= applicationUptimeSeconds * 1000d;
+
     internal void BeginCapture(bool writeCsv, bool logSummaryToConsole, float intervalSeconds, bool appendTimestamp,
         bool detailedGeodesicProfiling = false, string outputDirectory = null, string outputStem = null,
-        int framesPerWindow = 0, string environment = null, string timestepPolicy = null)
+        int framesPerWindow = 0, string environment = null, string timestepPolicy = null, bool visualProfile = false)
     {
         enabled = false;
         this.writeCsv = writeCsv;
@@ -148,6 +155,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
         benchmarkFramesPerWindow = framesPerWindow;
         benchmarkEnvironment = environment;
         benchmarkTimestepPolicy = timestepPolicy;
+        benchmarkVisualProfile = visualProfile;
         useNewCsvFile = true;
         enabled = true;
     }
@@ -163,7 +171,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
         enabled = false;
 #else
         ResolveReferences();
-        benchmarkTemperature = benchmarkFramesPerWindow > 0 && resources != null ? resources.GetComponent<GeodesicSurfaceTemperatureField>() : null;
+        benchmarkTemperature = BenchmarkWorkCounters && resources != null ? resources.GetComponent<GeodesicSurfaceTemperatureField>() : null;
+        if (benchmarkVisualProfile && detailedGeodesicProfiling) renderProfile = new RenderProfile();
         int capacity = benchmarkFramesPerWindow > 0 ? benchmarkFramesPerWindow : Mathf.Max(128, maximumFramesPerWindow);
         renderedFrames = new double[capacity]; cpuFrames = new double[capacity];
         int detailCount = detailedGeodesicProfiling ? GeodesicPerformanceMarkers.RecordedStages.Length : 0;
@@ -232,6 +241,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                     detailedMarkerSamples[i - MarkerNames.Length] += samples;
                 }
                 AccumulateAggregates(frameMarkers, aggregates);
+                renderProfile?.Sample();
                 frames++;
                 if (frames == renderedFrames.Length || (benchmarkFramesPerWindow == 0 && windowSeconds >= NormalizeSummaryInterval(summaryIntervalSeconds)))
                 {
@@ -244,6 +254,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
             // Clear completed samples before simulation Update so intermittent markers
             // cannot repeat their last active frame's value on an idle frame.
             for (int i = 0; i < markers.Length; i++) markers[i].Reset();
+            renderProfile?.AdvanceFrame();
             previousBoundary = now;
             hasPending = false;
         }
@@ -281,6 +292,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                     attributionPrevious[i] = current;
                 }
             }
+            if (renderProfile != null && replicatorManager != null)
+                renderProfile.PendingWork = replicatorManager.TakeRenderWork();
             pending = new FrameContext
             {
                 Frame = Time.frameCount,
@@ -289,7 +302,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                 Steps = hasClock ? Math.Max(0, currentSteps - previousSteps) : 0,
                 SimulatedSeconds = hasClock ? Math.Max(0d, currentTime - previousSimulationTime) : 0d,
                 AbsoluteSimulatedSeconds = currentTime,
-                TransportTicks = benchmarkFramesPerWindow > 0 && resources != null ? resources.CompletedTransportTicks : 0,
+                TransportTicks = BenchmarkWorkCounters && resources != null ? resources.CompletedTransportTicks : 0,
                 ThermalSeconds = benchmarkTemperature != null ? benchmarkTemperature.TotalSimulationSecondsConsumedByThermalTicks : 0,
                 ActiveNodes = resources != null && resources.IsInitialized ? resources.ActiveNodeCount : 0,
                 Candidates = hasClock ? Math.Max(0L, currentCandidates - previousCandidates) : 0L,
@@ -499,7 +512,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                 csvBuffer.Append(",n/a,n/a,n/a,n/a");
             if (benchmarkEnvironment != null)
                 csvBuffer.Append(',').Append(benchmarkEnvironment).Append(',').Append(benchmarkTimestepPolicy);
-            if (benchmarkFramesPerWindow > 0)
+            if (BenchmarkWorkCounters)
             {
                 csvBuffer.Append(',').Append(endTransportTicks).Append(',');
                 AppendNumber(csvBuffer, endThermalSeconds, "R");
@@ -524,10 +537,15 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                 if (attributionWindow != null && thermalMode.HasValue) csvBuffer.Append(attributionWindow[i]);
                 else csvBuffer.Append("n/a");
             }
-            if (benchmarkFramesPerWindow > 0)
+            if (BenchmarkWorkCounters)
                 csvBuffer.Append(',').Append(thermalWork.Evaluated).Append(',').Append(thermalWork.CapturedPreyBypassed)
                     .Append(',').Append(biologyWork.PreySearches).Append(',').Append(biologyWork.PreyCandidates)
                     .Append(',').Append(biologyWork.CaptureAttempts).Append(',').Append(biologyWork.PreyCaptures);
+            if (benchmarkVisualProfile)
+            {
+                if (renderProfile != null) renderProfile.AppendCsv(csvBuffer, frames);
+                else foreach (string column in RenderProfile.Columns) csvBuffer.Append(",n/a");
+            }
             csvBuffer.AppendLine();
             if (++csvSamplesPending >= (captureOutputDirectory == null ? Math.Max(1, flushCsvEveryNSamples) : 1)) FlushCsvBuffer();
         }
@@ -626,6 +644,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
         Array.Clear(markerTotals, 0, markerTotals.Length); Array.Clear(aggregates, 0, aggregates.Length);
         if (detailedMarkerSamples != null) Array.Clear(detailedMarkerSamples, 0, detailedMarkerSamples.Length);
         if (attributionWindow != null) Array.Clear(attributionWindow, 0, attributionWindow.Length);
+        renderProfile?.ClearWindow();
     }
 
     private void InitializeCsv()
@@ -666,16 +685,18 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
             csvBuffer.Append(",passive_radial_pose_execution_mode,passive_radial_pose_updates,passive_radial_pose_fast_paths")
                 .Append(",passive_radial_pose_full_paths,passive_radial_pose_repairs");
             if (benchmarkEnvironment != null) csvBuffer.Append(",benchmark_environment,benchmark_timestep_policy");
-            if (benchmarkFramesPerWindow > 0) csvBuffer.Append(",end_transport_ticks,end_thermal_integrated_seconds");
+            if (BenchmarkWorkCounters) csvBuffer.Append(",end_transport_ticks,end_thermal_integrated_seconds");
             csvBuffer.Append(",active_movement_execution_mode,active_movement_actual_mode,active_reference_slots,active_optimized_slots")
                 .Append(",active_callback_fallbacks,active_exceptional_fallbacks,active_vertical_arrivals,active_depth_rejections")
                 .Append(",active_entry_repairs,active_zero_substep_slots,active_single_substep_slots,active_multi_substep_slots");
             AppendDetailedCsvHeaders(passiveStageEnd, stageCount);
             foreach (string column in LifecycleAttributionCounters.Columns) csvBuffer.Append(',').Append(column);
-            if (benchmarkFramesPerWindow > 0)
+            if (BenchmarkWorkCounters)
                 csvBuffer.Append(",lifecycle_benchmark_evaluated,lifecycle_benchmark_captured_prey_bypassed")
                     .Append(",lifecycle_benchmark_predation_searches,lifecycle_benchmark_predation_candidates")
                     .Append(",lifecycle_benchmark_predation_attempts,lifecycle_benchmark_predation_captures");
+            if (benchmarkVisualProfile)
+                foreach (string column in RenderProfile.Columns) csvBuffer.Append(',').Append(column);
             if (useNewCsvFile)
             {
                 csvBuffer.AppendLine();
@@ -746,6 +767,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
         if (frames > 0) PublishWindow(false);
         FlushCsvBuffer();
         if (markers != null) foreach (MarkerRecorder marker in markers) marker.Dispose();
+        renderProfile?.Dispose();
+        renderProfile = null;
         cpuFrameRecorder.Dispose(); gcRecorder.Dispose();
         hasPending = false;
     }
@@ -773,12 +796,140 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
         public GeodesicBiologyRuntime.MovementWork Movement;
         public GeodesicBiologyRuntime.PerformanceWork BiologyWork;
     }
+
+    private sealed class RenderProfile : IDisposable
+    {
+        internal static readonly string[] Columns =
+        {
+            "replicator_flush_avg_ms", "replicator_set_color_arrays_avg_ms", "replicator_draw_api_avg_ms",
+            "replicator_flush_samples", "replicator_set_color_arrays_samples", "replicator_draw_api_samples",
+            "replicator_organisms", "replicator_records", "replicator_draw_calls", "replicator_growth_updates",
+            "replicator_dividing", "replicator_visual_corrections", "replicator_property_blocks_created",
+            "replicator_color_array_calls", "replicator_color_array_bytes", "replicator_active_matrix_bytes",
+            "frame_timing_render_thread_avg_ms", "frame_timing_render_thread_samples",
+            "frame_timing_present_wait_avg_ms", "frame_timing_present_wait_samples",
+            "frame_timing_gpu_avg_ms", "frame_timing_gpu_samples", "frame_timing_gpu_rejected_samples",
+            "scene_draw_calls_avg", "scene_draw_calls_samples", "scene_gfx_used_bytes_avg", "scene_gfx_used_bytes_samples"
+        };
+
+        private readonly MarkerRecorder flush = new(ReplicatorRenderSystem.FlushMarkerName, register: true);
+        private readonly MarkerRecorder properties = new(ReplicatorRenderSystem.PropertyMarkerName, register: true);
+        private readonly MarkerRecorder draw = new(ReplicatorRenderSystem.DrawMarkerName, register: true);
+        private readonly ProfilerRecorder sceneDrawCalls = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Draw Calls Count", 1);
+        private readonly ProfilerRecorder graphicsMemory = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "Gfx Used Memory", 1);
+        private readonly FrameTiming[] timing = FrameTimingManager.IsFeatureEnabled() ? new FrameTiming[1] : null;
+        private ulong lastFrameTimestamp;
+        private double flushMs, propertiesMs, drawMs, renderThreadMs, presentWaitMs, gpuMs, sceneDraws, graphicsBytes;
+        private long flushSamples, propertySamples, drawSamples, renderThreadSamples, presentWaitSamples, gpuSamples, gpuRejectedSamples,
+            sceneDrawSamples, graphicsSamples;
+        private ReplicatorRenderSystem.RenderWork work;
+        public ReplicatorRenderSystem.RenderWork PendingWork;
+
+        public void Sample()
+        {
+            work.Add(PendingWork);
+            flushMs += flush.ReadMilliseconds(out long flushCount);
+            propertiesMs += properties.ReadMilliseconds(out long propertyCount);
+            drawMs += draw.ReadMilliseconds(out long drawCount);
+            flushSamples += flushCount;
+            propertySamples += propertyCount;
+            drawSamples += drawCount;
+            if (sceneDrawCalls.Valid && sceneDrawCalls.Count > 0)
+            {
+                sceneDraws += sceneDrawCalls.LastValue;
+                sceneDrawSamples++;
+            }
+            if (graphicsMemory.Valid && graphicsMemory.Count > 0)
+            {
+                graphicsBytes += graphicsMemory.LastValue;
+                graphicsSamples++;
+            }
+
+            // Timing results arrive asynchronously. Sample each returned timestamp at most once.
+            if (timing == null || FrameTimingManager.GetLatestTimings(1, timing) == 0) return;
+            FrameTiming value = timing[0];
+            if (value.frameStartTimestamp <= lastFrameTimestamp) return;
+            lastFrameTimestamp = value.frameStartTimestamp;
+            if (value.cpuRenderThreadFrameTime > 0)
+            {
+                renderThreadMs += value.cpuRenderThreadFrameTime;
+                renderThreadSamples++;
+            }
+            if (value.cpuMainThreadFrameTime > 0)
+            {
+                presentWaitMs += value.cpuMainThreadPresentWaitTime;
+                presentWaitSamples++;
+            }
+            // Some driver timestamps produce a duration longer than the whole Player session.
+            if (IsValidGpuFrameTime(value.gpuFrameTime, Time.realtimeSinceStartupAsDouble))
+            {
+                gpuMs += value.gpuFrameTime;
+                gpuSamples++;
+            }
+            else if (value.gpuFrameTime != 0d) gpuRejectedSamples++;
+        }
+
+        public void AdvanceFrame()
+        {
+            flush.Reset();
+            properties.Reset();
+            draw.Reset();
+            if (timing != null) FrameTimingManager.CaptureFrameTimings();
+        }
+
+        public void ClearWindow()
+        {
+            work = default;
+            flushMs = propertiesMs = drawMs = renderThreadMs = presentWaitMs = gpuMs = sceneDraws = graphicsBytes = 0;
+            flushSamples = propertySamples = drawSamples = renderThreadSamples = presentWaitSamples = gpuSamples = gpuRejectedSamples =
+                sceneDrawSamples = graphicsSamples = 0;
+        }
+
+        public void AppendCsv(StringBuilder output, int frames)
+        {
+            output.Append(',');
+            AppendOptional(output, flushMs, flush.Valid ? frames : 0);
+            output.Append(',');
+            AppendOptional(output, propertiesMs, properties.Valid ? frames : 0);
+            output.Append(',');
+            AppendOptional(output, drawMs, draw.Valid ? frames : 0);
+            output.Append(',').Append(flushSamples).Append(',').Append(propertySamples).Append(',').Append(drawSamples)
+                .Append(',').Append(work.Organisms).Append(',').Append(work.Records).Append(',').Append(work.Batches)
+                .Append(',').Append(work.GrowthUpdates).Append(',').Append(work.Dividing).Append(',').Append(work.Corrections)
+                .Append(',').Append(work.PropertyBlocksCreated).Append(',').Append(work.ColorArrayCalls)
+                .Append(',').Append(work.ColorArrayBytes).Append(',').Append(work.ActiveMatrixBytes);
+            AppendSampledAverage(output, renderThreadMs, renderThreadSamples);
+            AppendSampledAverage(output, presentWaitMs, presentWaitSamples);
+            AppendSampledAverage(output, gpuMs, gpuSamples);
+            output.Append(',').Append(gpuRejectedSamples);
+            AppendSampledAverage(output, sceneDraws, sceneDrawSamples);
+            AppendSampledAverage(output, graphicsBytes, graphicsSamples);
+        }
+
+        private static void AppendSampledAverage(StringBuilder output, double total, long samples)
+        {
+            output.Append(',');
+            AppendOptional(output, total, samples);
+            output.Append(',').Append(samples);
+        }
+
+        public void Dispose()
+        {
+            flush.Dispose();
+            properties.Dispose();
+            draw.Dispose();
+            sceneDrawCalls.Dispose();
+            graphicsMemory.Dispose();
+        }
+    }
+
     private readonly struct MarkerRecorder : IDisposable
     {
         private readonly ProfilerRecorder recorder;
         public bool Valid => recorder.Valid;
-        public MarkerRecorder(string name)
+        public MarkerRecorder(string name, bool register = false)
         {
+            if (register) _ = new ProfilerMarker(name);
             recorder = ProfilerRecorder.StartNew(ProfilerCategory.Scripts, name, 1,
                 ProfilerRecorderOptions.SumAllSamplesInFrame | ProfilerRecorderOptions.WrapAroundWhenCapacityReached |
                 ProfilerRecorderOptions.CollectOnlyOnCurrentThread);

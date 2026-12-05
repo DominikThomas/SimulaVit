@@ -3,10 +3,49 @@ using UnityEngine;
 
 public class ReplicatorRenderSystem
 {
+    internal const int BatchCapacity = 1023;
+    internal const int MatrixBytes = 16 * sizeof(float);
+    internal const int ColorBytes = 4 * sizeof(float);
+    internal const int ColorPropertiesPerBatch = 3;
     private static readonly Unity.Profiling.ProfilerMarker RenderMarker = new Unity.Profiling.ProfilerMarker("ReplicatorRenderSystem.RenderAgents");
-    private readonly Matrix4x4[] matrixBatch = new Matrix4x4[1023];
-    private readonly Vector4[] colorBatch = new Vector4[1023];
+    internal const string FlushMarkerName = "ReplicatorRenderSystem.FlushBatch";
+    internal const string PropertyMarkerName = "ReplicatorRenderSystem.SetColorArrays";
+    internal const string DrawMarkerName = "ReplicatorRenderSystem.DrawMeshInstanced";
+    private static readonly Unity.Profiling.ProfilerMarker FlushMarker = new Unity.Profiling.ProfilerMarker(FlushMarkerName);
+    private static readonly Unity.Profiling.ProfilerMarker PropertyMarker = new Unity.Profiling.ProfilerMarker(PropertyMarkerName);
+    private static readonly Unity.Profiling.ProfilerMarker DrawMarker = new Unity.Profiling.ProfilerMarker(DrawMarkerName);
+    private readonly Matrix4x4[] matrixBatch = new Matrix4x4[BatchCapacity];
+    private readonly Vector4[] colorBatch = new Vector4[BatchCapacity];
     private MaterialPropertyBlock propertyBlock;
+    private RenderWork renderWork;
+
+    internal bool ProfileBatches { get; set; }
+
+    internal struct RenderWork
+    {
+        public long Organisms, Records, Batches, GrowthUpdates, Dividing, Corrections, PropertyBlocksCreated;
+        public long ColorArrayCalls => Batches * ColorPropertiesPerBatch;
+        public long ColorArrayBytes => ColorArrayCalls * BatchCapacity * ColorBytes;
+        public long ActiveMatrixBytes => Records * MatrixBytes;
+
+        public void Add(RenderWork frame)
+        {
+            Organisms += frame.Organisms;
+            Records += frame.Records;
+            Batches += frame.Batches;
+            GrowthUpdates += frame.GrowthUpdates;
+            Dividing += frame.Dividing;
+            Corrections += frame.Corrections;
+            PropertyBlocksCreated += frame.PropertyBlocksCreated;
+        }
+    }
+
+    internal RenderWork TakeRenderWork()
+    {
+        RenderWork work = renderWork;
+        renderWork = default;
+        return work;
+    }
 
     private static readonly int BaseColorID = Shader.PropertyToID("_BaseColor");
     private static readonly int ColorID = Shader.PropertyToID("_Color");
@@ -51,6 +90,7 @@ public class ReplicatorRenderSystem
         int visualCount = 0;
         double diameterSum = 0d;
         float diameterMin = float.PositiveInfinity, diameterMax = 0f;
+        long correctionsBefore = InvalidVisualStateCorrections;
         CurrentlyDividing = 0;
 
         if (populationState != null && populationState.Count == totalAgents)
@@ -146,6 +186,14 @@ public class ReplicatorRenderSystem
         if (batchCount > 0)
         {
             FlushBatch(batchCount, replicatorMesh, replicatorMaterial);
+        }
+        if (ProfileBatches)
+        {
+            // Every organism is prepared and submitted. Anchored organisms emit two records.
+            renderWork.Organisms += totalAgents;
+            renderWork.GrowthUpdates += visualCount;
+            renderWork.Dividing += CurrentlyDividing;
+            renderWork.Corrections += InvalidVisualStateCorrections - correctionsBefore;
         }
     }
 
@@ -307,7 +355,7 @@ public class ReplicatorRenderSystem
         colorBatch[batchCount] = color;
         batchCount++;
 
-        if (batchCount == 1023)
+        if (batchCount == BatchCapacity)
         {
             FlushBatch(batchCount, replicatorMesh, replicatorMaterial);
             batchCount = 0;
@@ -326,30 +374,44 @@ public class ReplicatorRenderSystem
 
     private void FlushBatch(int count, Mesh replicatorMesh, Material replicatorMaterial)
     {
+        using var flush = ProfileBatches ? FlushMarker.Auto() : default;
         Vector4 transparentBlack = Vector4.zero;
-        for (int i = count; i < 1023; i++)
+        for (int i = count; i < BatchCapacity; i++)
         {
             colorBatch[i] = transparentBlack;
         }
 
+        bool createPropertyBlock = ProfileBatches && propertyBlock == null;
         MaterialPropertyBlock activePropertyBlock = GetOrCreatePropertyBlock();
-        activePropertyBlock.SetVectorArray(BaseColorID, colorBatch);
-        activePropertyBlock.SetVectorArray(ColorID, colorBatch);
-        activePropertyBlock.SetVectorArray(EmissionID, colorBatch);
+        using (ProfileBatches ? PropertyMarker.Auto() : default)
+        {
+            activePropertyBlock.SetVectorArray(BaseColorID, colorBatch);
+            activePropertyBlock.SetVectorArray(ColorID, colorBatch);
+            activePropertyBlock.SetVectorArray(EmissionID, colorBatch);
+        }
 
-        Graphics.DrawMeshInstanced(
-            replicatorMesh,
-            0,
-            replicatorMaterial,
-            matrixBatch,
-            count,
-            activePropertyBlock,
-            UnityEngine.Rendering.ShadowCastingMode.Off,
-            true,
-            0,
-            null,
-            UnityEngine.Rendering.LightProbeUsage.Off
-        );
+        using (ProfileBatches ? DrawMarker.Auto() : default)
+        {
+            Graphics.DrawMeshInstanced(
+                replicatorMesh,
+                0,
+                replicatorMaterial,
+                matrixBatch,
+                count,
+                activePropertyBlock,
+                UnityEngine.Rendering.ShadowCastingMode.Off,
+                true,
+                0,
+                null,
+                UnityEngine.Rendering.LightProbeUsage.Off
+            );
+        }
+        if (ProfileBatches)
+        {
+            renderWork.Records += count;
+            renderWork.Batches++;
+            if (createPropertyBlock) renderWork.PropertyBlocksCreated++;
+        }
     }
 
     private Vector3 GetSmoothedVisualForward(int index, Vector3 targetForward, Vector3 surfaceNormal)
