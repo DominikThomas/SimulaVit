@@ -98,6 +98,47 @@ public sealed class SimulationPerformanceRecorderTests
     }
 
     [Test]
+    public void VisualPreparationPairChangesOnlyThePreparationMode()
+    {
+        var variants = GeodesicPerformanceBenchmarkTests.CaptureVariants(GeodesicBenchmarkAxis.VisualPreparation,
+            detailed: true, includeSequential: true, repetition: 1).ToArray();
+        Assert.That(variants.Select(capture => capture.VisualPreparation), Is.EqualTo(new[]
+        {
+            VisualPreparationExecutionMode.ReferenceManaged, VisualPreparationExecutionMode.OptimizedManaged
+        }));
+        foreach (var capture in variants)
+        {
+            Assert.That(capture.detailedGeodesicProfiling, Is.False);
+            Assert.That(capture.PassiveMovement.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
+            Assert.That(capture.PassiveMovement.BatchSize, Is.EqualTo(64));
+            Assert.That(capture.PassiveMovement.MinimumNativeCount, Is.Zero);
+            Assert.That(capture.PassiveRadialPose, Is.EqualTo(PassiveRadialPoseExecutionMode.OptimizedManaged));
+            Assert.That(capture.ActiveMovement, Is.EqualTo(ActiveMovementExecutionMode.ReferenceManaged));
+            Assert.That(capture.ThermalMode, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
+            Assert.That(capture.ThermalExecutionMode, Is.EqualTo(LifecycleThermalExecutionMode.OptimizedManaged));
+        }
+    }
+
+    [Test]
+    public void VisualPreparationCaptureRejectsOptimizedModeWithoutOptimizedWork()
+    {
+        const string prefix = "visual_preparation_";
+        string[] fields = new[] { "frames", "steps_executed", "real_seconds", "simulated_seconds", "end_simulated_seconds" }
+            .Concat(new[] { "execution_mode", "actual_mode", "organisms", "optimized_passives", "reference_organisms",
+                "passive_fallbacks", "records", "draw_calls", "growth_updates", "dividing" }.Select(field => prefix + field)).ToArray();
+        var columns = fields.Select((column, index) => (column, index)).ToDictionary(pair => pair.column, pair => pair.index);
+        GeodesicBenchmarkMeasurements.Row Row(string values) =>
+            new(columns, ("1,1,1,0.03,50," + values).Split(','), 1);
+        var reference = Row("ReferenceManaged,ReferenceManaged,3,0,3,0,4,1,2,1");
+        var optimized = Row("OptimizedManaged,OptimizedManaged,3,1,2,1,4,1,2,1");
+        var bypassed = Row("OptimizedManaged,ReferenceManaged,3,0,3,2,4,1,2,1");
+        Assert.DoesNotThrow(() => GeodesicBenchmarkMeasurements.ValidatePreparationCounters(reference, VisualPreparationExecutionMode.ReferenceManaged));
+        Assert.DoesNotThrow(() => GeodesicBenchmarkMeasurements.ValidatePreparationCounters(optimized, VisualPreparationExecutionMode.OptimizedManaged));
+        Assert.Throws<System.IO.InvalidDataException>(() =>
+            GeodesicBenchmarkMeasurements.ValidatePreparationCounters(bypassed, VisualPreparationExecutionMode.OptimizedManaged));
+    }
+
+    [Test]
     public void VisualProfilePairsBasicAndDetailedOnTheProductionStack()
     {
         var variants = GeodesicPerformanceBenchmarkTests.CaptureVariants(GeodesicBenchmarkAxis.VisualProfile,

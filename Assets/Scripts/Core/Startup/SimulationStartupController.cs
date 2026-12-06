@@ -446,7 +446,7 @@ public partial class SimulationStartupController : MonoBehaviour
 
     private void ResetExperimentSettings() =>
         activeMovement = ResolveProfileExperiments(false, null, ref detailedGeodesicProfiling, ref lifecycleThermalSampling,
-            ref lifecycleThermalExecution, ref passiveMovement, ref passiveRadialPose).GetValueOrDefault();
+            ref lifecycleThermalExecution, ref passiveMovement, ref passiveRadialPose, ref visualPreparation).GetValueOrDefault();
 
     public static void CopyNormalSettings(SimulationStartupConfig source, SimulationStartupConfig destination)
     {
@@ -636,7 +636,8 @@ public partial class SimulationStartupController : MonoBehaviour
             var experiments = new SimulationStartupProfiles.ExperimentSettings(performanceAnalyzer.DetailedGeodesicProfilingActive,
                 replicatorManager?.GeodesicLifecycleThermalMode, replicatorManager?.GeodesicLifecycleThermalExecutionMode,
                 replicatorManager?.GeodesicPassiveMovementCapture?.Options, replicatorManager?.GeodesicPassiveRadialPoseMode,
-                replicatorManager?.GeodesicActiveMovementMode);
+                replicatorManager?.GeodesicActiveMovementMode, replicatorManager != null
+                    ? replicatorManager.VisualPreparationMode : VisualPreparationExecutionMode.ReferenceManaged);
             try
             {
                 WriteStartupCaptureSnapshot(csvPath, currentConfig, configuredSeed, configuredUseRandomSeed, sourceProfileName, modifiedSinceProfile,
@@ -683,6 +684,9 @@ public partial class SimulationStartupController : MonoBehaviour
 
         yield return new PlanetGenerationProgress(PlanetGenerationStage.PreparingPrimordialWorld);
         var biologyWatch = System.Diagnostics.Stopwatch.StartNew();
+        if (replicatorManager != null)
+            replicatorManager.VisualPreparationMode = currentConfig.gridType == PlanetGridType.GeodesicIcosphere
+                ? visualPreparation : VisualPreparationExecutionMode.ReferenceManaged;
         if (currentConfig.gridType == PlanetGridType.LegacyCubeSphere && replicatorManager != null)
         {
             if (replicatorManager.InitializeForSimulation(false))

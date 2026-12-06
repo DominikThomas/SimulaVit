@@ -12,7 +12,8 @@ internal enum GeodesicBenchmarkAxis
     PassiveRadialPose,
     ActiveMovement,
     LifecycleProfile,
-    VisualProfile
+    VisualProfile,
+    VisualPreparation
 }
 
 internal sealed class GeodesicBenchmarkReport
@@ -22,6 +23,7 @@ internal sealed class GeodesicBenchmarkReport
     {
         public string workload, recordingLevel, profile, backend, radialPose, csvFile, configFile, status, failure, cleanup;
         public string activeMovement;
+        public string visualPreparation, visualPreparationActualMode;
         public string measurementEnvironment, timestepPolicy;
         public int framesPerWindow, renderedCameraFrames;
         public int organismMeshVertices, organismMeshIndices;
@@ -64,6 +66,7 @@ internal sealed class GeodesicBenchmarkReport
     private bool ComparesActive => axis == GeodesicBenchmarkAxis.ActiveMovement;
     private bool ProfilesLifecycle => axis == GeodesicBenchmarkAxis.LifecycleProfile;
     private bool ProfilesVisualSync => axis == GeodesicBenchmarkAxis.VisualProfile;
+    private bool ComparesPreparation => axis == GeodesicBenchmarkAxis.VisualPreparation;
     private readonly List<(Capture Reference, Capture Candidate, GeodesicBenchmarkMeasurements.Comparison Comparison)> comparisons = new();
     private const string PairFile = "paired-comparisons.csv";
 
@@ -96,7 +99,7 @@ internal sealed class GeodesicBenchmarkReport
             "reference_first_window,reference_last_window,candidate_first_window,candidate_last_window,reference_sim_start,reference_sim_end," +
             "candidate_sim_start,candidate_sim_end,metric,reference,candidate,candidate_change_percent," +
             "optimization_axis,reference_radial_pose,candidate_radial_pose,radial_pose_improvement_percent,benchmark_environment,benchmark_timestep_policy," +
-            "reference_active_movement,candidate_active_movement\n");
+            "reference_active_movement,candidate_active_movement,reference_visual_preparation,candidate_visual_preparation\n");
         Save();
     }
 
@@ -139,7 +142,8 @@ internal sealed class GeodesicBenchmarkReport
             StartAge(a), EndAge(a), StartAge(b), EndAge(b)) + ",";
         string suffix = $",{manifest.optimizationAxis},{reference.radialPose},{candidate.radialPose},";
         var text = new StringBuilder();
-        string environment = $",{manifest.measurementEnvironment},{manifest.timestepPolicy},{reference.activeMovement},{candidate.activeMovement}";
+        string environment = $",{manifest.measurementEnvironment},{manifest.timestepPolicy},{reference.activeMovement},{candidate.activeMovement}" +
+            $",{reference.visualPreparation},{candidate.visualPreparation}";
         if (metrics.Length == 0) text.Append(prefix).Append(",,,").Append(suffix).AppendLine(environment);
         foreach (string metric in metrics)
         {
@@ -185,9 +189,10 @@ internal sealed class GeodesicBenchmarkReport
             Replace("campaign-summary.md", summary.ToString());
             return;
         }
-        if (ProfilesVisualSync)
+        if (ProfilesVisualSync || ComparesPreparation)
         {
-            summary.AppendLine().AppendLine("| Qualification | Basic / Detailed age (sim s) | Basic / Detailed FPS | Basic / Detailed VisualSync (ms/frame) |")
+            string levels = ComparesPreparation ? "Reference / Optimized" : "Basic / Detailed";
+            summary.AppendLine().AppendLine($"| Qualification | {levels} age (sim s) | {levels} FPS | {levels} VisualSync (ms/frame) |")
                 .AppendLine("| --- | --- | --- | --- |");
             foreach (var pair in comparisons)
             {
@@ -198,7 +203,7 @@ internal sealed class GeodesicBenchmarkReport
                     $"{Number(a.Metrics.GetValueOrDefault("ReplicatorManager.VisualSync_avg_ms"))} / " +
                     $"{Number(b.Metrics.GetValueOrDefault("ReplicatorManager.VisualSync_avg_ms"))} |");
             }
-            summary.AppendLine().AppendLine("The paired CSV contains the recording-level difference and work totals for the age-matched windows.");
+            summary.AppendLine().AppendLine("The paired CSV contains timing differences and work totals for the age-matched windows.");
             Replace("campaign-summary.md", summary.ToString());
             return;
         }
@@ -224,6 +229,7 @@ internal sealed class GeodesicBenchmarkReport
             ? "Profiling capture completed and workload qualified. This campaign recorded a single baseline."
             : "Profiling capture has no completed workload qualification.";
         if (ProfilesVisualSync) return "Timing profile. One rendered early D2 33000 pair compares Basic and Detailed recording on the production stack.";
+        if (ComparesPreparation) return "Timing screen. One rendered early D2 33000 Basic pair compares managed visual preparation modes.";
         if (smoke) return "Smoke results verify infrastructure only.";
         if (ComparesActive) return "Timing screen. One C10000 pair provides screening evidence. Formal P3 acceptance remains separate.";
         if (!formal) return "Timing screen. Formal review requires three matched A10000 Basic pairs and the workload guards.";

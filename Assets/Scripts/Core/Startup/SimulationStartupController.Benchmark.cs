@@ -53,6 +53,7 @@ public partial class SimulationStartupController
         passiveMovement = experiments.PassiveMovement;
         passiveRadialPose = experiments.PassiveRadialPose;
         activeMovement = experiments.ActiveMovement;
+        visualPreparation = experiments.VisualPreparation;
         captureOutputDirectory = outputDirectory;
         captureOutputStem = outputStem;
         StartSimulation();

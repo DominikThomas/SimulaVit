@@ -86,7 +86,7 @@ function Read-SimulaVitCampaign([string]$Directory) {
                 if (!$file -or !(Test-Path -LiteralPath (Join-Path $Directory $file) -PathType Leaf)) { $file }
             }
         })
-        $result.captures = @($manifest.captures | ForEach-Object { [pscustomobject]$_ } | Select-Object workload, recordingLevel, backend, radialPose, activeMovement, status, failure, cleanup, completeWindows,
+        $result.captures = @($manifest.captures | ForEach-Object { [pscustomobject]$_ } | Select-Object workload, recordingLevel, backend, radialPose, activeMovement, visualPreparation, visualPreparationActualMode, status, failure, cleanup, completeWindows,
             firstMeasuredWindow, lastMeasuredWindow, firstQualifiedWindow, lastQualifiedWindow, elapsedRealSeconds,
             csvFile, configFile, environment, renderedCameraFrames, startupFilesPreserved)
         $pairs = @(if (!$profile -or (Test-Path -LiteralPath $pairPath)) {
@@ -109,6 +109,7 @@ function Read-SimulaVitCampaign([string]$Directory) {
                 if ($row.metric -match '^(steps|actual_speed|mean_step_sim_seconds|radial_pose_ms_per_step|radial_pose_us_per_update|horizontal_us_per_due_input|passive_ms_per_step|simulation_ms_per_step|simulation_ms_per_simulated_second|population_avg|passive_avg|amoeboid_avg|flagellar_avg|anchored_avg|hydrogenotrophy_avg|fermentation_avg|gc_bytes_per_frame|passive_horizontal_(due_inputs|processed_inputs|.*batches|.*bytes_max)|lifecycle_(births|deaths|thermal_evaluated|ms_per_step)|chemistry_ticks|active_senses|active_vertical_trials|end_transport_ticks|end_thermal_integrated_seconds)$' -or
                     ($result.axis -eq 'ActiveMovement' -and $row.metric -match '^(active_|GeodesicBiology\.ActiveMovement\.|chemistry_(candidates|nodes)_processed$|reactions_ms_per_step$)') -or
                     ($result.axis -eq 'VisualProfile' -and $row.metric -ne 'frame_timing_gpu_avg_ms' -and $row.metric -match '^(Replicator|replicator_|frame_timing_|scene_|rendering_visual_sync_|frame_mean_ms$|cpu_main_thread_mean_ms$|frames$|real_seconds$|simulated_seconds$|reactions_ms_per_step$|.*predation.*$|active_integration_steps$|[a-z]+_avg$)') -or
+                    ($result.axis -eq 'VisualPreparation' -and $row.metric -match '^(Replicator|visual_preparation_|rendering_visual_sync_|frame_mean_ms$|cpu_main_thread_mean_ms$|frames$|real_seconds$|simulated_seconds$|reactions_ms_per_step$|.*predation.*$|active_integration_steps$|[a-z_]+_avg$)') -or
                     ($result.environment -eq 'Rendered' -and $row.metric -match '^(fps|frame_p95_ms_window_(min|max))$')) {
                     $metrics[$row.metric] = [ordered]@{ reference = $row.reference; candidate = $row.candidate; changePercent = $row.candidate_change_percent }
                 }
@@ -122,6 +123,10 @@ function Read-SimulaVitCampaign([string]$Directory) {
                 candidateAge = @($first.candidate_sim_start, $first.candidate_sim_end); metrics = $metrics }
             if ($result.axis -eq 'VisualProfile') {
                 $pairResult.detailedGpuTiming = Read-SimulaVitGpuWindows (Join-Path $Directory $first.candidate_csv) $first.candidate_first_window $first.candidate_last_window
+            }
+            if ($result.axis -eq 'VisualPreparation') {
+                $pairResult.referenceVisualPreparation = $first.reference_visual_preparation
+                $pairResult.candidateVisualPreparation = $first.candidate_visual_preparation
             }
             $pairResult
         })

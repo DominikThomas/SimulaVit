@@ -9,6 +9,110 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
 {
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
 
+    [Test, Category("P6aVisualPreparation")]
+    public void VisualPreparationModesMatchAcrossZeroOneAndMultipleStepsWithDivision()
+    {
+        using var reference = new Fixture(1d, 1d, withVents: true);
+        using var optimized = new Fixture(1d, 1d, withVents: true);
+        var settings = GeodesicBiologyTemperatureSettings.Default;
+        settings.ReplicationMinEfficiency = .75f;
+        settings.MutationChance = 1f;
+        foreach (var fixture in new[] { reference, optimized })
+        {
+            fixture.SetPassiveMode(PassiveMovementExecutionMode.ReferenceManaged);
+            fixture.SetDefaultVisualGrowth();
+            fixture.PublishVentSource(130f);
+            fixture.SeedInventory(GeodesicOceanResource.CO2, 1, 1d);
+            fixture.SeedInventory(GeodesicOceanResource.H2, 1, 1d);
+            fixture.AddVentAgent(fixture.VentPosition(.14f), .55f);
+            fixture.AddVentAgent(fixture.VentPosition(.02f, 7.84f), .01f);
+            fixture.State.Locomotion[0] = fixture.State.Locomotion[1] = LocomotionType.PassiveDrift;
+            fixture.State.OptimalTempMin[0] = 150f;
+            fixture.State.OptimalTempMax[0] = 450f;
+            fixture.State.Size[0] = 1.875f;
+            fixture.State.Size[1] = float.NaN;
+            fixture.State.Age[1] = fixture.State.MaxLifespan[1];
+        }
+        double initialCarbon = reference.TotalCarbonAcrossLayers;
+        long referenceParent = reference.AgentId(0), optimizedParent = optimized.AgentId(0);
+        var a = new ReplicatorVisualPreparationTests.Capture(VisualPreparationExecutionMode.ReferenceManaged);
+        var b = new ReplicatorVisualPreparationTests.Capture(VisualPreparationExecutionMode.OptimizedManaged);
+        var aDiagnostics = new ReplicatorMovementDiagnostics();
+        var bDiagnostics = new ReplicatorMovementDiagnostics();
+        Set(aDiagnostics, "enabled", true);
+        Set(bDiagnostics, "enabled", true);
+        var mesh = new Mesh();
+        var material = new Material(Shader.Find("Custom/InstancedReplicator"));
+        try
+        {
+            int step = 0;
+            long optimizedVisits = 0, fallbackVisits = 0;
+            reference.ObserveRenderDiagnostics(aDiagnostics, 0, 0f);
+            optimized.ObserveRenderDiagnostics(bDiagnostics, 0, 0f);
+            foreach (int substeps in new[] { 0, 1, 0, 2, 0 })
+            {
+                for (int i = 0; i < substeps; i++)
+                {
+                    float rate = step == 0 ? 32f : 0f;
+                    reference.Step(.0625f, rate, 6, settings);
+                    optimized.Step(.0625f, rate, 6, settings);
+                    step++;
+                    AssertLifecycleStateMatches(reference, optimized, null, step, .0625f);
+                    ReplicatorVisualPreparationTests.AssertPackedPresentation(reference.State, optimized.State);
+                }
+                if (substeps > 0)
+                {
+                    reference.ObserveRenderDiagnostics(aDiagnostics, step, substeps * .0625f);
+                    optimized.ObserveRenderDiagnostics(bDiagnostics, step, substeps * .0625f);
+                }
+                reference.Present(a, mesh, material, aDiagnostics);
+                var work = optimized.Present(b, mesh, material, bDiagnostics);
+                optimizedVisits += work.OptimizedPassives;
+                fallbackVisits += work.PassiveFallbacks;
+                Assert.That(b.Trace, Is.EqualTo(a.Trace));
+                ReplicatorVisualPreparationTests.AssertPackedPresentation(reference.State, optimized.State);
+                AssertRenderDiagnosticSamples(aDiagnostics, bDiagnostics);
+            }
+            Assert.That(optimizedVisits, Is.Positive);
+            Assert.That(fallbackVisits, Is.Positive);
+            Assert.That(reference.Deaths, Is.EqualTo(new[] { DeathCause.OldAge }));
+            Assert.That(reference.State.Count, Is.EqualTo(2));
+            Assert.That(reference.AgentId(0), Is.EqualTo(referenceParent));
+            Assert.That(optimized.AgentId(0), Is.EqualTo(optimizedParent));
+            Assert.That(reference.AgentId(1), Is.GreaterThan(referenceParent));
+            Assert.That(optimized.AgentId(1), Is.GreaterThan(optimizedParent));
+            Assert.That(reference.State.Size[1], Is.EqualTo(1.875f));
+            Assert.That(reference.State.VisualGrowth[1].divisionDurationSeconds, Is.Positive);
+            Assert.That(reference.State.VisualGrowth[1].divisionElapsedSeconds, Is.EqualTo(.125f));
+            Assert.That(optimized.NextLifecycleRandomValues(), Is.EqualTo(reference.NextLifecycleRandomValues()));
+            Assert.That(reference.TotalCarbonAcrossLayers, Is.EqualTo(initialCarbon).Within(1e-7));
+            Assert.That(optimized.TotalCarbonAcrossLayers, Is.EqualTo(reference.TotalCarbonAcrossLayers));
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(material);
+            UnityEngine.Object.DestroyImmediate(mesh);
+        }
+    }
+
+    private static void AssertRenderDiagnosticSamples(ReplicatorMovementDiagnostics reference, ReplicatorMovementDiagnostics candidate)
+    {
+        var a = (List<ReplicatorMovementDiagnostics.TrackedOrganism>)Get(reference, "trackedOrganisms");
+        var b = (List<ReplicatorMovementDiagnostics.TrackedOrganism>)Get(candidate, "trackedOrganisms");
+        Assert.That(a.Count, Is.Positive);
+        Assert.That(b.Count, Is.EqualTo(a.Count));
+        for (int i = 0; i < a.Count; i++)
+        {
+            var x = b[i].latest;
+            var y = a[i].latest;
+            Assert.That((x.packedIndex, x.renderFrame, x.anomalies, b[i].alive),
+                Is.EqualTo((y.packedIndex, y.renderFrame, y.anomalies, a[i].alive)));
+            PassiveHorizontalEditModeAssertions.AssertVectorBits(x.renderedWorldPosition, y.renderedWorldPosition, "rendered position");
+            PassiveHorizontalEditModeAssertions.AssertVectorBits(x.presentationOffsetWorld, y.presentationOffsetWorld, "render offset");
+            PassiveHorizontalEditModeAssertions.AssertFloatBits(x.score, y.score, "movement diagnostic score");
+        }
+    }
+
     [TestCase(1d, 1d, 6.4f, .008d)]
     [TestCase(1d, .004d, 1.6f, .002d)]
     [TestCase(.003d, 1d, 2.4f, .003d)]
@@ -765,6 +869,15 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         public GeodesicBiologyRuntime.MovementWork ActiveWork => runtime.MovementPerformance;
         public long ActiveCounter(string name) => (long)Get(runtime, name);
         public void Move(float dt) => Invoke(runtime, "RunGeodesicMovement", dt, agents, State);
+
+        public void SetDefaultVisualGrowth() => runtime.SetVisualGrowthSettings(ReplicatorVisualGrowthSettings.Default);
+
+        public void ObserveRenderDiagnostics(ReplicatorMovementDiagnostics observer, int step, float dt) =>
+            observer.ObserveSimulationStep(agents, State, root.transform, grid, step, step * .0625d, dt, dt);
+
+        public ReplicatorRenderSystem.RenderWork Present(ReplicatorVisualPreparationTests.Capture capture, Mesh mesh, Material material,
+            ReplicatorMovementDiagnostics observer) =>
+            capture.Render(agents, State, mesh, material, root.transform, ReplicatorVisualGrowthSettings.Default, diagnostics: observer);
 
         public void PrepareActiveMovementCases(bool chemotaxis, bool metabolism)
         {

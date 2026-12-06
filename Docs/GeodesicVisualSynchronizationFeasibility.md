@@ -1,5 +1,7 @@
 # P6a Phase A — Geodesic visual synchronization
 
+The separately scoped [P6a Phase B experiment](GeodesicVisualPreparationExperiment.md) implements and evaluates the exact managed preparation pilot.
+
 ## Summary
 
 At early D2 33000, replicator visual synchronization took **16.30 ms/frame** and the Basic Player averaged **20.62 FPS at 0.687×**. In the matched Detailed windows, **15.69 ms/frame** was inside the renderer outside batch flushes. Batch flushes took **0.60 ms/frame**, including **0.55 ms/frame** for the draw API and **0.042 ms/frame** for setting color arrays. The CPU preparation remainder is the leading measured rendering cost. Scope the next approved task to one exact managed preparation candidate. Keep larger GPU, native and visibility changes deferred until they have independent end-to-end evidence.

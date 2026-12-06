@@ -104,6 +104,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
     private bool benchmarkVisualProfile;
     private bool BenchmarkWorkCounters => benchmarkFramesPerWindow > 0 || benchmarkVisualProfile;
     private RenderProfile renderProfile;
+    private ReplicatorRenderSystem.RenderWork preparationWork;
     private GeodesicSurfaceTemperatureField benchmarkTemperature;
     private long endTransportTicks;
     private double endThermalSeconds;
@@ -241,6 +242,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                     detailedMarkerSamples[i - MarkerNames.Length] += samples;
                 }
                 AccumulateAggregates(frameMarkers, aggregates);
+                preparationWork.Add(pending.RenderWork);
                 renderProfile?.Sample();
                 frames++;
                 if (frames == renderedFrames.Length || (benchmarkFramesPerWindow == 0 && windowSeconds >= NormalizeSummaryInterval(summaryIntervalSeconds)))
@@ -292,8 +294,6 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                     attributionPrevious[i] = current;
                 }
             }
-            if (renderProfile != null && replicatorManager != null)
-                renderProfile.PendingWork = replicatorManager.TakeRenderWork();
             pending = new FrameContext
             {
                 Frame = Time.frameCount,
@@ -309,7 +309,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                 Processed = hasClock ? Math.Max(0L, currentProcessed - previousProcessed) : 0L,
                 ChemistryTicks = hasClock ? Math.Max(0L, currentTicks - previousChemistryTicks) : 0L,
                 Movement = movementDelta,
-                BiologyWork = biologyDelta
+                BiologyWork = biologyDelta,
+                RenderWork = replicatorManager != null ? replicatorManager.TakeRenderWork() : default
             };
             previousSteps = currentSteps; previousSimulationTime = currentTime;
             previousCandidates = currentCandidates; previousProcessed = currentProcessed; previousChemistryTicks = currentTicks;
@@ -543,9 +544,18 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                     .Append(',').Append(biologyWork.CaptureAttempts).Append(',').Append(biologyWork.PreyCaptures);
             if (benchmarkVisualProfile)
             {
-                if (renderProfile != null) renderProfile.AppendCsv(csvBuffer, frames);
+                if (renderProfile != null) renderProfile.AppendCsv(csvBuffer, frames, preparationWork);
                 else foreach (string column in RenderProfile.Columns) csvBuffer.Append(",n/a");
             }
+            csvBuffer.Append(',').Append(replicatorManager != null ? replicatorManager.VisualPreparationMode.ToString() : "n/a");
+            string preparationActual = preparationWork.OptimizedPassives > 0
+                ? nameof(VisualPreparationExecutionMode.OptimizedManaged)
+                : preparationWork.Organisms > 0 ? nameof(VisualPreparationExecutionMode.ReferenceManaged) : "n/a";
+            csvBuffer.Append(',').Append(preparationActual).Append(',').Append(preparationWork.Organisms)
+                .Append(',').Append(preparationWork.OptimizedPassives).Append(',').Append(preparationWork.Organisms - preparationWork.OptimizedPassives)
+                .Append(',').Append(preparationWork.PassiveFallbacks).Append(',').Append(preparationWork.Records)
+                .Append(',').Append(preparationWork.Batches).Append(',').Append(preparationWork.GrowthUpdates)
+                .Append(',').Append(preparationWork.Dividing).Append(',').Append(preparationWork.Corrections);
             csvBuffer.AppendLine();
             if (++csvSamplesPending >= (captureOutputDirectory == null ? Math.Max(1, flushCsvEveryNSamples) : 1)) FlushCsvBuffer();
         }
@@ -641,6 +651,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
         steps = candidates = processed = chemistryTicks = activeNodesSum = 0;
         movement = default;
         biologyWork = default;
+        preparationWork = default;
         Array.Clear(markerTotals, 0, markerTotals.Length); Array.Clear(aggregates, 0, aggregates.Length);
         if (detailedMarkerSamples != null) Array.Clear(detailedMarkerSamples, 0, detailedMarkerSamples.Length);
         if (attributionWindow != null) Array.Clear(attributionWindow, 0, attributionWindow.Length);
@@ -697,6 +708,10 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                     .Append(",lifecycle_benchmark_predation_attempts,lifecycle_benchmark_predation_captures");
             if (benchmarkVisualProfile)
                 foreach (string column in RenderProfile.Columns) csvBuffer.Append(',').Append(column);
+            csvBuffer.Append(",visual_preparation_execution_mode,visual_preparation_actual_mode,visual_preparation_organisms")
+                .Append(",visual_preparation_optimized_passives,visual_preparation_reference_organisms,visual_preparation_passive_fallbacks")
+                .Append(",visual_preparation_records,visual_preparation_draw_calls,visual_preparation_growth_updates,visual_preparation_dividing")
+                .Append(",visual_preparation_corrections");
             if (useNewCsvFile)
             {
                 csvBuffer.AppendLine();
@@ -795,6 +810,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
         public long Candidates, Processed, ChemistryTicks;
         public GeodesicBiologyRuntime.MovementWork Movement;
         public GeodesicBiologyRuntime.PerformanceWork BiologyWork;
+        public ReplicatorRenderSystem.RenderWork RenderWork;
     }
 
     private sealed class RenderProfile : IDisposable
@@ -822,12 +838,9 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
         private double flushMs, propertiesMs, drawMs, renderThreadMs, presentWaitMs, gpuMs, sceneDraws, graphicsBytes;
         private long flushSamples, propertySamples, drawSamples, renderThreadSamples, presentWaitSamples, gpuSamples, gpuRejectedSamples,
             sceneDrawSamples, graphicsSamples;
-        private ReplicatorRenderSystem.RenderWork work;
-        public ReplicatorRenderSystem.RenderWork PendingWork;
 
         public void Sample()
         {
-            work.Add(PendingWork);
             flushMs += flush.ReadMilliseconds(out long flushCount);
             propertiesMs += properties.ReadMilliseconds(out long propertyCount);
             drawMs += draw.ReadMilliseconds(out long drawCount);
@@ -879,13 +892,12 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
 
         public void ClearWindow()
         {
-            work = default;
             flushMs = propertiesMs = drawMs = renderThreadMs = presentWaitMs = gpuMs = sceneDraws = graphicsBytes = 0;
             flushSamples = propertySamples = drawSamples = renderThreadSamples = presentWaitSamples = gpuSamples = gpuRejectedSamples =
                 sceneDrawSamples = graphicsSamples = 0;
         }
 
-        public void AppendCsv(StringBuilder output, int frames)
+        public void AppendCsv(StringBuilder output, int frames, in ReplicatorRenderSystem.RenderWork work)
         {
             output.Append(',');
             AppendOptional(output, flushMs, flush.Valid ? frames : 0);

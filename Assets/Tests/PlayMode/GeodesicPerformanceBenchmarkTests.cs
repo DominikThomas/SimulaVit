@@ -92,6 +92,10 @@ public sealed class GeodesicPerformanceBenchmarkTests
     public IEnumerator RunP6a_D2_33000() => Run(nameof(RunP6a_D2_33000),
         new[] { GeodesicBenchmarkWorkload.D2Stress }, axis: GeodesicBenchmarkAxis.VisualProfile);
 
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP6a_Preparation_D2_33000_Basic() => Run(nameof(RunP6a_Preparation_D2_33000_Basic),
+        new[] { GeodesicBenchmarkWorkload.D2Stress }, axis: GeodesicBenchmarkAxis.VisualPreparation);
+
     internal static PassiveMovementExecutionMode[] CaptureOrder(bool includeSequential, int repetition)
     {
         var order = includeSequential ? new[] { Reference, Parallel, PassiveMovementExecutionMode.BurstSequential } : new[] { Reference, Parallel };
@@ -100,15 +104,22 @@ public sealed class GeodesicPerformanceBenchmarkTests
     }
 
     private static SimulationStartupProfiles.ExperimentSettings CaptureExperiments(bool detailed, PassiveMovementExecutionMode backend,
-        PassiveRadialPoseExecutionMode radialPose, ActiveMovementExecutionMode activeMovement = ActiveMovementExecutionMode.ReferenceManaged) =>
+        PassiveRadialPoseExecutionMode radialPose, ActiveMovementExecutionMode activeMovement = ActiveMovementExecutionMode.ReferenceManaged,
+        VisualPreparationExecutionMode visualPreparation = VisualPreparationExecutionMode.ReferenceManaged) =>
         new SimulationStartupProfiles.ExperimentSettings(detailed, LifecycleThermalSamplingMode.Optimized,
             LifecycleThermalExecutionMode.OptimizedManaged, new PassiveMovementOptions { Mode = backend, BatchSize = 64, MinimumNativeCount = 0 },
-            radialPose, activeMovement);
+            radialPose, activeMovement, visualPreparation);
 
     internal static IEnumerable<SimulationStartupProfiles.ExperimentSettings> CaptureVariants(GeodesicBenchmarkAxis axis,
         bool detailed, bool includeSequential, int repetition)
     {
-        if (axis == GeodesicBenchmarkAxis.VisualProfile)
+        if (axis == GeodesicBenchmarkAxis.VisualPreparation)
+        {
+            yield return CaptureExperiments(false, Parallel, PassiveRadialPoseExecutionMode.OptimizedManaged);
+            yield return CaptureExperiments(false, Parallel, PassiveRadialPoseExecutionMode.OptimizedManaged,
+                visualPreparation: VisualPreparationExecutionMode.OptimizedManaged);
+        }
+        else if (axis == GeodesicBenchmarkAxis.VisualProfile)
         {
             yield return CaptureExperiments(false, Parallel, PassiveRadialPoseExecutionMode.OptimizedManaged);
             yield return CaptureExperiments(true, Parallel, PassiveRadialPoseExecutionMode.OptimizedManaged);
@@ -198,6 +209,8 @@ public sealed class GeodesicPerformanceBenchmarkTests
         private bool ComparesActive => axis == GeodesicBenchmarkAxis.ActiveMovement;
         private bool ProfilesLifecycle => axis == GeodesicBenchmarkAxis.LifecycleProfile;
         private bool ProfilesVisualSync => axis == GeodesicBenchmarkAxis.VisualProfile;
+        private bool ComparesPreparation => axis == GeodesicBenchmarkAxis.VisualPreparation;
+        private bool RequiresVisualWork => ProfilesVisualSync || ComparesPreparation;
         private Workload[] workloads;
         private Result lastResult;
         private GeodesicBenchmarkReport.Capture activeCapture;
@@ -229,7 +242,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
             string output = Environment.GetEnvironmentVariable(GeodesicBenchmarkEnvironment.OutputVariable);
             commandLine = !string.IsNullOrEmpty(output);
             // A profiling entry uses the normal headless screen limits and the saved workload profile.
-            settings = GeodesicBenchmarkSettings.Load(root, smoke, headless && !formal, useOverrides: !ProfilesLifecycle && !ProfilesVisualSync);
+            settings = GeodesicBenchmarkSettings.Load(root, smoke, headless && !formal, useOverrides: !ProfilesLifecycle && !RequiresVisualWork);
             if (ComparesActive)
             {
                 settings.seed = 283;
@@ -249,7 +262,8 @@ public sealed class GeodesicPerformanceBenchmarkTests
         public IEnumerable<object> Execute()
         {
             Require(!ProfilesLifecycle || headless, "Lifecycle profiling requires the Headless launcher environment.");
-            Require(!ProfilesVisualSync || (!headless && !Application.isEditor), "Visual profiling requires the graphical Windows test Player.");
+            Require(!RequiresVisualWork || (!headless && Application.platform == RuntimePlatform.WindowsPlayer),
+                "Visual profiling requires the graphical Windows test Player.");
             Require(headless == (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null), headless
                 ? "A headless benchmark requires the Null graphics device. Launch with -batchmode -nographics."
                 : "A rendered benchmark requires an active graphics device.");
@@ -275,6 +289,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
                         GeodesicBenchmarkAxis.ActiveMovement => result.capture.experiments.ActiveMovement == ActiveMovementExecutionMode.ReferenceManaged,
                         GeodesicBenchmarkAxis.PassiveRadialPose => result.capture.experiments.PassiveRadialPose == PassiveRadialPoseExecutionMode.ReferenceManaged,
                         GeodesicBenchmarkAxis.VisualProfile => !result.capture.experiments.detailedGeodesicProfiling,
+                        GeodesicBenchmarkAxis.VisualPreparation => result.capture.experiments.VisualPreparation == VisualPreparationExecutionMode.ReferenceManaged,
                         _ => result.capture.experiments.PassiveMovement.Mode == Reference
                     });
                     foreach (Result candidate in results.Where(result => result != reference))
@@ -286,6 +301,11 @@ public sealed class GeodesicPerformanceBenchmarkTests
                         {
                             GeodesicBenchmarkMeasurements.CheckVisualProfile(comparison.Reference, detailed: false);
                             GeodesicBenchmarkMeasurements.CheckVisualProfile(comparison.Candidate, detailed: true);
+                        }
+                        if (ComparesPreparation && comparison.Qualification == "matched")
+                        {
+                            GeodesicBenchmarkMeasurements.CheckPreparation(comparison.Reference, reference.capture.experiments.VisualPreparation);
+                            GeodesicBenchmarkMeasurements.CheckPreparation(comparison.Candidate, candidate.capture.experiments.VisualPreparation);
                         }
                         report.Pair(reference.capture, candidate.capture, comparison);
                     }
@@ -307,7 +327,9 @@ public sealed class GeodesicPerformanceBenchmarkTests
             var backend = experiments.PassiveMovement.Mode;
             var radialPose = experiments.PassiveRadialPose;
             var active = experiments.ActiveMovement;
-            string variant = ComparesActive ? active.ToString() : ComparesRadialPose ? radialPose.ToString() : backend.ToString();
+            var preparation = experiments.VisualPreparation;
+            string variant = ComparesPreparation ? preparation.ToString()
+                : ComparesActive ? active.ToString() : ComparesRadialPose ? radialPose.ToString() : backend.ToString();
             string stem = FormattableString.Invariant($"{definition.Id}_{variant}_r{repetition:D2}_seed{settings.seed}_{level}");
             var capture = new GeodesicBenchmarkReport.Capture
             {
@@ -315,6 +337,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
                 profile = profileName, recordingLevel = level, backend = backend.ToString(), seed = settings.seed, speed = speed,
                 radialPose = radialPose.ToString(),
                 activeMovement = active.ToString(),
+                visualPreparation = preparation.ToString(),
                 measurementEnvironment = measurementEnvironment, timestepPolicy = timestepPolicy,
                 framesPerWindow = FramesPerWindow,
                 targetPopulation = definition.TargetPopulation,
@@ -361,7 +384,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
             string startupSave = ReadOptionalFile(startupSavePath);
             Camera camera = SetCamera();
             startup.StartBenchmark(workload.profile, workload.settings, workload.profileName, capture.experiments, report.DirectoryPath, stem,
-                measurementEnvironment, timestepPolicy, FramesPerWindow, ProfilesVisualSync);
+                measurementEnvironment, timestepPolicy, FramesPerWindow, RequiresVisualWork);
             while (!startup.StartupComplete)
             {
                 Require(!startup.GenerationFailed, "Planet generation failed. See the startup exception in the Console.");
@@ -376,7 +399,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
             if (headless) DisableRuntimePresentation();
             else Require(settings.cameraDistance > planet.MaximumSurfaceRadius, "Benchmark camera distance must clear the generated terrain.");
             capture.environment = GeodesicBenchmarkEnvironment.Read(camera, manager, headless);
-            if (ProfilesVisualSync)
+            if (RequiresVisualWork)
             {
                 var mesh = manager.replicatorMesh;
                 var material = manager.replicatorMaterial;
@@ -387,6 +410,11 @@ public sealed class GeodesicPerformanceBenchmarkTests
                 capture.organismMeshIndices = (int)mesh.GetIndexCount(0);
                 capture.organismShader = material.shader.name;
             }
+            if (ComparesPreparation)
+                Require(SystemInfo.graphicsDeviceType == GraphicsDeviceType.Direct3D11 &&
+                    capture.environment.gameViewWidth == 1024 && capture.environment.gameViewHeight == 768 &&
+                    capture.environment.screenWidth == 1024 && capture.environment.screenHeight == 768,
+                    "Visual preparation comparison requires the historical 1024×768 Direct3D 11 setup.");
             Require(headless || (capture.environment.gameViewWidth > 0 && capture.environment.gameViewHeight > 0), "The Game View has no render area.");
             capture.startupRealSeconds = Time.realtimeSinceStartupAsDouble - captureStarted;
             capture.csvFile = Path.GetFileName(analyzer.ActiveCsvOutputPath);
@@ -470,6 +498,11 @@ public sealed class GeodesicPerformanceBenchmarkTests
                 capture.qualifiedMetrics = GeodesicBenchmarkReport.Measurements(qualified);
             }
             if (ProfilesVisualSync) GeodesicBenchmarkMeasurements.CheckVisualProfile(stats, detailed);
+            if (ComparesPreparation)
+            {
+                GeodesicBenchmarkMeasurements.CheckPreparation(stats, preparation);
+                capture.visualPreparationActualMode = preparation.ToString();
+            }
             LogCapture($"capture complete. Flushed {rows.Count} CSV windows");
             capture.status = "captured";
             report.Finish(capture, stats);

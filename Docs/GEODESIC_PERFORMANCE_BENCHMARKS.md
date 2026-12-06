@@ -32,6 +32,10 @@ The early seed-283 D2 33000 graphical Windows Player qualified one Basic and one
 
 The legacy `rendering_visual_sync_avg_ms` aggregate continues to include the organism, ocean Fe2/sediment and vent scopes. The P6a Detailed columns identify batch flush, property calls and draw submission separately. Unity owns GPU instancing storage and transfer. The whole-scene GPU estimate is **17.14 ms** from the plausible subset of Detailed timing windows. Three matched GPU windows had impossible timestamp averages and were excluded from that estimate. Use the paired CSV to recover work totals and the reprocessed summary for the screened GPU timing.
 
+### Phase B exact managed preparation screen
+
+One fresh rendered Windows Player Basic pair qualified at 1024×768 Direct3D 11. Reference Managed and Optimized Managed measured **16.505 / 14.716 ms/frame** VisualSync, a **1.789 ms/frame** saving and **10.84%** inclusive renderer reduction. FPS rose **20.43 → 21.04**, and actual simulation speed rose **0.681× → 0.701×**. The highest window P95 rose **78.23 → 84.14 ms** while the median of window P95 values fell **74.31 → 73.00 ms**. Whole-frame GC averaged **61.6 → 66.0 kB/frame**. The optimized path processed **229.6 million** passive visits in the matched windows. Retain the Reference Managed default and seek approval for a repeatability check with tail and allocation review. [Phase B metrics and limitations](GeodesicVisualPreparationExperiment.md#rendered-basic-ab-screen) · [Compact summary](../work/LocalTesting/20261205-235420-Rendered-RunP6a_Preparation_D2_33000_Basic-2a5d2ccc/summary.json)
+
 ## Automated P2 benchmarks
 
 Open **Window → General → Test Runner → PlayMode**. Expand **SimulaVit.PlayModeTests → GeodesicPerformanceBenchmarkTests**, select one method by name, and click **Run Selected**. Start with **RunSmokeBenchmark**. It runs a short A1000 Reference/Parallel pair through generation, founder arrival, horizontal dispatch, CSV finalization and world unload. Use it to verify the workflow before launching a long campaign.

@@ -1,6 +1,12 @@
 using System.Collections.Generic;
 using UnityEngine;
 
+public enum VisualPreparationExecutionMode
+{
+    ReferenceManaged = 0,
+    OptimizedManaged = 1
+}
+
 public class ReplicatorRenderSystem
 {
     internal const int BatchCapacity = 1023;
@@ -20,10 +26,18 @@ public class ReplicatorRenderSystem
     private RenderWork renderWork;
 
     internal bool ProfileBatches { get; set; }
+    internal bool TrackPreparation { get; set; }
+    internal VisualPreparationExecutionMode PreparationMode { get; set; }
+
+#if UNITY_EDITOR
+    internal System.Action<int, Matrix4x4[], MaterialPropertyBlock> TestSubmission { get; set; }
+    internal System.Action<Replicator, Vector3, Vector3> TestPassiveObservation { get; set; }
+#endif
 
     internal struct RenderWork
     {
         public long Organisms, Records, Batches, GrowthUpdates, Dividing, Corrections, PropertyBlocksCreated;
+        public long OptimizedPassives, PassiveFallbacks;
         public long ColorArrayCalls => Batches * ColorPropertiesPerBatch;
         public long ColorArrayBytes => ColorArrayCalls * BatchCapacity * ColorBytes;
         public long ActiveMatrixBytes => Records * MatrixBytes;
@@ -37,6 +51,8 @@ public class ReplicatorRenderSystem
             Dividing += frame.Dividing;
             Corrections += frame.Corrections;
             PropertyBlocksCreated += frame.PropertyBlocksCreated;
+            OptimizedPassives += frame.OptimizedPassives;
+            PassiveFallbacks += frame.PassiveFallbacks;
         }
     }
 
@@ -68,6 +84,7 @@ public class ReplicatorRenderSystem
         MinimumVisualDiameter = AverageVisualDiameter = MaximumVisualDiameter = 0f;
         CurrentlyDividing = 0;
         InvalidVisualStateCorrections = 0;
+        renderWork = default;
         smoothedForwardByIndex.Clear();
     }
 
@@ -92,18 +109,46 @@ public class ReplicatorRenderSystem
         float diameterMin = float.PositiveInfinity, diameterMax = 0f;
         long correctionsBefore = InvalidVisualStateCorrections;
         CurrentlyDividing = 0;
+        bool collectWork = TrackPreparation || ProfileBatches;
+        int optimizedPassives = 0, passiveFallbacks = 0;
 
         if (populationState != null && populationState.Count == totalAgents)
         {
+            bool optimize = geodesicVisualGrowth && PreparationMode == VisualPreparationExecutionMode.OptimizedManaged;
+            float thresholdMultiple = optimize ? Mathf.Max(1f, divisionBiomassMultiple) : 0f;
+            float maximum = settings.maximumDiameterMultiplier;
+            float maximumVolume = optimize ? maximum * maximum * maximum : 0f;
             for (int i = 0; i < totalAgents; i++)
             {
+                LocomotionType locomotion = populationState.Locomotion[i];
+                if (optimize && locomotion == LocomotionType.PassiveDrift)
+                {
+                    float passiveSize = populationState.Size[i];
+                    ref ReplicatorVisualState passiveVisual = ref populationState.VisualGrowth[i];
+                    if (float.IsFinite(passiveSize) && passiveSize > 0f &&
+                        ReplicatorVisualGrowth.TryUpdateOrdinaryPassive(ref passiveVisual, populationState.OrganicCStore[i],
+                            thresholdMultiple * populationState.BiomassTarget[i], settings, maximumVolume))
+                    {
+                        float passiveDiameter = passiveVisual.diameterMultiplier;
+                        visualCount++;
+                        diameterSum += passiveDiameter;
+                        diameterMin = Mathf.Min(diameterMin, passiveDiameter);
+                        diameterMax = Mathf.Max(diameterMax, passiveDiameter);
+                        float baseScale = 0.05f * Mathf.Max(0.1f, passiveSize) * passiveDiameter;
+                        AppendPassiveVisual(agents[i], populationState.Position[i], populationState.Rotation[i],
+                            baseScale, populationState.Color[i], Vector3.zero, ref batchCount, replicatorMesh, replicatorMaterial, diagnostics);
+                        optimizedPassives++;
+                        continue;
+                    }
+                    passiveFallbacks++;
+                }
+
                 Vector3 position = populationState.Position[i];
                 Quaternion rotation = populationState.Rotation[i];
                 Vector3 currentDirection = populationState.CurrentDirection[i];
                 Vector3 moveDirection = populationState.MoveDirection[i];
                 float size = populationState.Size[i];
                 Color color = populationState.Color[i];
-                LocomotionType locomotion = populationState.Locomotion[i];
                 float movementSeed = populationState.MovementSeed[i];
                 float diameter = 1f;
                 Vector3 presentationOffset = Vector3.zero;
@@ -187,13 +232,15 @@ public class ReplicatorRenderSystem
         {
             FlushBatch(batchCount, replicatorMesh, replicatorMaterial);
         }
-        if (ProfileBatches)
+        if (collectWork)
         {
             // Every organism is prepared and submitted. Anchored organisms emit two records.
             renderWork.Organisms += totalAgents;
             renderWork.GrowthUpdates += visualCount;
             renderWork.Dividing += CurrentlyDividing;
             renderWork.Corrections += InvalidVisualStateCorrections - correctionsBefore;
+            renderWork.OptimizedPassives += optimizedPassives;
+            renderWork.PassiveFallbacks += passiveFallbacks;
         }
     }
 
@@ -223,9 +270,8 @@ public class ReplicatorRenderSystem
         {
             // Position is packed world-space state plus the explicit, short-lived division offset.
             // Never retain an index-keyed position or reconstruct a surface-shell radius here.
-            Matrix4x4 matrix = Matrix4x4.TRS(ResolvePassiveRenderPosition(position), fallbackRotation, Vector3.one * baseScale * 0.50f);
-            AddInstance(matrix, color, ref batchCount, replicatorMesh, replicatorMaterial);
-            diagnostics?.ObserveRenderedPosition(agent, matrix.MultiplyPoint3x4(Vector3.zero), presentationOffset);
+            AppendPassiveVisual(agent, position, fallbackRotation, baseScale, color, presentationOffset, ref batchCount,
+                replicatorMesh, replicatorMaterial, diagnostics);
             return;
         }
 
@@ -323,6 +369,17 @@ public class ReplicatorRenderSystem
         }
     }
 
+    private void AppendPassiveVisual(Replicator agent, Vector3 position, Quaternion rotation, float baseScale, Color color,
+        Vector3 presentationOffset, ref int batchCount, Mesh mesh, Material material, ReplicatorMovementDiagnostics diagnostics)
+    {
+        Matrix4x4 matrix = Matrix4x4.TRS(ResolvePassiveRenderPosition(position), rotation, Vector3.one * baseScale * 0.50f);
+        AddInstance(matrix, color, ref batchCount, mesh, material);
+        diagnostics?.ObserveRenderedPosition(agent, matrix.MultiplyPoint3x4(Vector3.zero), presentationOffset);
+#if UNITY_EDITOR
+        TestPassiveObservation?.Invoke(agent, matrix.MultiplyPoint3x4(Vector3.zero), presentationOffset);
+#endif
+    }
+
     public static Vector3 ResolvePassiveRenderPosition(Vector3 packedWorldPosition) => packedWorldPosition;
 
     private Vector3 GetTangentForward(Vector3 surfaceNormal, Vector3 moveDirection, Quaternion fallbackRotation)
@@ -392,6 +449,10 @@ public class ReplicatorRenderSystem
 
         using (ProfileBatches ? DrawMarker.Auto() : default)
         {
+#if UNITY_EDITOR
+            if (TestSubmission != null) TestSubmission(count, matrixBatch, activePropertyBlock);
+            else
+#endif
             Graphics.DrawMeshInstanced(
                 replicatorMesh,
                 0,
@@ -406,7 +467,7 @@ public class ReplicatorRenderSystem
                 UnityEngine.Rendering.LightProbeUsage.Off
             );
         }
-        if (ProfileBatches)
+        if (TrackPreparation || ProfileBatches)
         {
             renderWork.Records += count;
             renderWork.Batches++;

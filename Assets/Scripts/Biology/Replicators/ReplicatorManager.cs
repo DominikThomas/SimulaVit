@@ -3852,9 +3852,16 @@ public class ReplicatorManager : MonoBehaviour
 
     internal ReplicatorRenderSystem.RenderWork TakeRenderWork() => renderSystem.TakeRenderWork();
 
+    internal VisualPreparationExecutionMode VisualPreparationMode
+    {
+        get => renderSystem.PreparationMode;
+        set => renderSystem.PreparationMode = value;
+    }
+
     internal void RenderAgents()
     {
         renderSystem.ProfileBatches = performanceAnalyzer != null && performanceAnalyzer.RenderBatchProfilingActive;
+        renderSystem.TrackPreparation = performanceAnalyzer != null && performanceAnalyzer.isActiveAndEnabled;
         renderSystem.RenderAgents(
             agents,
             populationState,

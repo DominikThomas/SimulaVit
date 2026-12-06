@@ -197,6 +197,39 @@ public static class ReplicatorVisualGrowth
         return corrected;
     }
 
+    // A rejected slot is untouched so the renderer can run the complete original repair path.
+    // Settings and maximumVolume come from the same sanitized frame settings.
+    internal static bool TryUpdateOrdinaryPassive(ref ReplicatorVisualState visual, float carbon, float threshold,
+        ReplicatorVisualGrowthSettings settings, float maximumVolume)
+    {
+        float maximum = settings.maximumDiameterMultiplier;
+        Vector3 offset = visual.divisionStartOffsetLocal;
+        if (!visual.initialized || !float.IsFinite(visual.carbonBaseline) || visual.carbonBaseline < 0f
+            || !(visual.divisionDurationSeconds >= 0f && visual.divisionDurationSeconds <= 5f)
+            || !float.IsFinite(visual.divisionElapsedSeconds) || visual.divisionElapsedSeconds < 0f || visual.IsDividing
+            || !(visual.divisionStartDiameterMultiplier >= 0f && visual.divisionStartDiameterMultiplier <= 1f)
+            || offset.x != 0f || offset.y != 0f || offset.z != 0f || !Finite(visual.divisionBirthDirectionLocal)
+            || !(visual.growthProgress >= 0f && visual.growthProgress <= 1f)
+            || !(visual.cycleStartDiameterMultiplier >= 0f && visual.cycleStartDiameterMultiplier <= 1f)
+            || !(visual.diameterMultiplier >= 0.01f && visual.diameterMultiplier <= maximum))
+            return false;
+
+        visual.growthProgress = Progress(visual, carbon, threshold);
+        float progress = Mathf.Clamp01(visual.growthProgress);
+        float curved = Mathf.Lerp(progress, progress * progress * (3f - 2f * progress), settings.growthCurveSmoothing);
+        // CycleStartDiameter already clamps positive values. The sanitized minimum is in range too.
+        float minimum = CycleStartDiameter(visual, settings);
+        if (curved <= 0f) visual.diameterMultiplier = minimum;
+        else if (curved >= 1f) visual.diameterMultiplier = maximum;
+        else
+        {
+            float volume = Mathf.Lerp(minimum * minimum * minimum, maximumVolume, curved);
+            visual.diameterMultiplier = Mathf.Clamp(Mathf.Pow(volume, 1f / 3f), minimum, maximum);
+        }
+        visual.divisionStartOffsetLocal = Vector3.zero;
+        return true;
+    }
+
     public static void AdvanceDivision(ref ReplicatorVisualState visual, float simulationDelta)
     {
         // Invoked in the existing lifecycle pass, even with rendering disabled. Pausing stops

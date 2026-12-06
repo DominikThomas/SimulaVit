@@ -256,6 +256,29 @@ internal static class GeodesicBenchmarkMeasurements
         }
     }
 
+    internal static void CheckPreparation(Statistics stats, VisualPreparationExecutionMode expected)
+    {
+        CheckVisualProfile(stats, detailed: false);
+        foreach (Row row in stats.Rows)
+            ValidatePreparationCounters(row, expected);
+    }
+
+    internal static void ValidatePreparationCounters(Row row, VisualPreparationExecutionMode expected)
+    {
+        const string prefix = "visual_preparation_";
+        string mode = expected.ToString();
+        double organisms = row.Required(prefix + "organisms"), optimized = row.Required(prefix + "optimized_passives");
+        double reference = row.Required(prefix + "reference_organisms"), fallback = row.Required(prefix + "passive_fallbacks");
+        double records = row.Required(prefix + "records"), draws = row.Required(prefix + "draw_calls");
+        double growth = row.Required(prefix + "growth_updates"), division = row.Required(prefix + "dividing");
+        bool exercisesExpectedPath = expected == VisualPreparationExecutionMode.OptimizedManaged ? optimized > 0 : optimized == 0 && fallback == 0;
+        if (row.Text(prefix + "execution_mode") != mode || row.Text(prefix + "actual_mode") != mode || !exercisesExpectedPath ||
+            organisms <= 0 || optimized + reference != organisms || reference < 0 || fallback < 0 || fallback > reference ||
+            records < organisms || records > 2 * organisms || draws < row.Frames || records > draws * ReplicatorRenderSystem.BatchCapacity ||
+            growth < optimized || growth > organisms || division < 0 || division > growth)
+            throw new InvalidDataException($"Visual preparation execution or instance counts disagree in window {row.Number}.");
+    }
+
     internal static void ValidateRenderCounters(Row row, bool detailed)
     {
         double? draws = row.Value("replicator_draw_calls");
@@ -321,6 +344,15 @@ internal static class GeodesicBenchmarkMeasurements
                 Metrics[column] = Mean(column, row => row.Frames);
             foreach (string column in rows[0].Columns.Where(column => column.StartsWith("replicator_", StringComparison.Ordinal)))
                 Metrics[column] = column.EndsWith("_avg_ms", StringComparison.Ordinal) ? Mean(column, row => row.Frames) : Total(column, _ => 1);
+            if (rows[0].Columns.Contains("visual_preparation_organisms"))
+            {
+                foreach (string column in rows[0].Columns.Where(column => column.StartsWith("visual_preparation_", StringComparison.Ordinal) &&
+                    !column.EndsWith("_mode", StringComparison.Ordinal)))
+                    Metrics[column] = Total(column, _ => 1);
+                double? visualSyncNs = Metrics["ReplicatorManager.VisualSync_avg_ms"] * Frames * 1e6;
+                Metrics["visual_preparation_ns_per_organism"] = Ratio(visualSyncNs, Metrics["visual_preparation_organisms"].GetValueOrDefault());
+                Metrics["visual_preparation_ns_per_record"] = Ratio(visualSyncNs, Metrics["visual_preparation_records"].GetValueOrDefault());
+            }
             if (rows[0].Columns.Contains("replicator_flush_avg_ms"))
             {
                 Metrics["replicator_preparation_remainder_ms"] = Metrics["ReplicatorRenderSystem.RenderAgents_avg_ms"] - Metrics["replicator_flush_avg_ms"];

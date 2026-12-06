@@ -1,0 +1,94 @@
+# P6a Phase B — Managed replicator visual preparation
+
+Phase B implements the exact managed preparation candidate from the rendered feasibility investigation. `ReferenceManaged` remains the default. The opt-in `OptimizedManaged` mode uses the same packed state, renderer, draw API, three color property submissions and 1,023-record batch boundary. [Phase A evidence](GeodesicVisualSynchronizationFeasibility.md)
+
+## What the two paths execute
+
+| Boundary | Reference Managed | Optimized Managed |
+| --- | --- | --- |
+| Frame inputs | Sanitizes growth settings and reads the two planet transform matrices once, as in Phase A. | Also calculates `Mathf.Max(1f, divisionBiomassMultiple)` and the sanitized maximum diameter cubed once. Multiplication order matches the original. |
+| Eligible slot | Reads the complete packed presentation input set. | An initialized, nondividing packed Geodesic passive slot with valid positive size and valid growth fields, and a zero-valued offset in each component. Reads packed position and rotation directly and omits current direction, move direction and movement seed, which the passive shape does not consume. |
+| Growth | Validates and repairs state, calculates progression and display diameter, then clears inactive offsets. | Checks the same valid domain up front. Bounded comparisons reject nonfinite values for bounded fields. The zero-offset guard guarantees a finite squared length, so the fast path needs no offset magnitude calculation. It preserves the original progress function, smoothstep and cube-root math, and writes the zero offset back even for signed-zero inputs. It reuses the already-bounded cycle start in place of a second clamp, skips the inactive division blend, and uses the prepared maximum volume. |
+| Fallback | Runs the complete existing path. | Rejection leaves packed state untouched. Active division, nonzero offsets, malformed size or growth state, and uninitialized history run the existing packed path. Amoeboid, flagellar and anchored slots use it directly. Missing and mismatched packed state use the existing companion path. |
+| Publication | Updates diameter statistics in traversal order. The passive submission builds the matrix and appends the matrix and color before notifying the observer. | Uses the same scale operations, statistics order, passive submission helper and observer position. The optimized loop tests a render-invocation flag before the passive guard. |
+
+Carbon, target biomass, inherited size, elapsed time, smoothing and cycle history remain live inputs. The prepared multiplier still multiplies each slot's current target biomass. The pilot preserves `Progress` and its deadband, uses the same arithmetic for interior and exact endpoint diameters, and keeps the original `Time.time` reads for active appearance. It adds no per-organism storage and performs no additional scan. `Size` repair and visual-growth repair remain in the original path at the same population traversal point, including when a render occurs with zero simulation steps. The lifecycle still reads the same persisted fields and sets division timing. [Packed state](GEODESIC_BIOLOGY_HOT_STATE_AUDIT.md) · [Growth, division and persistence](GeodesicVisualGrowthAndDivision.md)
+
+## Startup and recording
+
+**New Game → Advanced → Performance recording → Replicator visual preparation execution** selects the mode for the next Geodesic world. It is an independent session experiment with the same explicit named-profile save and load opt-ins as the other execution modes. Missing and unknown metadata, a profile without experiments, and Reset Defaults resolve to Reference Managed. Ordinary auto-save stores the gameplay configuration through its existing schema. Effective capture JSON records the selected mode. Performance CSV rows record the selected and actual mode, either path's visits, optimized passive rejections, growth updates, divisions, instance records, and C# draw calls.
+
+The actual mode identifies whether the optimized path ran during the window. `reference_organisms` includes the normal reference work for other locomotion types as well as passive rejections. `passive_fallbacks` is the subset that entered the optimized passive eligibility check and rejected it. The recorder consumes counts from the existing population pass and flushes. Ordinary gameplay with recording disabled does not collect the frame counts. Basic has no new per-slot timing or GPU collection. The Phase A Detailed batch and timestamp checks are still available in their existing entry.
+
+## Parity checks
+
+An Editor-only seam intercepts the call site after the actual renderer prepares the active matrix range and sets `_BaseColor`, `_Color` and `_EmissionColor` on its real property block. The test compares active matrix and full vector-array bits, record order, tail zeros and batch boundaries. The passive observer seam records the order of callbacks relative to batch flushes and reads the live packed values at each call. The same test compares packed mature size and every stored visual-growth field by bit pattern. Real rendering is exercised separately in the graphical Player.
+
+The parity cases cover all locomotion and metabolic types, actual newborn/near-death color resolution, unusual sizes, packed pose under a translated/rotated/scaled planet, deadband-adjacent floats, thresholds, nonfinite inputs, active and expired division, offset repair and cleanup, swap-back, capacity growth, empty/partial/full batches and an anchored stalk/body straddling a boundary. Repeated presentation, reset/repopulation and the legacy fallback use the same test seam. The deterministic production lifecycle fixture compares both modes over frames with zero, one and two authoritative steps. It verifies an actual animated division, daughter size/history, ordered death and packed population, carbon and resource accounting, RNG continuation, and movement diagnostic observations. The tests require actual optimized visits and reference fallback coverage.
+
+| Correctness stage | Result | Wall time |
+| --- | --- | ---: |
+| Focused visual preparation and lifecycle parity | 11 passed. The first attempt exposed an animation-disabled test fixture. It was corrected to use the normal duration and rerun. [Summary](../work/LocalTesting/20261205-234830-EditMode-144e77d2/summary.json) | 15.81 s |
+| Packed state, lifecycle and startup | 235 passed, 4 skipped, 0 failed. [Summary](../work/LocalTesting/20261205-234859-EditMode-e5b24af8/summary.json) | 14.67 s |
+| Recorder and benchmark qualification | 28 passed. The PowerShell parser self-check passed separately. [Summary](../work/LocalTesting/20261205-235008-PlayMode-c6cc6dc1/summary.json) | 17.50 s |
+| Ordinary EditMode | 918 passed, 8 skipped, 5 explicit and unselected. The one failure was the known `GeodesicRiverVisibleGradeAuditTests.AuditFindsInteriorRiseWhenBothEndpointsHaveEqualRadius`, with `Expected: True` and `But was: False`. [Summary](../work/LocalTesting/20261205-235107-EditMode-415213e2/summary.json) | 148.99 s |
+| Ordinary PlayMode | 80 passed, 1 skipped, 23 explicit and unselected, 0 failed. [Summary](../work/LocalTesting/20261205-235342-PlayMode-53835b38/summary.json) | 21.65 s |
+
+## Rendered Basic A/B screen
+
+The explicit test passed and both captures qualified. The Windows test Player used seed 283, the early mixed D2 33000 profile, requested 1× and the capped adaptive scheduler. Both captures used 1024×768 Direct3D 11 on the Radeon R9 380 with PC quality and the same camera and geometry. The effective capture files match apart from visual preparation mode. Both pin Burst Parallel horizontal, Optimized Managed radial/pose, Reference Managed active, Optimized thermal sampling, Optimized Managed thermal execution, native minimum zero and parallel batch size 64. Both used Basic recording.
+
+| Metric | Reference | Optimized | Change |
+| --- | ---: | ---: | ---: |
+| Inclusive VisualSync CPU per frame | 16.505 ms | 14.716 ms | **−1.789 ms / −10.84%** |
+| Inclusive renderer CPU per frame | 16.503 ms | 14.714 ms | **−1.789 ms / −10.84%** |
+| Mean elapsed frame | 48.959 ms | 47.537 ms | −1.422 ms / −2.90% |
+| Mean main-thread frame marker | 48.949 ms | 47.527 ms | −1.422 ms / −2.91% |
+| FPS | 20.425 | 21.036 | +0.611 / +2.99% |
+| Actual simulation speed | 0.68084× | 0.70121× | +0.02037× / +2.99% |
+| Simulation CPU per step | 25.877 ms | 26.294 ms | +0.417 ms / +1.61% |
+| Simulation CPU per simulated second | 776.30 ms | 788.82 ms | +12.52 ms / +1.61% |
+| Window frame-time P95 range | 70.84–78.23 ms | 70.19–84.14 ms | Lower end −0.64 ms / −0.91%, upper end +5.91 ms / +7.55% |
+| Median across window P95 values | 74.31 ms | 73.00 ms | −1.30 ms |
+| Whole-frame GC | 61,575 B/frame | 66,041 B/frame | +4,466 B/frame / +7.25% |
+| VisualSync per organism visit | 500.14 ns | 445.94 ns | −10.84% |
+| VisualSync per instance record | 493.67 ns | 441.60 ns | −10.55% |
+
+The saving cleared the 1 ms/frame screening target. The pair shows a mean-frame and throughput improvement of about 3%. The optimized capture also spent 0.417 ms more per simulation step. With one step per frame, that difference is close to the gap between the observed VisualSync and elapsed frame improvements. Candidate windows had a higher active locomotion share and 14.1% more active integrations across the matched range. This comparison cannot attribute the simulation difference to rendering or isolate the preparation improvement from every change in locomotion mix. The per-organism and per-record figures show that the small difference in total submissions did not explain the VisualSync change.
+
+The median of the window P95s improved and the highest window P95 worsened. Two optimized windows exceeded 80 ms versus zero reference windows. The worst optimized window also had higher simulation CPU and VisualSync than its own full matched averages. This warrants repeatability and tail checks. The median of window allocation means was about 61.45 kB/frame on each side. The whole-frame allocation average increased, and neither Basic capture provides renderer-specific allocation attribution. The pilot has no new population arrays or per-entry storage. Fixed renderer matrix/color scratch remains 81,840 bytes before object overhead. Reported maxima for existing horizontal native staging, slot map and world mirror were identical at 3,145,728, 131,072 and 1,556,556 bytes. Basic has no new GPU, render-thread, driver memory or physical-transfer measurements.
+
+## Workload qualification
+
+| Matched metric | Reference | Optimized |
+| --- | ---: | ---: |
+| CSV windows | 12–100 | 11–98 |
+| Simulated ages | 50.427–354.960 s | 47.218–357.151 s |
+| Real measurement | 447.29 s | 442.00 s |
+| Frames and simulation steps | 9,136 | 9,298 |
+| Average population | 32,999.99 | 32,999.73 |
+| Passive / amoeboid / flagellar / anchored | 25,562 / 5,421 / 1,585 / 432 | 24,818 / 5,352 / 2,505 / 324 |
+| Active share | 21.23% | 23.81% |
+| Hydrogenotrophy / photosynthesis / methanotrophy | 8,393 / 16,269 / 8,051 | 8,456 / 16,328 / 7,909 |
+| Births / deaths | 43,386 / 43,386 | 42,384 / 41,785 |
+| Predation searches / captures | 28,436 / 3,540 | 30,211 / 2,749 |
+| Active integration steps | 21,335,762 | 24,350,407 |
+| Horizontal inputs due and processed / actual Burst batches | 77,833,479 / 3,045 | 76,910,936 / 3,099 |
+| Chemistry ticks / transport ending tick / integrated thermal end age | 60 / 70 / 354 s | 62 / 71 / 356 s |
+| Instance records / draw calls per frame | 33,432 / 33 | 33,324 / 33 |
+| Growth updates / dividing visits per frame | 32,568 / 185 | 32,675 / 181 |
+| Optimized passive visits | 0 | **229,632,512** |
+| Reference visits, including passive fallbacks | 301,487,869 | 77,198,934 |
+| Passive fallbacks | 0 | 1,128,676 |
+
+The fast path handled **74.84%** of optimized organism visits and ran in every matched window. About **24,697** organisms per frame used it and **121** passive visits per frame returned to the reference path. Both captures recorded zero visual corrections in the matched ranges. The fixture establishes repair parity for exceptional states. The qualification confirmed real scene generation and camera participation, selected and actual modes, growth, lifecycle, predation, and continuing environment publications. There were zero unexpected passive horizontal fallbacks and zero unprocessed inputs. Differences in events and locomotion are permitted by adaptive age and ecology qualification. Exact parity is the result of the same-input fixture.
+
+Reference ran **519.81 s** including startup and teardown, with 462.40 s in the full measured range. Optimized ran **498.53 s** with 447.01 s measured. Launcher time including the Player build was **1,050.28 s**. Both completed camera, cleanup and startup-file preservation checks. Before and after hashes also matched for all ten saved profiles and the last-used configuration. The D2 profile retained the **0.02** Hydrogen → Fermentation probability. Unity repeated the known `ComputeBuffer` finalizer warning after the campaign, with ownership unresolved. The launcher reused the existing project.
+
+[Compact launcher summary](../work/LocalTesting/20261205-235420-Rendered-RunP6a_Preparation_D2_33000_Basic-2a5d2ccc/summary.json) · [Manifest](../work/LocalTesting/20261205-235420-Rendered-RunP6a_Preparation_D2_33000_Basic-2a5d2ccc/campaigns/Rendered_51b98979/campaign-manifest.json) · [Paired CSV](../work/LocalTesting/20261205-235420-Rendered-RunP6a_Preparation_D2_33000_Basic-2a5d2ccc/campaigns/Rendered_51b98979/paired-comparisons.csv) · [Reference raw CSV](../work/LocalTesting/20261205-235420-Rendered-RunP6a_Preparation_D2_33000_Basic-2a5d2ccc/campaigns/Rendered_51b98979/D2_33000_ReferenceManaged_r01_seed283_Basic.csv) · [Optimized raw CSV](../work/LocalTesting/20261205-235420-Rendered-RunP6a_Preparation_D2_33000_Basic-2a5d2ccc/campaigns/Rendered_51b98979/D2_33000_OptimizedManaged_r01_seed283_Basic.csv) · [Player log](../work/LocalTesting/20261205-235420-Rendered-RunP6a_Preparation_D2_33000_Basic-2a5d2ccc/rendered-Player.log)
+
+## Disposition
+
+**A · Proceed toward repeatability verification, subject to approval.** The 1.79 ms/frame result is promising at D2 33000. The 10.84% renderer reduction falls short of the roadmap's 20% renderer goal. The whole-frame allocation mean and worst window tail require follow-up before any consideration of promotion. The current gameplay baseline still falls short of the FPS, speed and P95 goals. Keep Reference Managed as the production default. A future repeat should evaluate sensitivity to capture order, the spread in workload composition, timing tails and whole-frame allocations.
+
+P3a remains opt-in and P3b deferred. The river visible-grade assertion and the shutdown warning remain open. Cross-environment end-state/RNG parity, multi-seed ecology, physical transfer volume and the individual costs inside Phase A's preparation remainder remain unestablished. [Performance roadmap](GEODESIC_PERFORMANCE_ROADMAP.md)

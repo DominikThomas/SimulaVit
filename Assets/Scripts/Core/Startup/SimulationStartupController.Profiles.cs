@@ -161,7 +161,7 @@ public partial class SimulationStartupController
         ClampLoadedConfig(config);
         SimulationStartupProfiles.ExperimentSettings? experiments = includeProfileExperiments
             ? new SimulationStartupProfiles.ExperimentSettings(detailedGeodesicProfiling, lifecycleThermalSampling,
-                lifecycleThermalExecution, passiveMovement, passiveRadialPose, activeMovement) : null;
+                lifecycleThermalExecution, passiveMovement, passiveRadialPose, activeMovement, visualPreparation) : null;
         if (overwrite) ProfileStore.Overwrite(name, config, experiments);
         else ProfileStore.Create(name, config, experiments);
         selectedProfileName = name;
@@ -177,7 +177,7 @@ public partial class SimulationStartupController
         var config = ProfileStore.Load(selectedProfileName, defaults, out var experiments);
         ApplyLoadedStartupConfig(config);
         activeMovement = ResolveProfileExperiments(loadProfileExperiments, experiments, ref detailedGeodesicProfiling, ref lifecycleThermalSampling,
-            ref lifecycleThermalExecution, ref passiveMovement, ref passiveRadialPose) ?? activeMovement;
+            ref lifecycleThermalExecution, ref passiveMovement, ref passiveRadialPose, ref visualPreparation) ?? activeMovement;
         RefreshStartupPanels();
         SetProfileBaseline(selectedProfileName, config);
         profileStatus = $"Loaded “{selectedProfileName}”." + (!experiments.HasValue
@@ -188,7 +188,7 @@ public partial class SimulationStartupController
 
     internal static ActiveMovementExecutionMode? ResolveProfileExperiments(bool apply, SimulationStartupProfiles.ExperimentSettings? experiments,
         ref bool detailed, ref LifecycleThermalSamplingMode thermalMode, ref LifecycleThermalExecutionMode executionMode,
-        ref PassiveMovementOptions movement, ref PassiveRadialPoseExecutionMode radialPose)
+        ref PassiveMovementOptions movement, ref PassiveRadialPoseExecutionMode radialPose, ref VisualPreparationExecutionMode visualPreparation)
     {
         if (experiments.HasValue && !apply) return null;
         detailed = experiments?.detailedGeodesicProfiling ?? false;
@@ -196,6 +196,7 @@ public partial class SimulationStartupController
         executionMode = experiments?.ThermalExecutionMode ?? GeodesicBiologyRuntime.DefaultLifecycleThermalExecution;
         movement = experiments?.PassiveMovement ?? PassiveMovementOptions.Default;
         radialPose = experiments?.PassiveRadialPose ?? GeodesicBiologyRuntime.DefaultPassiveRadialPoseMode;
+        visualPreparation = experiments?.VisualPreparation ?? VisualPreparationExecutionMode.ReferenceManaged;
         return experiments?.ActiveMovement ?? ActiveMovementExecutionMode.ReferenceManaged;
     }
 
