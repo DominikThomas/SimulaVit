@@ -94,6 +94,14 @@ The December 4 C10000 Basic and Detailed pairs established matching fixed-step h
 
 ## P6a rendered visual synchronization
 
+### Manual graphical Editor PlayMode
+
+Open the Unity Test Runner, select **PlayMode**, select one of the four explicit P6a methods listed below under `GeodesicPerformanceBenchmarkTests`, and click **Run Selected**. Keep the Game View visible at a fixed size for the entire capture, with Deep Profiling disabled. P6a requires an interactive Editor with an active graphics device and GPU instancing. Each capture verifies that the benchmark camera actually renders. Headless and batch Editor runs are rejected.
+
+Editor runs write campaign artifacts under `Application.persistentDataPath/BenchmarkResults`. The manifest and Markdown summary label the execution context as **Editor PlayMode** or **Windows test Player**. Raw and paired CSVs carry the same value in `benchmark_context`. Qualify and interpret results within their own context. Keep Editor and Player timings in separate data sets and compare repeats using the same graphics API and dimensions.
+
+### Automated graphical Windows Player
+
 ```powershell
 .\Tools\Testing\Run-SimulaVitTests.ps1 -Suite PlayMode -Filter SimulationPerformanceRecorderTests
 .\Tools\Testing\Run-SimulaVitTests.ps1 -Benchmark RunP6a_D2_33000 -Environment Rendered -UseWindowsPlayer -TimeoutSeconds 2400
@@ -102,11 +110,13 @@ The December 4 C10000 Basic and Detailed pairs established matching fixed-step h
 .\Tools\Testing\Run-SimulaVitTests.ps1 -Benchmark RunP6a_FrameTail -Environment Rendered -UseWindowsPlayer -TimeoutSeconds 1200
 ```
 
-The explicit P6a entry captures one Basic baseline and one Detailed comparison in a graphical test Player. It pins the saved `D2_30000_Mixed` early workload, seed 283, requested 1× and the production modes. Screen and workload settings come from the usual Player and profile. The entry uses the standard early-screen camera, limits and age windows so unrelated campaign overrides cannot turn it into a mature or repeated run. Compare matched rows in `paired-comparisons.csv`, then use each capture summary and raw CSV to check rendering participation, startup-file preservation, cleanup and actual biology work. Report adaptive work totals separately. Detailed batch counts and timings, as well as asynchronous scene-level render/GPU timings where available, are scoped to this benchmark. [P6a feasibility and metric definitions](GeodesicVisualSynchronizationFeasibility.md)
+### Workloads and qualification in both contexts
 
-The Phase B entry uses the same workload controls with **Basic** recording on both sides. It requires the graphical 1024×768 Direct3D 11 Windows Player and varies only visual preparation execution. `RunP6a_PreparationReverse` uses that same benchmark with Optimized Managed first and Reference Managed second. The paired CSV keeps Reference and Optimized as the comparison columns in either execution order. The age and ecology qualification and instance and fallback checks remain the same. [P6a managed experiment and parity checks](GeodesicVisualPreparationExperiment.md)
+`RunP6a_D2_33000` captures one Basic baseline and one Detailed comparison. It pins the saved `D2_30000_Mixed` early workload, seed 283, requested 1× and Reference Managed visual preparation. Standard early-screen camera, limits and age windows apply. Compare matched rows in `paired-comparisons.csv`, then use each capture summary and raw CSV to check rendering participation, startup-file preservation, cleanup and actual biology work. Report adaptive work totals separately. Detailed CPU batch timings are required. Scene-level GPU timing stays unavailable when the graphics backend or Editor session does not provide usable samples. [P6a feasibility and metric definitions](GeodesicVisualSynchronizationFeasibility.md)
 
-The Phase D `RunP6a_FrameTail` guard uses one continuous rendered D2 world. Its compact launch result reports execution and cleanup. The frame trace and predeclared workload checks determine the promotion recommendation independently of launcher success. [Frame-tail guard protocol](GeodesicVisualPreparationExperiment.md#phase-d-frame-tail-guard)
+The Phase B entry uses the same workload controls with **Basic** recording on both sides and varies only visual preparation execution. `RunP6a_PreparationReverse` uses that same benchmark with Optimized Managed first and Reference Managed second. The paired CSV keeps Reference and Optimized as the comparison columns in either execution order. Both entries retain the age, ecology, instance and fallback checks. The Windows Player runs the preparation pairs and frame-tail guard at 1024×768 with Direct3D 11. The Editor records its actual graphics API and Game View dimensions. [P6a managed experiment and parity checks](GeodesicVisualPreparationExperiment.md)
+
+The Phase D `RunP6a_FrameTail` guard uses one continuous rendered D2 world and switches modes in the fixed ABBA BAAB order. It uses complete Unity frame samples and requires actual camera rendering. It can collect those samples in either context. Its compact launch result reports execution and cleanup. The frame trace and predeclared workload checks determine the promotion recommendation independently of launcher success. [Frame-tail guard protocol](GeodesicVisualPreparationExperiment.md#phase-d-frame-tail-guard)
 
 ## P3b single-capture profiling
 

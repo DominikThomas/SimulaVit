@@ -5,6 +5,7 @@ using NUnit.Framework;
 using Unity.Profiling;
 using UnityEngine.TestTools;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 public sealed class SimulationPerformanceRecorderTests
 {
@@ -15,6 +16,29 @@ public sealed class SimulationPerformanceRecorderTests
     {
         Assert.That(GeodesicBenchmarkEnvironment.ParseSelection(input), Is.EqualTo(expected));
         Assert.Throws<System.ArgumentException>(() => GeodesicBenchmarkEnvironment.ParseSelection("hedless"));
+    }
+
+    [TestCase(false, false, GraphicsDeviceType.Direct3D11, true, true)]
+    [TestCase(false, false, GraphicsDeviceType.Vulkan, true, true)]
+    [TestCase(true, false, GraphicsDeviceType.Direct3D11, true, false)]
+    [TestCase(false, true, GraphicsDeviceType.Direct3D11, true, false)]
+    [TestCase(false, false, GraphicsDeviceType.Null, true, false)]
+    [TestCase(false, false, GraphicsDeviceType.Direct3D11, false, false)]
+    public void P6aEditorRequiresInteractiveRenderingCapabilities(bool headless, bool batchMode,
+        GraphicsDeviceType graphicsDevice, bool supportsInstancing, bool expected)
+    {
+        Assert.That(GeodesicBenchmarkEnvironment.SupportsVisualProfiling(headless, true, batchMode,
+            RuntimePlatform.WindowsEditor, graphicsDevice, supportsInstancing), Is.EqualTo(expected));
+    }
+
+    [TestCase(RuntimePlatform.WindowsPlayer, GraphicsDeviceType.Direct3D11, true)]
+    [TestCase(RuntimePlatform.WindowsPlayer, GraphicsDeviceType.Null, false)]
+    [TestCase(RuntimePlatform.LinuxPlayer, GraphicsDeviceType.Vulkan, false)]
+    public void P6aStandaloneRequiresGraphicalWindowsPlayer(RuntimePlatform platform,
+        GraphicsDeviceType graphicsDevice, bool expected)
+    {
+        Assert.That(GeodesicBenchmarkEnvironment.SupportsVisualProfiling(false, false, false,
+            platform, graphicsDevice, true), Is.EqualTo(expected));
     }
 
     [Test]
@@ -310,6 +334,7 @@ public sealed class SimulationPerformanceRecorderTests
                 environment: GeodesicBenchmarkEnvironment.Headless, timestepPolicy: GeodesicBenchmarkEnvironment.Fixed);
             headless = analyzer.CsvOutputPath;
             Assert.That(System.IO.File.ReadAllText(headless), Does.Contain("benchmark_environment,benchmark_timestep_policy,end_transport_ticks,end_thermal_integrated_seconds"));
+            Assert.That(System.IO.File.ReadAllText(headless).TrimEnd(), Does.EndWith(",benchmark_context"));
             Assert.That(header, Does.Not.Contain("benchmark_environment"));
 
             analyzer.BeginCapture(false, false, 5f, false);

@@ -224,6 +224,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
         private bool ComparesPreparation => axis == GeodesicBenchmarkAxis.VisualPreparation;
         private bool GuardsTail => axis == GeodesicBenchmarkAxis.VisualTailGuard;
         private bool RequiresVisualWork => ProfilesVisualSync || ComparesPreparation || GuardsTail;
+        private bool RequiresCameraEvidence => !headless && (commandLine || RequiresVisualWork);
         private Workload[] workloads;
         private Result lastResult;
         private GeodesicBenchmarkReport.Capture activeCapture;
@@ -275,8 +276,9 @@ public sealed class GeodesicPerformanceBenchmarkTests
         public IEnumerable<object> Execute(bool optimizedFirst)
         {
             Require(!ProfilesLifecycle || headless, "Lifecycle profiling requires the Headless launcher environment.");
-            Require(!RequiresVisualWork || (!headless && Application.platform == RuntimePlatform.WindowsPlayer),
-                "Visual profiling requires the graphical Windows test Player.");
+            Require(!RequiresVisualWork || GeodesicBenchmarkEnvironment.SupportsVisualProfiling(headless,
+                Application.isEditor, Application.isBatchMode, Application.platform, SystemInfo.graphicsDeviceType, SystemInfo.supportsInstancing),
+                "Visual profiling requires GPU instancing and a rendering graphics device in interactive Editor PlayMode or a graphical Windows test Player.");
             Require(headless == (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null), headless
                 ? "A headless benchmark requires the Null graphics device. Launch with -batchmode -nographics."
                 : "A rendered benchmark requires an active graphics device.");
@@ -423,7 +425,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
                 capture.organismMeshIndices = (int)mesh.GetIndexCount(0);
                 capture.organismShader = material.shader.name;
             }
-            if (ComparesPreparation || GuardsTail)
+            if (!Application.isEditor && (ComparesPreparation || GuardsTail))
                 Require(SystemInfo.graphicsDeviceType == GraphicsDeviceType.Direct3D11 &&
                     capture.environment.gameViewWidth == 1024 && capture.environment.gameViewHeight == 768 &&
                     capture.environment.screenWidth == 1024 && capture.environment.screenHeight == 768,
@@ -454,8 +456,8 @@ public sealed class GeodesicPerformanceBenchmarkTests
                 {
                     Require(window.Number == observed + 1 && !analyzer.CsvWriteFailed && capture.environment.MatchesWindow(camera, manager, speed),
                         "A recorder window was lost or the requested scene, speed or environment changed during capture.");
-                    Require(headless || !commandLine || renderedCameraFrames > 0,
-                        "The command-line Editor did not render the benchmark camera. Use a graphical test Player or the interactive Editor.");
+                    Require(!RequiresCameraEvidence || renderedCameraFrames > 0,
+                        "The benchmark camera did not render. Keep the Game View visible or use the graphical Windows test Player.");
                     observed = window.Number;
                     if (window.SimulatedStart >= capture.warmupSimulatedAge && window.RealStart >= analyzer.CaptureStartRealTime + settings.warmupRealSeconds)
                     {
@@ -488,7 +490,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
             // Stop the recorder before result parsing or Unity scene teardown enters the frame samples.
             StopRecorder();
             capture.renderedCameraFrames = renderedCameraFrames - measuredRenderStart;
-            Require(headless || !commandLine || capture.renderedCameraFrames >= Math.Max(1, Time.frameCount - measuredFrameStart - 1),
+            Require(!RequiresCameraEvidence || capture.renderedCameraFrames >= Math.Max(1, Time.frameCount - measuredFrameStart - 1),
                 "The benchmark camera did not render throughout the measured interval.");
             Require(environment == JsonUtility.ToJson(GeodesicBenchmarkEnvironment.Read(camera, manager, headless)), "The benchmark environment changed before capture ended.");
             string geometry = SimulationStartupController.ReadGeodesicCaptureGeometry(Path.Combine(report.DirectoryPath, capture.csvFile),
@@ -544,7 +546,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
         {
             public SimulationPerformanceAnalyzer.TraceFrame[] frames;
             public int blockSize, transitionFrames;
-            public string order;
+            public string order, context;
         }
 
         private IEnumerable<object> RunTailBlocks(Camera camera, GeodesicBenchmarkReport.Capture capture)
@@ -555,6 +557,8 @@ public sealed class GeodesicPerformanceBenchmarkTests
             {
                 Require(Time.realtimeSinceStartupAsDouble < deadline && capture.environment.MatchesWindow(camera, manager, 1),
                     "Tail guard warmup exceeded its deadline or changed its environment.");
+                Require(analyzer.LatestCompletedWindow.Number == 0 || renderedCameraFrames > 0,
+                    "The tail guard camera did not render during warmup. Keep the Game View visible.");
                 yield return null;
             }
 
@@ -580,7 +584,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
             capture.frameTraceFile = "frame-tail.json";
             File.WriteAllText(Path.Combine(report.DirectoryPath, capture.frameTraceFile), JsonUtility.ToJson(new TailExport
             {
-                frames = trace.Frames, blockSize = TailBlockSize, transitionFrames = 8, order = order
+                frames = trace.Frames, blockSize = TailBlockSize, transitionFrames = 8, order = order, context = capture.environment.context
             }));
         }
 
@@ -636,7 +640,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
             Vector3 offset = Quaternion.Euler(settings.cameraPitch, settings.cameraYaw, 0) * Vector3.back * settings.cameraDistance;
             camera.transform.SetPositionAndRotation(center + offset, Quaternion.LookRotation(-offset, Vector3.up));
             if (headless) camera.enabled = false;
-            else if (commandLine)
+            else if (RequiresCameraEvidence)
             {
                 captureCamera = camera;
                 renderedCameraFrames = 0;

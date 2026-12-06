@@ -75,6 +75,7 @@ function Read-SimulaVitCampaign([string]$Directory) {
         $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -AsHashtable
         $result.entry = $manifest.entry
         $result.environment = $manifest['measurementEnvironment'] ?? 'Rendered'
+        $result.context = $manifest['context']
         $result.timestepPolicy = $manifest['timestepPolicy'] ?? 'RenderedFrameCapped'
         $result.axis = $manifest['optimizationAxis']
         $profile = $result.axis -ceq 'LifecycleProfile'
@@ -91,7 +92,11 @@ function Read-SimulaVitCampaign([string]$Directory) {
             firstMeasuredWindow, lastMeasuredWindow, firstQualifiedWindow, lastQualifiedWindow, elapsedRealSeconds,
             csvFile, configFile, frameTraceFile, environment, renderedCameraFrames, startupFilesPreserved)
         $pairs = @(if ((!$profile -and !$tail) -or (Test-Path -LiteralPath $pairPath)) {
-            Import-Csv -LiteralPath $pairPath | Group-Object reference_csv,candidate_csv
+            $rows = @(Import-Csv -LiteralPath $pairPath)
+            if ($result.context -and @($rows | Where-Object { $_.benchmark_context -cne $result.context }).Count) {
+                throw 'Paired comparison rows do not match the campaign execution context.'
+            }
+            $rows | Group-Object reference_csv,candidate_csv
         })
         if ($profile) {
             if (!(Test-Path -LiteralPath $pairPath)) { $result.pairedCsv = $null }
@@ -116,6 +121,7 @@ function Read-SimulaVitCampaign([string]$Directory) {
                 }
             }
             $pairResult = [ordered]@{ workload = $first.workload; qualification = $first.qualification
+                context = $result.context
                 referenceRadialPose = $first.reference_radial_pose; candidateRadialPose = $first.candidate_radial_pose
                 referenceActiveMovement = $(if ($first.PSObject.Properties['reference_active_movement']) { $first.reference_active_movement })
                 candidateActiveMovement = $(if ($first.PSObject.Properties['candidate_active_movement']) { $first.candidate_active_movement })

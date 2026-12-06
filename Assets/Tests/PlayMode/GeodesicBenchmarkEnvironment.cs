@@ -19,6 +19,11 @@ internal sealed class GeodesicBenchmarkEnvironment
         _ => throw new ArgumentException($"Unknown benchmark environment '{selection}'.")
     };
 
+    internal static bool SupportsVisualProfiling(bool headless, bool editor, bool batchMode,
+        RuntimePlatform platform, GraphicsDeviceType graphicsDevice, bool supportsInstancing) =>
+        !headless && graphicsDevice != GraphicsDeviceType.Null && supportsInstancing &&
+        (editor ? !batchMode : platform == RuntimePlatform.WindowsPlayer);
+
     public string measurementEnvironment, timestepPolicy, environmentUpdates;
     public int jobWorkers;
     public float fixedSimulationStep;
@@ -47,7 +52,7 @@ internal sealed class GeodesicBenchmarkEnvironment
             jobWorkers = Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobWorkerCount,
             fixedSimulationStep = headless ? ReplicatorSimulationPipeline.BenchmarkStepSeconds : 0,
             unityVersion = Application.unityVersion,
-            context = Application.isEditor ? "Editor PlayMode" : "Standalone test Player",
+            context = SimulationPerformanceAnalyzer.BenchmarkExecutionContext,
             platform = Application.platform.ToString(),
 #if ENABLE_IL2CPP
             scriptingBackend = "IL2CPP",

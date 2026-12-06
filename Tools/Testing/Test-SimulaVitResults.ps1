@@ -57,6 +57,22 @@ $campaign = Read-SimulaVitCampaign $directory
 Assert-Result ($campaign.status -eq 'completed' -and $campaign.completedCaptures -eq 2 -and $campaign.environment -eq 'Headless' -and
     $campaign.captures[1].csvFile -eq 'candidate.csv' -and
     $campaign.comparisons[0].metrics.simulation_ms_per_step.changePercent -eq '-50') "The campaign summary did not preserve the paired result. $($campaign.issue)"
+$contextManifest = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json -AsHashtable
+$contextPairs = Join-Path $directory 'paired-comparisons.csv'
+$pairLines = Get-Content -LiteralPath $contextPairs
+foreach ($context in 'Editor PlayMode', 'Windows test Player') {
+    $contextManifest.context = $context
+    $contextManifest.measurementEnvironment = 'Rendered'
+    $contextManifest.timestepPolicy = 'RenderedFrameCapped'
+    $contextManifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifest
+    @("$($pairLines[0]),benchmark_context", "$($pairLines[1]),$context") | Set-Content -LiteralPath $contextPairs
+    $campaign = Read-SimulaVitCampaign $directory
+    Assert-Result ($campaign.status -eq 'completed' -and $campaign.context -ceq $context -and
+        $campaign.comparisons[0].context -ceq $context) "The paired result lost its execution context. $($campaign.issue)"
+}
+Add-Content -LiteralPath $contextPairs -Value "$($pairLines[1]),Editor PlayMode"
+$campaign = Read-SimulaVitCampaign $directory
+Assert-Result ($campaign.status -eq 'incomplete' -and !$campaign.comparisons.Count) 'A mixed-context comparison must be rejected.'
 $profileDirectory = (New-Item -ItemType Directory -Path (Join-Path $directory 'profile')).FullName
 $profileManifest = Join-Path $profileDirectory 'campaign-manifest.json'
 $profile = [ordered]@{

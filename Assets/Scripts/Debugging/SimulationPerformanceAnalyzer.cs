@@ -9,6 +9,8 @@ using UnityEngine;
 [DefaultExecutionOrder(-32000)]
 public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
 {
+    internal static string BenchmarkExecutionContext => Application.isEditor ? "Editor PlayMode"
+        : Application.platform == RuntimePlatform.WindowsPlayer ? "Windows test Player" : "Standalone test Player";
     internal const float MinimumSummaryIntervalSeconds = 1f;
     internal const float DefaultSummaryIntervalSeconds = 5f;
 
@@ -616,6 +618,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                 .Append(',').Append(preparationWork.PassiveFallbacks).Append(',').Append(preparationWork.Records)
                 .Append(',').Append(preparationWork.Batches).Append(',').Append(preparationWork.GrowthUpdates)
                 .Append(',').Append(preparationWork.Dividing).Append(',').Append(preparationWork.Corrections);
+            if (benchmarkEnvironment != null) csvBuffer.Append(',').Append(BenchmarkExecutionContext);
             csvBuffer.AppendLine();
             if (++csvSamplesPending >= (captureOutputDirectory == null ? Math.Max(1, flushCsvEveryNSamples) : 1)) FlushCsvBuffer();
         }
@@ -772,6 +775,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                 .Append(",visual_preparation_optimized_passives,visual_preparation_reference_organisms,visual_preparation_passive_fallbacks")
                 .Append(",visual_preparation_records,visual_preparation_draw_calls,visual_preparation_growth_updates,visual_preparation_dividing")
                 .Append(",visual_preparation_corrections");
+            if (benchmarkEnvironment != null) csvBuffer.Append(",benchmark_context");
             if (useNewCsvFile)
             {
                 csvBuffer.AppendLine();

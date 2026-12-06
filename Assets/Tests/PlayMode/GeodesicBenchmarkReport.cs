@@ -55,6 +55,7 @@ internal sealed class GeodesicBenchmarkReport
         public int version = 3;
         public string id, entry, status, failure, startedUtc, updatedUtc, optimizationAxis;
         public string measurementEnvironment, timestepPolicy;
+        public string context;
         public int framesPerWindow, expectedCaptures, expectedPairs;
         public string[] workloads;
         public GeodesicBenchmarkSettings settings;
@@ -91,7 +92,8 @@ internal sealed class GeodesicBenchmarkReport
         {
             id = id, entry = entry, startedUtc = DateTime.UtcNow.ToString("O"), status = "running", settings = settings,
             workloads = workloads.Select(workload => workload.Id).ToArray(), optimizationAxis = axis.ToString(),
-            measurementEnvironment = measurementEnvironment, timestepPolicy = timestepPolicy, framesPerWindow = framesPerWindow
+            measurementEnvironment = measurementEnvironment, timestepPolicy = timestepPolicy, framesPerWindow = framesPerWindow,
+            context = SimulationPerformanceAnalyzer.BenchmarkExecutionContext
         };
         int repetitions = workloads.Sum(workload => formal && workload == GeodesicBenchmarkWorkload.A10000Basic
             ? ComparesRadialPose ? 3 : Math.Max(3, settings.repetitions) : settings.repetitions);
@@ -102,7 +104,7 @@ internal sealed class GeodesicBenchmarkReport
             "reference_first_window,reference_last_window,candidate_first_window,candidate_last_window,reference_sim_start,reference_sim_end," +
             "candidate_sim_start,candidate_sim_end,metric,reference,candidate,candidate_change_percent," +
             "optimization_axis,reference_radial_pose,candidate_radial_pose,radial_pose_improvement_percent,benchmark_environment,benchmark_timestep_policy," +
-            "reference_active_movement,candidate_active_movement,reference_visual_preparation,candidate_visual_preparation\n");
+            "reference_active_movement,candidate_active_movement,reference_visual_preparation,candidate_visual_preparation,benchmark_context\n");
         Save();
     }
 
@@ -146,7 +148,7 @@ internal sealed class GeodesicBenchmarkReport
         string suffix = $",{manifest.optimizationAxis},{reference.radialPose},{candidate.radialPose},";
         var text = new StringBuilder();
         string environment = $",{manifest.measurementEnvironment},{manifest.timestepPolicy},{reference.activeMovement},{candidate.activeMovement}" +
-            $",{reference.visualPreparation},{candidate.visualPreparation}";
+            $",{reference.visualPreparation},{candidate.visualPreparation},{Csv(manifest.context)}";
         if (metrics.Length == 0) text.Append(prefix).Append(",,,").Append(suffix).AppendLine(environment);
         foreach (string metric in metrics)
         {
@@ -173,7 +175,7 @@ internal sealed class GeodesicBenchmarkReport
         Replace("campaign-manifest.json", JsonUtility.ToJson(manifest, true));
         var summary = new StringBuilder("# SimulaVit benchmark results\n\n");
         summary.AppendLine($"**{manifest.entry}** · Infrastructure status **{manifest.status}** · Seed **{manifest.settings.seed}**");
-        summary.AppendLine().AppendLine($"Environment **{manifest.measurementEnvironment}** · Timestep **{manifest.timestepPolicy}**");
+        summary.AppendLine().AppendLine($"Environment **{manifest.measurementEnvironment}** · Context **{manifest.context}** · Timestep **{manifest.timestepPolicy}**");
         if (!string.IsNullOrEmpty(manifest.failure)) summary.AppendLine().AppendLine(manifest.failure);
         summary.AppendLine().AppendLine(PerformanceStatus());
         summary.AppendLine().AppendLine($"Optimization axis **{manifest.optimizationAxis}**");
