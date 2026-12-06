@@ -98,11 +98,12 @@ The December 4 C10000 Basic and Detailed pairs established matching fixed-step h
 .\Tools\Testing\Run-SimulaVitTests.ps1 -Suite PlayMode -Filter SimulationPerformanceRecorderTests
 .\Tools\Testing\Run-SimulaVitTests.ps1 -Benchmark RunP6a_D2_33000 -Environment Rendered -UseWindowsPlayer -TimeoutSeconds 2400
 .\Tools\Testing\Run-SimulaVitTests.ps1 -Benchmark RunP6a_Preparation_D2_33000_Basic -Environment Rendered -UseWindowsPlayer -TimeoutSeconds 2400
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Benchmark RunP6a_PreparationReverse -Environment Rendered -UseWindowsPlayer -TimeoutSeconds 2400
 ```
 
 The explicit P6a entry captures one Basic baseline and one Detailed comparison in a graphical test Player. It pins the saved `D2_30000_Mixed` early workload, seed 283, requested 1× and the production modes. Screen and workload settings come from the usual Player and profile. The entry uses the standard early-screen camera, limits and age windows so unrelated campaign overrides cannot turn it into a mature or repeated run. Compare matched rows in `paired-comparisons.csv`, then use each capture summary and raw CSV to check rendering participation, startup-file preservation, cleanup and actual biology work. Report adaptive work totals separately. Detailed batch counts and timings, as well as asynchronous scene-level render/GPU timings where available, are scoped to this benchmark. [P6a feasibility and metric definitions](GeodesicVisualSynchronizationFeasibility.md)
 
-The Phase B entry uses the same workload controls with **Basic** recording on both sides. It requires the graphical 1024×768 Direct3D 11 Windows Player and varies only visual preparation execution. The fresh reference and optimized captures share the existing age and ecology qualification. The CSV validates actual optimized work and reports instance and fallback counts. [P6a managed experiment and parity checks](GeodesicVisualPreparationExperiment.md)
+The Phase B entry uses the same workload controls with **Basic** recording on both sides. It requires the graphical 1024×768 Direct3D 11 Windows Player and varies only visual preparation execution. `RunP6a_PreparationReverse` uses that same benchmark with Optimized Managed first and Reference Managed second. The paired CSV keeps Reference and Optimized as the comparison columns in either execution order. The age and ecology qualification and instance and fallback checks remain the same. [P6a managed experiment and parity checks](GeodesicVisualPreparationExperiment.md)
 
 ## P3b single-capture profiling
 

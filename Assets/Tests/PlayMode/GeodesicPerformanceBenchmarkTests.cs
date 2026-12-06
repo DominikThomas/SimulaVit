@@ -96,6 +96,10 @@ public sealed class GeodesicPerformanceBenchmarkTests
     public IEnumerator RunP6a_Preparation_D2_33000_Basic() => Run(nameof(RunP6a_Preparation_D2_33000_Basic),
         new[] { GeodesicBenchmarkWorkload.D2Stress }, axis: GeodesicBenchmarkAxis.VisualPreparation);
 
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP6a_PreparationReverse() => Run(nameof(RunP6a_PreparationReverse),
+        new[] { GeodesicBenchmarkWorkload.D2Stress }, axis: GeodesicBenchmarkAxis.VisualPreparation, optimizedFirst: true);
+
     internal static PassiveMovementExecutionMode[] CaptureOrder(bool includeSequential, int repetition)
     {
         var order = includeSequential ? new[] { Reference, Parallel, PassiveMovementExecutionMode.BurstSequential } : new[] { Reference, Parallel };
@@ -111,13 +115,14 @@ public sealed class GeodesicPerformanceBenchmarkTests
             radialPose, activeMovement, visualPreparation);
 
     internal static IEnumerable<SimulationStartupProfiles.ExperimentSettings> CaptureVariants(GeodesicBenchmarkAxis axis,
-        bool detailed, bool includeSequential, int repetition)
+        bool detailed, bool includeSequential, int repetition, bool optimizedFirst = false)
     {
         if (axis == GeodesicBenchmarkAxis.VisualPreparation)
         {
-            yield return CaptureExperiments(false, Parallel, PassiveRadialPoseExecutionMode.OptimizedManaged);
-            yield return CaptureExperiments(false, Parallel, PassiveRadialPoseExecutionMode.OptimizedManaged,
-                visualPreparation: VisualPreparationExecutionMode.OptimizedManaged);
+            var order = new[] { VisualPreparationExecutionMode.ReferenceManaged, VisualPreparationExecutionMode.OptimizedManaged };
+            if (optimizedFirst) Array.Reverse(order);
+            foreach (var mode in order)
+                yield return CaptureExperiments(false, Parallel, PassiveRadialPoseExecutionMode.OptimizedManaged, visualPreparation: mode);
         }
         else if (axis == GeodesicBenchmarkAxis.VisualProfile)
         {
@@ -148,10 +153,10 @@ public sealed class GeodesicPerformanceBenchmarkTests
     }
 
     private IEnumerator Run(string entry, GeodesicBenchmarkWorkload[] workloads, bool smoke = false, bool formal = false,
-        GeodesicBenchmarkAxis axis = GeodesicBenchmarkAxis.PassiveHorizontal)
+        GeodesicBenchmarkAxis axis = GeodesicBenchmarkAxis.PassiveHorizontal, bool optimizedFirst = false)
     {
         campaign = new BenchmarkCampaign(entry, workloads, smoke, formal, axis);
-        using var run = campaign.Execute().GetEnumerator();
+        using var run = campaign.Execute(optimizedFirst).GetEnumerator();
         while (true)
         {
             bool more;
@@ -259,7 +264,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
             Debug.Log($"{Tag} {entry} started. Output {report.DirectoryPath}");
         }
 
-        public IEnumerable<object> Execute()
+        public IEnumerable<object> Execute(bool optimizedFirst)
         {
             Require(!ProfilesLifecycle || headless, "Lifecycle profiling requires the Headless launcher environment.");
             Require(!RequiresVisualWork || (!headless && Application.platform == RuntimePlatform.WindowsPlayer),
@@ -278,7 +283,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
                 {
                     int repetition = repeat + 1;
                     var results = new List<Result>(3);
-                    foreach (var experiments in CaptureVariants(axis, definition.Detailed, settings.includeBurstSequential, repetition))
+                    foreach (var experiments in CaptureVariants(axis, definition.Detailed, settings.includeBurstSequential, repetition, optimizedFirst))
                     {
                         foreach (object frame in RunCapture(index, repetition, experiments)) yield return frame;
                         results.Add(lastResult);

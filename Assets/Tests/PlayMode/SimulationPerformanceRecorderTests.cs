@@ -97,15 +97,18 @@ public sealed class SimulationPerformanceRecorderTests
         }
     }
 
-    [Test]
-    public void VisualPreparationPairChangesOnlyThePreparationMode()
+    [TestCase(false)]
+    [TestCase(true)]
+    public void VisualPreparationPairChangesOnlyThePreparationMode(bool optimizedFirst)
     {
         var variants = GeodesicPerformanceBenchmarkTests.CaptureVariants(GeodesicBenchmarkAxis.VisualPreparation,
-            detailed: true, includeSequential: true, repetition: 1).ToArray();
-        Assert.That(variants.Select(capture => capture.VisualPreparation), Is.EqualTo(new[]
+            detailed: true, includeSequential: true, repetition: 1, optimizedFirst: optimizedFirst).ToArray();
+        var expectedOrder = new[]
         {
             VisualPreparationExecutionMode.ReferenceManaged, VisualPreparationExecutionMode.OptimizedManaged
-        }));
+        };
+        if (optimizedFirst) System.Array.Reverse(expectedOrder);
+        Assert.That(variants.Select(capture => capture.VisualPreparation), Is.EqualTo(expectedOrder));
         foreach (var capture in variants)
         {
             Assert.That(capture.detailedGeodesicProfiling, Is.False);
