@@ -156,8 +156,9 @@ public class SimulationStartupProfilesTests
         Assert.That(loaded.simulationSpeedMultiplier, Is.EqualTo(2f));
     }
 
-    [Test]
-    public void ExperimentSettingsRequireOptInToCaptureAndApply()
+    [TestCase(VisualPreparationExecutionMode.ReferenceManaged)]
+    [TestCase(VisualPreparationExecutionMode.OptimizedManaged)]
+    public void ExperimentSettingsRequireOptInToCaptureAndApply(VisualPreparationExecutionMode savedPreparation)
     {
         var config = new SimulationStartupConfig { enablePerformanceRecording = true };
         profiles.Create("Basic", config, null);
@@ -167,7 +168,7 @@ public class SimulationStartupProfilesTests
                 {
                     Mode = PassiveMovementExecutionMode.StagedManaged, BatchSize = 128, MinimumNativeCount = 250
                 }, PassiveRadialPoseExecutionMode.OptimizedManaged, ActiveMovementExecutionMode.OptimizedManaged,
-                VisualPreparationExecutionMode.OptimizedManaged));
+                savedPreparation));
 
         profiles.Load("Detailed", null, out var detailedSettings);
         bool detailed = false;
@@ -175,10 +176,12 @@ public class SimulationStartupProfilesTests
         var execution = LifecycleThermalExecutionMode.OptimizedManaged;
         var passive = PassiveMovementOptions.Default;
         var radial = PassiveRadialPoseExecutionMode.ReferenceManaged;
-        var preparation = VisualPreparationExecutionMode.ReferenceManaged;
+        var sessionPreparation = savedPreparation == VisualPreparationExecutionMode.ReferenceManaged
+            ? VisualPreparationExecutionMode.OptimizedManaged : VisualPreparationExecutionMode.ReferenceManaged;
+        var preparation = sessionPreparation;
         Assert.That(SimulationStartupController.ResolveProfileExperiments(false, detailedSettings, ref detailed, ref mode,
             ref execution, ref passive, ref radial, ref preparation), Is.Null);
-        Assert.That(preparation, Is.EqualTo(VisualPreparationExecutionMode.ReferenceManaged));
+        Assert.That(preparation, Is.EqualTo(sessionPreparation));
         Assert.That(detailed, Is.False);
         Assert.That(mode, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
         Assert.That(execution, Is.EqualTo(LifecycleThermalExecutionMode.OptimizedManaged));
@@ -187,7 +190,7 @@ public class SimulationStartupProfilesTests
 
         Assert.That(SimulationStartupController.ResolveProfileExperiments(true, detailedSettings, ref detailed, ref mode,
             ref execution, ref passive, ref radial, ref preparation), Is.EqualTo(ActiveMovementExecutionMode.OptimizedManaged));
-        Assert.That(preparation, Is.EqualTo(VisualPreparationExecutionMode.OptimizedManaged));
+        Assert.That(preparation, Is.EqualTo(savedPreparation));
         Assert.That(detailed, Is.True);
         Assert.That(mode, Is.EqualTo(LifecycleThermalSamplingMode.Reference));
         Assert.That(execution, Is.EqualTo(LifecycleThermalExecutionMode.ReferenceManaged));
@@ -198,9 +201,10 @@ public class SimulationStartupProfilesTests
 
         var loaded = profiles.Load("Basic", null, out var missingSettings);
         radial = PassiveRadialPoseExecutionMode.ReferenceManaged;
+        preparation = VisualPreparationExecutionMode.ReferenceManaged;
         Assert.That(SimulationStartupController.ResolveProfileExperiments(false, missingSettings, ref detailed, ref mode,
             ref execution, ref passive, ref radial, ref preparation), Is.EqualTo(ActiveMovementExecutionMode.ReferenceManaged));
-        Assert.That(preparation, Is.EqualTo(VisualPreparationExecutionMode.ReferenceManaged));
+        Assert.That(preparation, Is.EqualTo(VisualPreparationExecutionMode.OptimizedManaged));
         Assert.That(detailed, Is.False);
         Assert.That(mode, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
         Assert.That(execution, Is.EqualTo(LifecycleThermalExecutionMode.OptimizedManaged));
@@ -220,14 +224,14 @@ public class SimulationStartupProfilesTests
         Assert.That(invalidActive.ActiveMovement, Is.EqualTo(ActiveMovementExecutionMode.ReferenceManaged));
     }
 
-    [TestCase(null)]
-    [TestCase("")]
-    [TestCase("FutureMode")]
-    [TestCase("2")]
-    public void MissingOrInvalidVisualPreparationMetadataUsesReference(string mode)
+    [TestCase(null, VisualPreparationExecutionMode.OptimizedManaged)]
+    [TestCase("", VisualPreparationExecutionMode.OptimizedManaged)]
+    [TestCase("FutureMode", VisualPreparationExecutionMode.ReferenceManaged)]
+    [TestCase("2", VisualPreparationExecutionMode.ReferenceManaged)]
+    public void VisualPreparationMetadataUsesDefaultOrSafeFallback(string mode, VisualPreparationExecutionMode expected)
     {
         var experiments = new SimulationStartupProfiles.ExperimentSettings { visualPreparationExecutionMode = mode };
-        Assert.That(experiments.VisualPreparation, Is.EqualTo(VisualPreparationExecutionMode.ReferenceManaged));
+        Assert.That(experiments.VisualPreparation, Is.EqualTo(expected));
     }
 
     [TestCase("", true)]
@@ -247,9 +251,9 @@ public class SimulationStartupProfilesTests
         var execution = expectOptimized ? LifecycleThermalExecutionMode.ReferenceManaged : LifecycleThermalExecutionMode.OptimizedManaged;
         var passive = new PassiveMovementOptions { Mode = PassiveMovementExecutionMode.BurstSequential };
         var radial = PassiveRadialPoseExecutionMode.ReferenceManaged;
-        var preparation = VisualPreparationExecutionMode.OptimizedManaged;
+        var preparation = VisualPreparationExecutionMode.ReferenceManaged;
         SimulationStartupController.ResolveProfileExperiments(true, experiments, ref detailed, ref sampling, ref execution, ref passive, ref radial, ref preparation);
-        Assert.That(preparation, Is.EqualTo(VisualPreparationExecutionMode.ReferenceManaged));
+        Assert.That(preparation, Is.EqualTo(VisualPreparationExecutionMode.OptimizedManaged));
         Assert.That(detailed, Is.True);
         Assert.That(sampling, Is.EqualTo(LifecycleThermalSamplingMode.Reference));
         Assert.That(execution, Is.EqualTo(expectOptimized
@@ -275,6 +279,8 @@ public class SimulationStartupProfilesTests
             var execution = type.GetField("lifecycleThermalExecution", instance);
             var passive = type.GetField("passiveMovement", instance);
             var radialPose = type.GetField("passiveRadialPose", instance);
+            var preparation = type.GetField("visualPreparation", instance);
+            Assert.That(preparation.GetValue(controller), Is.EqualTo(VisualPreparationExecutionMode.OptimizedManaged));
             Assert.That(detailed.GetValue(controller), Is.False);
             Assert.That(sampling.GetValue(controller), Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
             Assert.That(execution.GetValue(controller), Is.EqualTo(LifecycleThermalExecutionMode.OptimizedManaged));
@@ -284,6 +290,7 @@ public class SimulationStartupProfilesTests
             Assert.That(fresh.MinimumNativeCount, Is.Zero);
             Assert.That(radialPose.GetValue(controller), Is.EqualTo(PassiveRadialPoseExecutionMode.OptimizedManaged));
             detailed.SetValue(controller, true);
+            preparation.SetValue(controller, VisualPreparationExecutionMode.ReferenceManaged);
             sampling.SetValue(controller, LifecycleThermalSamplingMode.Reference);
             execution.SetValue(controller, LifecycleThermalExecutionMode.ReferenceManaged);
             radialPose.SetValue(controller, PassiveRadialPoseExecutionMode.ReferenceManaged);
@@ -292,6 +299,7 @@ public class SimulationStartupProfilesTests
                 Mode = PassiveMovementExecutionMode.ReferenceManaged, BatchSize = 256, MinimumNativeCount = 900
             });
             controller.ResetAdvancedToDefaults();
+            Assert.That(preparation.GetValue(controller), Is.EqualTo(VisualPreparationExecutionMode.OptimizedManaged));
             Assert.That(detailed.GetValue(controller), Is.False);
             Assert.That(sampling.GetValue(controller), Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
             Assert.That(execution.GetValue(controller), Is.EqualTo(LifecycleThermalExecutionMode.OptimizedManaged));
@@ -300,6 +308,11 @@ public class SimulationStartupProfilesTests
             Assert.That(reset.BatchSize, Is.EqualTo(64));
             Assert.That(reset.MinimumNativeCount, Is.Zero);
             Assert.That(radialPose.GetValue(controller), Is.EqualTo(PassiveRadialPoseExecutionMode.OptimizedManaged));
+            preparation.SetValue(controller, VisualPreparationExecutionMode.ReferenceManaged);
+            detailed.SetValue(controller, true);
+            controller.ResetDefaults();
+            Assert.That(preparation.GetValue(controller), Is.EqualTo(VisualPreparationExecutionMode.OptimizedManaged));
+            Assert.That(detailed.GetValue(controller), Is.True);
         }
         finally { UnityEngine.Object.DestroyImmediate(owner); }
     }
@@ -475,6 +488,7 @@ public class SimulationStartupProfilesTests
         Assert.That(snapshot.experimentSettings.ThermalMode, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
         Assert.That(snapshot.experimentSettings.lifecycleThermalExecutionMode, Is.EqualTo("OptimizedManaged"));
         Assert.That(snapshot.experimentSettings.passiveRadialPoseExecutionMode, Is.EqualTo("OptimizedManaged"));
+        Assert.That(snapshot.experimentSettings.visualPreparationExecutionMode, Is.EqualTo("OptimizedManaged"));
         Assert.Throws<IOException>(() =>
             SimulationStartupController.WriteStartupCaptureSnapshot(csv, effective, 0, false, null, false, experiments));
         Assert.That(File.ReadAllText(csv), Is.EqualTo("header\n"));

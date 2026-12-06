@@ -123,6 +123,26 @@ public sealed class SimulationPerformanceRecorderTests
     }
 
     [Test]
+    public void VisualPreparationStartsOptimizedAndRejectsAnInvalidRuntimeMode()
+    {
+        var renderer = new ReplicatorRenderSystem();
+        Assert.That(renderer.PreparationMode, Is.EqualTo(VisualPreparationExecutionMode.OptimizedManaged));
+        renderer.PreparationMode = (VisualPreparationExecutionMode)99;
+        Assert.That(renderer.PreparationMode, Is.EqualTo(VisualPreparationExecutionMode.ReferenceManaged));
+    }
+
+    [Test]
+    public void OtherBenchmarkAxesPinReferenceVisualPreparation()
+    {
+        foreach (var axis in System.Enum.GetValues(typeof(GeodesicBenchmarkAxis)).Cast<GeodesicBenchmarkAxis>()
+            .Where(axis => axis != GeodesicBenchmarkAxis.VisualPreparation))
+        {
+            var variants = GeodesicPerformanceBenchmarkTests.CaptureVariants(axis, detailed: false, includeSequential: true, repetition: 1);
+            Assert.That(variants.Select(v => v.VisualPreparation), Is.All.EqualTo(VisualPreparationExecutionMode.ReferenceManaged), axis.ToString());
+        }
+    }
+
+    [Test]
     public void VisualPreparationCaptureRejectsOptimizedModeWithoutOptimizedWork()
     {
         const string prefix = "visual_preparation_";
@@ -373,7 +393,8 @@ public sealed class SimulationPerformanceRecorderTests
             path = analyzer.CsvOutputPath;
             var experiments = new SimulationStartupProfiles.ExperimentSettings(analyzer.DetailedGeodesicProfilingActive,
                 manager.GeodesicLifecycleThermalMode, manager.GeodesicLifecycleThermalExecutionMode,
-                manager.GeodesicPassiveMovementCapture?.Options, manager.GeodesicPassiveRadialPoseMode);
+                manager.GeodesicPassiveMovementCapture?.Options, manager.GeodesicPassiveRadialPoseMode,
+                visualPreparation: manager.VisualPreparationMode);
             snapshotPath = SimulationStartupController.StartupCaptureSnapshotPath(path);
             var configuration = new SimulationStartupConfig
             {
@@ -426,6 +447,8 @@ public sealed class SimulationPerformanceRecorderTests
             string expectedMode = detailed ? "ReferenceManaged" : "OptimizedManaged";
             Assert.That(row[System.Array.IndexOf(header, "lifecycle_thermal_execution_mode")], Is.EqualTo(expectedMode));
             string json = System.IO.File.ReadAllText(snapshotPath);
+            Assert.That(json, Does.Contain("\"visualPreparationExecutionMode\": \"OptimizedManaged\""));
+            Assert.That(row[System.Array.IndexOf(header, "visual_preparation_execution_mode")], Is.EqualTo("OptimizedManaged"));
             Assert.That(json, Does.Contain("\"initialRequestedSimulationSpeedMultiplier\": 0"));
             Assert.That(json, Does.Match("\"simulationSpeedMultiplier\"\\s*:\\s*10(?:\\.0+)?\\s*[,}]"));
             Assert.That(json, Does.Contain($"\"lifecycleThermalExecutionMode\": \"{expectedMode}\""));

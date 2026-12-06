@@ -39,7 +39,7 @@ internal sealed class SimulationStartupProfiles
             PassiveMovementOptions? passiveMovement = null,
             PassiveRadialPoseExecutionMode? passiveRadialPose = GeodesicBiologyRuntime.DefaultPassiveRadialPoseMode,
             ActiveMovementExecutionMode? activeMovement = ActiveMovementExecutionMode.ReferenceManaged,
-            VisualPreparationExecutionMode visualPreparation = VisualPreparationExecutionMode.ReferenceManaged)
+            VisualPreparationExecutionMode visualPreparation = ReplicatorRenderSystem.DefaultPreparationMode)
         {
             detailedGeodesicProfiling = detailed;
             lifecycleThermalSamplingMode = thermalMode?.ToString() ?? "n/a";
@@ -56,9 +56,12 @@ internal sealed class SimulationStartupProfiles
             activeMovementExecutionMode == nameof(ActiveMovementExecutionMode.OptimizedManaged)
                 ? ActiveMovementExecutionMode.OptimizedManaged : ActiveMovementExecutionMode.ReferenceManaged;
 
-        public VisualPreparationExecutionMode VisualPreparation =>
-            visualPreparationExecutionMode == nameof(VisualPreparationExecutionMode.OptimizedManaged)
-                ? VisualPreparationExecutionMode.OptimizedManaged : VisualPreparationExecutionMode.ReferenceManaged;
+        public VisualPreparationExecutionMode VisualPreparation => visualPreparationExecutionMode switch
+        {
+            null or "" => ReplicatorRenderSystem.DefaultPreparationMode,
+            nameof(VisualPreparationExecutionMode.OptimizedManaged) => VisualPreparationExecutionMode.OptimizedManaged,
+            _ => VisualPreparationExecutionMode.ReferenceManaged
+        };
 
         public PassiveRadialPoseExecutionMode PassiveRadialPose => passiveRadialPoseExecutionMode switch
         {

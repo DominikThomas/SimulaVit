@@ -111,6 +111,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
         return order;
     }
 
+    // Pin historical preparation for axes that do not compare it, independently of the gameplay default.
     private static SimulationStartupProfiles.ExperimentSettings CaptureExperiments(bool detailed, PassiveMovementExecutionMode backend,
         PassiveRadialPoseExecutionMode radialPose, ActiveMovementExecutionMode activeMovement = ActiveMovementExecutionMode.ReferenceManaged,
         VisualPreparationExecutionMode visualPreparation = VisualPreparationExecutionMode.ReferenceManaged) =>

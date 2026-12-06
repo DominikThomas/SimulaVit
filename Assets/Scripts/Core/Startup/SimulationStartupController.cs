@@ -419,6 +419,7 @@ public partial class SimulationStartupController : MonoBehaviour
     {
         if (currentConfig == null) currentConfig = new SimulationStartupConfig();
         CopyNormalSettings(defaults ?? new SimulationStartupConfig(), currentConfig);
+        visualPreparation = ReplicatorRenderSystem.DefaultPreparationMode;
         NormalizeAtmosphereComposition(currentConfig);
         numericFieldEdits.Clear();
         integerFieldEdits.Clear();

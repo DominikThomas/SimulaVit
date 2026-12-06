@@ -9,6 +9,7 @@ public enum VisualPreparationExecutionMode
 
 public class ReplicatorRenderSystem
 {
+    internal const VisualPreparationExecutionMode DefaultPreparationMode = VisualPreparationExecutionMode.OptimizedManaged;
     internal const int BatchCapacity = 1023;
     internal const int MatrixBytes = 16 * sizeof(float);
     internal const int ColorBytes = 4 * sizeof(float);
@@ -27,7 +28,13 @@ public class ReplicatorRenderSystem
 
     internal bool ProfileBatches { get; set; }
     internal bool TrackPreparation { get; set; }
-    internal VisualPreparationExecutionMode PreparationMode { get; set; }
+    private VisualPreparationExecutionMode preparationMode = DefaultPreparationMode;
+    internal VisualPreparationExecutionMode PreparationMode
+    {
+        get => preparationMode;
+        set => preparationMode = value == VisualPreparationExecutionMode.OptimizedManaged
+            ? VisualPreparationExecutionMode.OptimizedManaged : VisualPreparationExecutionMode.ReferenceManaged;
+    }
 
 #if UNITY_EDITOR
     internal System.Action<int, Matrix4x4[], MaterialPropertyBlock> TestSubmission { get; set; }

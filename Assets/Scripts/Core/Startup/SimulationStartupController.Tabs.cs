@@ -21,7 +21,7 @@ public partial class SimulationStartupController
     private PassiveMovementOptions passiveMovement = PassiveMovementOptions.Default;
     private PassiveRadialPoseExecutionMode passiveRadialPose = GeodesicBiologyRuntime.DefaultPassiveRadialPoseMode;
     private ActiveMovementExecutionMode activeMovement;
-    private VisualPreparationExecutionMode visualPreparation;
+    private VisualPreparationExecutionMode visualPreparation = ReplicatorRenderSystem.DefaultPreparationMode;
     private GUIStyle setupHelpStyle, setupSectionStyle, setupTabStyle, selectedSetupTabStyle;
     private readonly System.Collections.Generic.Dictionary<string, GUIContent> setupLabelContents = new();
     private sealed class SetupNumericEdit

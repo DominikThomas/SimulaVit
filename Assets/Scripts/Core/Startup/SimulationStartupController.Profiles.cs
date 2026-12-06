@@ -196,7 +196,7 @@ public partial class SimulationStartupController
         executionMode = experiments?.ThermalExecutionMode ?? GeodesicBiologyRuntime.DefaultLifecycleThermalExecution;
         movement = experiments?.PassiveMovement ?? PassiveMovementOptions.Default;
         radialPose = experiments?.PassiveRadialPose ?? GeodesicBiologyRuntime.DefaultPassiveRadialPoseMode;
-        visualPreparation = experiments?.VisualPreparation ?? VisualPreparationExecutionMode.ReferenceManaged;
+        visualPreparation = experiments?.VisualPreparation ?? ReplicatorRenderSystem.DefaultPreparationMode;
         return experiments?.ActiveMovement ?? ActiveMovementExecutionMode.ReferenceManaged;
     }
 

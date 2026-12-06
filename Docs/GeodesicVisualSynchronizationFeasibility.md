@@ -1,6 +1,6 @@
 # P6a Phase A — Geodesic visual synchronization
 
-The separately scoped [P6a Phase B experiment](GeodesicVisualPreparationExperiment.md) implements and evaluates the exact managed preparation pilot.
+The [P6a experiment](GeodesicVisualPreparationExperiment.md) implemented and verified the exact managed preparation pilot. Phase E promoted Optimized Managed to the Geodesic production default by explicit approval. This report preserves the Phase A baseline. P6b conservative visibility feasibility is the next recommended investigation.
 
 ## Summary
 
