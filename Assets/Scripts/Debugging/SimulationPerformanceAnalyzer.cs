@@ -104,6 +104,33 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
     private bool benchmarkVisualProfile;
     private bool BenchmarkWorkCounters => benchmarkFramesPerWindow > 0 || benchmarkVisualProfile;
     private RenderProfile renderProfile;
+    internal sealed class FrameTrace
+    {
+        internal readonly TraceFrame[] Frames;
+        internal int Count { get; private set; }
+        internal FrameTrace(int capacity) => Frames = new TraceFrame[capacity];
+
+        internal void Add(int currentFrame, in TraceFrame completed)
+        {
+            if (completed.frame == currentFrame - 1 && Count < Frames.Length)
+                Frames[Count++] = completed;
+        }
+    }
+
+    [Serializable]
+    internal struct TraceFrame
+    {
+        public int frame, steps, mode;
+        public bool mainAvailable, gcAvailable;
+        public double wallMs, mainMs, visualMs, rendererMs, simulationMs, activeMs, lifecycleMs, reactionMs, environmentMs;
+        public double age, simulatedSeconds, thermalSeconds;
+        public long gcBytes, passive, amoeboid, flagellar, anchored, integrations, births, deaths, searches, captures;
+        public long chemistry, transport, optimized, considered, records, batches, horizontalDue, horizontalProcessed, burstBatches, horizontalFallbacks;
+        public long population, hydrogenotrophy, photosynthesis, methanotrophy;
+    }
+
+    internal FrameTrace BenchmarkTrace { get; set; }
+    internal double LastFlagellarPerStep => pending.Steps > 0 ? (double)pending.Movement.FlagellarSteps / pending.Steps : 0d;
     private ReplicatorRenderSystem.RenderWork preparationWork;
     private GeodesicSurfaceTemperatureField benchmarkTemperature;
     private long endTransportTicks;
@@ -242,14 +269,18 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                     detailedMarkerSamples[i - MarkerNames.Length] += samples;
                 }
                 AccumulateAggregates(frameMarkers, aggregates);
+                if (BenchmarkTrace != null) RecordTraceFrame(elapsed);
                 preparationWork.Add(pending.RenderWork);
                 renderProfile?.Sample();
                 frames++;
                 if (frames == renderedFrames.Length || (benchmarkFramesPerWindow == 0 && windowSeconds >= NormalizeSummaryInterval(summaryIntervalSeconds)))
                 {
-                    PublishWindow(benchmarkFramesPerWindow == 0 && frames == renderedFrames.Length);
-                    LatestCompletedWindow = new CompletedWindow(LatestCompletedWindow.Number + 1, windowStartBoundary,
-                        windowSeconds, endSimulatedSeconds - simulatedSeconds, endSimulatedSeconds);
+                    if (BenchmarkTrace == null)
+                    {
+                        PublishWindow(benchmarkFramesPerWindow == 0 && frames == renderedFrames.Length);
+                        LatestCompletedWindow = new CompletedWindow(LatestCompletedWindow.Number + 1, windowStartBoundary,
+                            windowSeconds, endSimulatedSeconds - simulatedSeconds, endSimulatedSeconds);
+                    }
                     ClearWindow();
                 }
             }
@@ -260,6 +291,34 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
             previousBoundary = now;
             hasPending = false;
         }
+    }
+
+    private void RecordTraceFrame(double elapsed)
+    {
+        var m = pending.Movement;
+        var b = pending.BiologyWork;
+        var r = pending.RenderWork;
+        bool main = cpuFrameRecorder.Valid && cpuFrameRecorder.Count > 0;
+        bool gc = gcRecorder.Valid && gcRecorder.Count > 0;
+        BenchmarkTrace.Add(Time.frameCount, new TraceFrame
+        {
+            frame = pending.Frame, mode = pending.PreparationMode, steps = pending.Steps, population = pending.Population.Total,
+            hydrogenotrophy = pending.Population.Hydrogenotrophy, photosynthesis = pending.Population.Photosynthesis,
+            methanotrophy = pending.Population.Methanotrophy,
+            wallMs = elapsed * 1000d, mainAvailable = main, mainMs = main ? cpuFrameRecorder.LastValue * 1e-6d : 0d,
+            gcAvailable = gc, gcBytes = gc ? gcRecorder.LastValue : 0L,
+            visualMs = frameMarkers[1], rendererMs = frameMarkers[45], activeMs = frameMarkers[9],
+            simulationMs = frameMarkers[0] + frameMarkers[3] + frameMarkers[4],
+            lifecycleMs = frameMarkers[7], reactionMs = frameMarkers[5], environmentMs = frameMarkers[3] + frameMarkers[4],
+            age = pending.AbsoluteSimulatedSeconds, simulatedSeconds = pending.SimulatedSeconds,
+            thermalSeconds = pending.ThermalSeconds, chemistry = pending.ChemistryTicks, transport = pending.TransportTicks,
+            passive = m.PassiveSteps, amoeboid = m.AmoeboidSteps, flagellar = m.FlagellarSteps, anchored = m.AnchoredSteps,
+            integrations = m.IntegrationSteps, births = b.Births, deaths = b.Deaths, searches = b.PreySearches, captures = b.PreyCaptures,
+            optimized = r.OptimizedPassives, considered = r.Organisms, records = r.Records, batches = r.Batches,
+            horizontalDue = m.PassiveHorizontal.DueInputs, horizontalProcessed = m.PassiveHorizontal.ProcessedInputs,
+            burstBatches = m.PassiveHorizontal.BurstParallelBatches,
+            horizontalFallbacks = m.PassiveHorizontal.ReferenceFallbackBatches + m.PassiveHorizontal.StagedFallbackBatches
+        });
     }
 
     private void LateUpdate()
@@ -310,7 +369,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                 ChemistryTicks = hasClock ? Math.Max(0L, currentTicks - previousChemistryTicks) : 0L,
                 Movement = movementDelta,
                 BiologyWork = biologyDelta,
-                RenderWork = replicatorManager != null ? replicatorManager.TakeRenderWork() : default
+                RenderWork = replicatorManager != null ? replicatorManager.TakeRenderWork() : default,
+                PreparationMode = BenchmarkTrace != null && replicatorManager != null ? (int)replicatorManager.VisualPreparationMode : 0
             };
             previousSteps = currentSteps; previousSimulationTime = currentTime;
             previousCandidates = currentCandidates; previousProcessed = currentProcessed; previousChemistryTicks = currentTicks;
@@ -779,7 +839,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
     private void OnDisable()
     {
         // The current frame is incomplete. Finalize only frames already collected.
-        if (frames > 0) PublishWindow(false);
+        if (frames > 0 && BenchmarkTrace == null) PublishWindow(false);
         FlushCsvBuffer();
         if (markers != null) foreach (MarkerRecorder marker in markers) marker.Dispose();
         renderProfile?.Dispose();
@@ -802,6 +862,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
 
     private struct FrameContext
     {
+        public int PreparationMode;
         public int Frame, Steps, ActiveNodes;
         public ReplicatorManager.MetabolismPopulationCounts Population;
         public float Speed;

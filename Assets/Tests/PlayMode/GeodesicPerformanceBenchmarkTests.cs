@@ -100,6 +100,10 @@ public sealed class GeodesicPerformanceBenchmarkTests
     public IEnumerator RunP6a_PreparationReverse() => Run(nameof(RunP6a_PreparationReverse),
         new[] { GeodesicBenchmarkWorkload.D2Stress }, axis: GeodesicBenchmarkAxis.VisualPreparation, optimizedFirst: true);
 
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP6a_FrameTail() => Run(nameof(RunP6a_FrameTail),
+        new[] { GeodesicBenchmarkWorkload.D2Stress }, axis: GeodesicBenchmarkAxis.VisualTailGuard);
+
     internal static PassiveMovementExecutionMode[] CaptureOrder(bool includeSequential, int repetition)
     {
         var order = includeSequential ? new[] { Reference, Parallel, PassiveMovementExecutionMode.BurstSequential } : new[] { Reference, Parallel };
@@ -124,6 +128,8 @@ public sealed class GeodesicPerformanceBenchmarkTests
             foreach (var mode in order)
                 yield return CaptureExperiments(false, Parallel, PassiveRadialPoseExecutionMode.OptimizedManaged, visualPreparation: mode);
         }
+        else if (axis == GeodesicBenchmarkAxis.VisualTailGuard)
+            yield return CaptureExperiments(false, Parallel, PassiveRadialPoseExecutionMode.OptimizedManaged);
         else if (axis == GeodesicBenchmarkAxis.VisualProfile)
         {
             yield return CaptureExperiments(false, Parallel, PassiveRadialPoseExecutionMode.OptimizedManaged);
@@ -215,7 +221,8 @@ public sealed class GeodesicPerformanceBenchmarkTests
         private bool ProfilesLifecycle => axis == GeodesicBenchmarkAxis.LifecycleProfile;
         private bool ProfilesVisualSync => axis == GeodesicBenchmarkAxis.VisualProfile;
         private bool ComparesPreparation => axis == GeodesicBenchmarkAxis.VisualPreparation;
-        private bool RequiresVisualWork => ProfilesVisualSync || ComparesPreparation;
+        private bool GuardsTail => axis == GeodesicBenchmarkAxis.VisualTailGuard;
+        private bool RequiresVisualWork => ProfilesVisualSync || ComparesPreparation || GuardsTail;
         private Workload[] workloads;
         private Result lastResult;
         private GeodesicBenchmarkReport.Capture activeCapture;
@@ -288,7 +295,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
                         foreach (object frame in RunCapture(index, repetition, experiments)) yield return frame;
                         results.Add(lastResult);
                     }
-                    if (ProfilesLifecycle) continue;
+                    if (ProfilesLifecycle || GuardsTail) continue;
                     Result reference = results.Single(result => axis switch
                     {
                         GeodesicBenchmarkAxis.ActiveMovement => result.capture.experiments.ActiveMovement == ActiveMovementExecutionMode.ReferenceManaged,
@@ -415,7 +422,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
                 capture.organismMeshIndices = (int)mesh.GetIndexCount(0);
                 capture.organismShader = material.shader.name;
             }
-            if (ComparesPreparation)
+            if (ComparesPreparation || GuardsTail)
                 Require(SystemInfo.graphicsDeviceType == GraphicsDeviceType.Direct3D11 &&
                     capture.environment.gameViewWidth == 1024 && capture.environment.gameViewHeight == 768 &&
                     capture.environment.screenWidth == 1024 && capture.environment.screenHeight == 768,
@@ -438,7 +445,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
             double real = 0, firstAge = 0;
             int measuredRenderStart = 0, measuredFrameStart = 0;
             bool minimaMet = false;
-            while (true)
+            while (!GuardsTail)
             {
                 CheckDeadline("warming up or collecting complete measurement windows");
                 var window = analyzer.LatestCompletedWindow;
@@ -471,6 +478,12 @@ public sealed class GeodesicPerformanceBenchmarkTests
                 yield return null;
             }
 
+            if (GuardsTail)
+            {
+                foreach (var frame in RunTailBlocks(camera, capture)) yield return frame;
+                measuredRenderStart = latestTailRenderStart;
+                measuredFrameStart = latestTailFrameStart;
+            }
             // Stop the recorder before result parsing or Unity scene teardown enters the frame samples.
             StopRecorder();
             capture.renderedCameraFrames = renderedCameraFrames - measuredRenderStart;
@@ -481,7 +494,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
                 workload.settings, workload.profileName, capture.experiments, measurementEnvironment, timestepPolicy);
             var rows = ReadCapture();
             GeodesicBenchmarkMeasurements.CheckBackend(rows, backend, speed, detailed, radialPose, active);
-            var measured = MeasuredRows(rows);
+            var measured = GuardsTail ? rows.ToArray() : MeasuredRows(rows);
             if (headless) GeodesicBenchmarkMeasurements.CheckHeadlessWindows(measured, FramesPerWindow, speed);
             var stats = new GeodesicBenchmarkMeasurements.Statistics(measured);
             if (ComparesActive)
@@ -520,6 +533,54 @@ public sealed class GeodesicPerformanceBenchmarkTests
             report.RefreshCapture(capture);
             lastResult = new Result { capture = capture, measuredRows = measured, geometry = geometry, environment = environment };
             activeCapture = null;
+        }
+
+        internal const int TailBlockSize = 258;
+        private int latestTailRenderStart, latestTailFrameStart;
+
+        [Serializable]
+        private sealed class TailExport
+        {
+            public SimulationPerformanceAnalyzer.TraceFrame[] frames;
+            public int blockSize, transitionFrames;
+            public string order;
+        }
+
+        private IEnumerable<object> RunTailBlocks(Camera camera, GeodesicBenchmarkReport.Capture capture)
+        {
+            double deadline = captureStarted + 900;
+            while (manager.SimulationTimeSeconds < 315 ||
+                (manager.SimulationTimeSeconds < 350 && analyzer.LastFlagellarPerStep < 4800))
+            {
+                Require(Time.realtimeSinceStartupAsDouble < deadline && capture.environment.MatchesWindow(camera, manager, 1),
+                    "Tail guard warmup exceeded its deadline or changed its environment.");
+                yield return null;
+            }
+
+            const string order = "ABBA BAAB";
+            var modes = order.Replace(" ", "");
+            var trace = new SimulationPerformanceAnalyzer.FrameTrace(TailBlockSize * modes.Length);
+            latestTailRenderStart = renderedCameraFrames;
+            latestTailFrameStart = Time.frameCount;
+            analyzer.BenchmarkTrace = trace;
+            for (int block = 0; block < modes.Length; block++)
+            {
+                manager.VisualPreparationMode = modes[block] == 'A'
+                    ? VisualPreparationExecutionMode.ReferenceManaged : VisualPreparationExecutionMode.OptimizedManaged;
+                while (trace.Count < (block + 1) * TailBlockSize)
+                {
+                    Require(Time.realtimeSinceStartupAsDouble < deadline && capture.environment.MatchesWindow(camera, manager, 1),
+                        "Tail guard exceeded its deadline or changed its environment.");
+                    yield return null;
+                }
+            }
+            // Sampling is complete before formatting or disk writes.
+            manager.VisualPreparationMode = VisualPreparationExecutionMode.ReferenceManaged;
+            capture.frameTraceFile = "frame-tail.json";
+            File.WriteAllText(Path.Combine(report.DirectoryPath, capture.frameTraceFile), JsonUtility.ToJson(new TailExport
+            {
+                frames = trace.Frames, blockSize = TailBlockSize, transitionFrames = 8, order = order
+            }));
         }
 
         private void ResolveProfiles()

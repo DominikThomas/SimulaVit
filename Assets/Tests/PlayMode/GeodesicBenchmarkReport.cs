@@ -13,7 +13,8 @@ internal enum GeodesicBenchmarkAxis
     ActiveMovement,
     LifecycleProfile,
     VisualProfile,
-    VisualPreparation
+    VisualPreparation,
+    VisualTailGuard
 }
 
 internal sealed class GeodesicBenchmarkReport
@@ -24,6 +25,7 @@ internal sealed class GeodesicBenchmarkReport
         public string workload, recordingLevel, profile, backend, radialPose, csvFile, configFile, status, failure, cleanup;
         public string activeMovement;
         public string visualPreparation, visualPreparationActualMode;
+        public string frameTraceFile;
         public string measurementEnvironment, timestepPolicy;
         public int framesPerWindow, renderedCameraFrames;
         public int organismMeshVertices, organismMeshIndices;
@@ -65,6 +67,7 @@ internal sealed class GeodesicBenchmarkReport
     private bool ComparesRadialPose => axis == GeodesicBenchmarkAxis.PassiveRadialPose;
     private bool ComparesActive => axis == GeodesicBenchmarkAxis.ActiveMovement;
     private bool ProfilesLifecycle => axis == GeodesicBenchmarkAxis.LifecycleProfile;
+    private bool GuardsTail => axis == GeodesicBenchmarkAxis.VisualTailGuard;
     private bool ProfilesVisualSync => axis == GeodesicBenchmarkAxis.VisualProfile;
     private bool ComparesPreparation => axis == GeodesicBenchmarkAxis.VisualPreparation;
     private readonly List<(Capture Reference, Capture Candidate, GeodesicBenchmarkMeasurements.Comparison Comparison)> comparisons = new();
@@ -92,10 +95,10 @@ internal sealed class GeodesicBenchmarkReport
         };
         int repetitions = workloads.Sum(workload => formal && workload == GeodesicBenchmarkWorkload.A10000Basic
             ? ComparesRadialPose ? 3 : Math.Max(3, settings.repetitions) : settings.repetitions);
-        int variants = ProfilesLifecycle ? 1 : axis == GeodesicBenchmarkAxis.PassiveHorizontal && settings.includeBurstSequential ? 3 : 2;
+        int variants = ProfilesLifecycle || GuardsTail ? 1 : axis == GeodesicBenchmarkAxis.PassiveHorizontal && settings.includeBurstSequential ? 3 : 2;
         manifest.expectedCaptures = repetitions * variants;
         manifest.expectedPairs = repetitions * (variants - 1);
-        if (!ProfilesLifecycle) File.WriteAllText(Path.Combine(DirectoryPath, PairFile), "workload,repetition,candidate_backend,qualification,reference_csv,candidate_csv," +
+        if (!ProfilesLifecycle && !GuardsTail) File.WriteAllText(Path.Combine(DirectoryPath, PairFile), "workload,repetition,candidate_backend,qualification,reference_csv,candidate_csv," +
             "reference_first_window,reference_last_window,candidate_first_window,candidate_last_window,reference_sim_start,reference_sim_end," +
             "candidate_sim_start,candidate_sim_end,metric,reference,candidate,candidate_change_percent," +
             "optimization_axis,reference_radial_pose,candidate_radial_pose,radial_pose_improvement_percent,benchmark_environment,benchmark_timestep_policy," +
@@ -225,6 +228,7 @@ internal sealed class GeodesicBenchmarkReport
 
     private string PerformanceStatus()
     {
+        if (GuardsTail) return "Timing guard. One rendered world executes counterbalanced visual preparation blocks. Qualification uses the raw frame trace.";
         if (ProfilesLifecycle) return manifest.status == "completed"
             ? "Profiling capture completed and workload qualified. This campaign recorded a single baseline."
             : "Profiling capture has no completed workload qualification.";

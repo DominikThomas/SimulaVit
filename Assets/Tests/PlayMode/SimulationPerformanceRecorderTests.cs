@@ -502,6 +502,41 @@ public sealed class SimulationPerformanceRecorderTests
         finally { Object.DestroyImmediate(go); }
     }
 
+    [Test]
+    public void TailTraceRejectsMisalignedFramesAndStopsAtCapacity()
+    {
+        var trace = new SimulationPerformanceAnalyzer.FrameTrace(1);
+        trace.Add(9, new SimulationPerformanceAnalyzer.TraceFrame { frame = 7 });
+        Assert.That(trace.Count, Is.Zero);
+        trace.Add(9, new SimulationPerformanceAnalyzer.TraceFrame { frame = 8, visualMs = 7 });
+        trace.Add(10, new SimulationPerformanceAnalyzer.TraceFrame { frame = 9 });
+        Assert.That(trace.Count, Is.EqualTo(1));
+        Assert.That(trace.Frames[0].frame, Is.EqualTo(8));
+        Assert.That(trace.Frames[0].visualMs, Is.EqualTo(7));
+    }
+
+    [UnityTest]
+    public IEnumerator TailTraceRecordsVisualMarkerWithTheFrameThatRanIt()
+    {
+        var go = new GameObject("Frame trace test");
+        try
+        {
+            var analyzer = go.AddComponent<SimulationPerformanceAnalyzer>();
+            yield return null;
+            yield return null;
+            var trace = new SimulationPerformanceAnalyzer.FrameTrace(4);
+            analyzer.BenchmarkTrace = trace;
+            int measured = Time.frameCount;
+            var marker = new ProfilerMarker("ReplicatorManager.VisualSync");
+            using (marker.Auto()) { System.Threading.Thread.SpinWait(1000); }
+            yield return null;
+            yield return null;
+            Assert.That(trace.Frames.Single(frame => frame.frame == measured).visualMs, Is.Positive);
+            Assert.That(trace.Frames.Single(frame => frame.frame == measured + 1).visualMs, Is.Zero);
+        }
+        finally { Object.DestroyImmediate(go); }
+    }
+
     [UnityTest]
     public IEnumerator RepeatedInvocationsAreSummedAndIdleFramesDoNotRepeatOldSamples()
     {

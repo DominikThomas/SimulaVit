@@ -40,6 +40,10 @@ One fresh rendered Windows Player Basic pair qualified at 1024×768 Direct3D 11.
 
 The optimized-first Basic pair qualified and saved **1.809 ms/frame** at **16.722 → 14.912 ms/frame** VisualSync. Mean saving across the two qualified pairs was **1.799 ms/frame**. Reverse-pair FPS rose **20.36 → 20.83** and speed **0.679× → 0.694×**. The worst window P95 rose in both pairs, while the median window P95 fell. Raw windows show a common allocation spike around simulated age 50 seconds that age trimming included asymmetrically. Full-capture and sensitivity evidence do not establish an allocation regression. The Reference Managed default remains in place pending the targeted tail guard and explicit approval. [Phase C analysis](GeodesicVisualPreparationExperiment.md#phase-c-repeatability-verification) · [Reverse compact summary](../work/LocalTesting/20261206-085508-Rendered-RunP6a_PreparationReverse-6ad056ed/summary.json)
 
+### Phase D frame-tail guard
+
+The one-world counterbalanced guard qualified 1,000 individual frames per mode. Optimized Managed reduced pooled P95 **81.835 → 80.288 ms** and lowered P95 in all four adjacent comparisons. Mean VisualSync fell **17.391 → 16.114 ms/frame**. Active integration and flagellar means differed by less than 0.1%, with comparable environmental publications. This supports incremental promotion by explicit approval. The production default remains Reference Managed. [Phase D protocol, results and limits](GeodesicVisualPreparationExperiment.md#phase-d-frame-tail-guard)
+
 ## Automated P2 benchmarks
 
 Open **Window → General → Test Runner → PlayMode**. Expand **SimulaVit.PlayModeTests → GeodesicPerformanceBenchmarkTests**, select one method by name, and click **Run Selected**. Start with **RunSmokeBenchmark**. It runs a short A1000 Reference/Parallel pair through generation, founder arrival, horizontal dispatch, CSV finalization and world unload. Use it to verify the workflow before launching a long campaign.

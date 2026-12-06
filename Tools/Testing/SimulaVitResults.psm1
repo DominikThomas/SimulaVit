@@ -78,6 +78,7 @@ function Read-SimulaVitCampaign([string]$Directory) {
         $result.timestepPolicy = $manifest['timestepPolicy'] ?? 'RenderedFrameCapped'
         $result.axis = $manifest['optimizationAxis']
         $profile = $result.axis -ceq 'LifecycleProfile'
+        $tail = $result.axis -ceq 'VisualTailGuard'
         $result.expectedCaptures = $manifest['expectedCaptures']
         $result.completedCaptures = @($manifest.captures | Where-Object { $_.status -eq 'completed' -and $_.cleanup -eq 'completed' }).Count
         $result.issue = $manifest['failure']
@@ -88,8 +89,8 @@ function Read-SimulaVitCampaign([string]$Directory) {
         })
         $result.captures = @($manifest.captures | ForEach-Object { [pscustomobject]$_ } | Select-Object workload, recordingLevel, backend, radialPose, activeMovement, visualPreparation, visualPreparationActualMode, status, failure, cleanup, completeWindows,
             firstMeasuredWindow, lastMeasuredWindow, firstQualifiedWindow, lastQualifiedWindow, elapsedRealSeconds,
-            csvFile, configFile, environment, renderedCameraFrames, startupFilesPreserved)
-        $pairs = @(if (!$profile -or (Test-Path -LiteralPath $pairPath)) {
+            csvFile, configFile, frameTraceFile, environment, renderedCameraFrames, startupFilesPreserved)
+        $pairs = @(if ((!$profile -and !$tail) -or (Test-Path -LiteralPath $pairPath)) {
             Import-Csv -LiteralPath $pairPath | Group-Object reference_csv,candidate_csv
         })
         if ($profile) {
@@ -145,6 +146,11 @@ function Read-SimulaVitCampaign([string]$Directory) {
                 $capture['lastQualifiedWindow'] -ge ($capture['firstQualifiedWindow'] + 2) -and
                 $capture['lastQualifiedWindow'] -le $capture['lastMeasuredWindow'] -and
                 ($result.profileMetrics['lifecycle_thermal_evaluated'] -gt 0 -or $result.profileMetrics['lifecycle_benchmark_evaluated'] -gt 0)
+        } elseif ($tail) {
+            $capture = $manifest.captures | Select-Object -First 1
+            $result.pairedCsv = $null
+            $manifest['expectedPairs'] -eq 0 -and $result.expectedCaptures -eq 1 -and $capture['startupFilesPreserved'] -and
+                $capture['frameTraceFile'] -and (Test-Path -LiteralPath (Join-Path $Directory $capture['frameTraceFile']) -PathType Leaf)
         } else {
             $pairs.Count -gt 0 -and (!$manifest['expectedPairs'] -or $pairs.Count -eq $manifest['expectedPairs'])
         }
