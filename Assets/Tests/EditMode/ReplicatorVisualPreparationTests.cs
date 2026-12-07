@@ -35,6 +35,31 @@ public sealed class ReplicatorVisualPreparationTests
     }
 
     [Test]
+    public void ShadowObserverReadsActualMatricesWithoutChangingPackedStateOrSubmission()
+    {
+        using var pair = new Pair();
+        for (int i = 0; i < 1025; i++)
+            pair.Add(i, i == 1022 ? LocomotionType.Anchored : (LocomotionType)(i % 3));
+        var observed = new List<int>();
+        pair.Candidate.Renderer.VisibilityBatchObserver = matrices =>
+        {
+            int batch = observed.Count;
+            observed.Add(matrices.Length);
+            Assert.That(pair.Candidate.BatchSizes[batch], Is.EqualTo(matrices.Length));
+            int traceStart = pair.Candidate.Trace.Count -
+                ReplicatorRenderSystem.BatchCapacity * 4 * ColorProperties.Length - matrices.Length * 16;
+            for (int slot = 0; slot < matrices.Length; slot++)
+                for (int element = 0; element < 16; element++)
+                    Assert.That(BitConverter.SingleToInt32Bits(matrices[slot][element]),
+                        Is.EqualTo(pair.Candidate.Trace[traceStart + slot * 16 + element]));
+        };
+        var (reference, optimized) = pair.Render();
+        Assert.That(observed, Is.EqualTo(pair.Reference.BatchSizes));
+        Assert.That(optimized.Records, Is.EqualTo(reference.Records));
+        Assert.That(optimized.Batches, Is.EqualTo(reference.Batches));
+    }
+
+    [Test]
     public void GrowthRepairsDivisionMixedLocomotionAndSwapBackMatchAcrossFrames()
     {
         using var pair = new Pair();

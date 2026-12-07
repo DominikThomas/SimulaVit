@@ -79,6 +79,7 @@ function Read-SimulaVitCampaign([string]$Directory) {
         $result.timestepPolicy = $manifest['timestepPolicy'] ?? 'RenderedFrameCapped'
         $result.axis = $manifest['optimizationAxis']
         $profile = $result.axis -ceq 'LifecycleProfile'
+        $visibility = $result.axis -ceq 'VisibilityProfile'
         $tail = $result.axis -ceq 'VisualTailGuard'
         $result.expectedCaptures = $manifest['expectedCaptures']
         $result.completedCaptures = @($manifest.captures | Where-Object { $_.status -eq 'completed' -and $_.cleanup -eq 'completed' }).Count
@@ -90,8 +91,8 @@ function Read-SimulaVitCampaign([string]$Directory) {
         })
         $result.captures = @($manifest.captures | ForEach-Object { [pscustomobject]$_ } | Select-Object workload, recordingLevel, backend, radialPose, activeMovement, visualPreparation, visualPreparationActualMode, status, failure, cleanup, completeWindows,
             firstMeasuredWindow, lastMeasuredWindow, firstQualifiedWindow, lastQualifiedWindow, elapsedRealSeconds,
-            csvFile, configFile, frameTraceFile, environment, renderedCameraFrames, startupFilesPreserved)
-        $pairs = @(if ((!$profile -and !$tail) -or (Test-Path -LiteralPath $pairPath)) {
+            csvFile, configFile, frameTraceFile, visibilityFile, environment, renderedCameraFrames, startupFilesPreserved)
+        $pairs = @(if ((!$profile -and !$tail -and !$visibility) -or (Test-Path -LiteralPath $pairPath)) {
             $rows = @(Import-Csv -LiteralPath $pairPath)
             if ($result.context -and @($rows | Where-Object { $_.benchmark_context -cne $result.context }).Count) {
                 throw 'Paired comparison rows do not match the campaign execution context.'
@@ -104,12 +105,13 @@ function Read-SimulaVitCampaign([string]$Directory) {
             }
             $rows | Group-Object reference_csv,candidate_csv
         })
-        if ($profile) {
+        if ($profile -or $visibility) {
             if (!(Test-Path -LiteralPath $pairPath)) { $result.pairedCsv = $null }
             $capture = $manifest.captures | Select-Object -First 1
             $result.profileMetrics = [ordered]@{}
             foreach ($metric in $(if ($capture) { $capture['qualifiedMetrics'] })) {
-                if ($metric.name -match '^(GeodesicBiology\.Lifecycle\.|lifecycle_|population_|simulation_ms_|simulated_seconds$|steps$|.*_avg$|active_(reference_slots|optimized_slots)$|predation_|chemistry_ticks$|end_(thermal|transport)|passive_horizontal_.*batches$)') {
+                if ($metric.name -match '^(GeodesicBiology\.Lifecycle\.|lifecycle_|population_|simulation_ms_|simulated_seconds$|steps$|.*_avg$|active_(reference_slots|optimized_slots)$|predation_|chemistry_ticks$|end_(thermal|transport)|passive_horizontal_.*batches$)' -or
+                    ($visibility -and $metric.name -match '^(Replicator|replicator_|fps$|actual_speed$|frame_|frames$|real_seconds$)')) {
                     $result.profileMetrics[$metric.name] = $metric.value
                 }
             }
@@ -152,16 +154,29 @@ function Read-SimulaVitCampaign([string]$Directory) {
                 $result.acceptance = 'Timing profile. One rendered early D2 33000 pair compares Basic and Detailed recording.'
             }
         }
-        $expectedPairs = if ($profile) {
+        $expectedPairs = if ($profile -or $visibility) {
             $headlessProfile = $result.environment -ceq 'Headless' -and $result.timestepPolicy -ceq 'FixedStep1Over30' -and
                 $result.entry -clike 'RunP3b_Profile_*'
             $renderedProfile = $capture -and $capture['environment'] -and
                 $result.environment -ceq 'Rendered' -and $result.timestepPolicy -ceq 'RenderedFrameCapped' -and
-                $result.entry -clike 'RunP3b_Rendered_*' -and $result.context -cin 'Editor PlayMode', 'Windows test Player' -and
+                ($result.entry -clike 'RunP3b_Rendered_*' -or ($visibility -and $result.entry -ceq 'RunP6b_Visibility')) -and
+                $result.context -cin 'Editor PlayMode', 'Windows test Player' -and
                 $capture['measurementEnvironment'] -ceq $result.environment -and $capture['timestepPolicy'] -ceq $result.timestepPolicy -and
                 $capture['environment']['context'] -ceq $result.context -and $capture['renderedCameraFrames'] -gt 0 -and
                 $capture['framesPerWindow'] -eq 0 -and $manifest['framesPerWindow'] -eq 0
-            $capture -and $manifest['expectedPairs'] -eq 0 -and $pairs.Count -eq 0 -and $result.expectedCaptures -eq 1 -and
+            $visibilityValid = !$visibility
+            if ($visibility -and $capture -and $capture['visibilityFile']) {
+                $artifact = Join-Path $Directory $capture['visibilityFile']
+                if (Test-Path -LiteralPath $artifact -PathType Leaf) {
+                    $shadow = Get-Content -LiteralPath $artifact -Raw | ConvertFrom-Json -AsHashtable
+                    $visibilityValid = $renderedProfile -and $shadow.context -ceq $result.context -and
+                        $capture['visualPreparationActualMode'] -ceq 'OptimizedManaged' -and
+                        $shadow.sampleFrames -ge 3 -and $shadow.sampleFrames -eq $shadow.samples.Count -and $shadow.all.records -gt 0
+                    $shadow.Remove('samples')
+                    $result.visibility = $shadow
+                }
+            }
+            $capture -and $visibilityValid -and $manifest['expectedPairs'] -eq 0 -and $pairs.Count -eq 0 -and $result.expectedCaptures -eq 1 -and
                 ($headlessProfile -or $renderedProfile) -and
                 $capture['startupFilesPreserved'] -eq $true -and $capture['firstMeasuredWindow'] -gt 0 -and
                 $capture['firstQualifiedWindow'] -ge $capture['firstMeasuredWindow'] -and

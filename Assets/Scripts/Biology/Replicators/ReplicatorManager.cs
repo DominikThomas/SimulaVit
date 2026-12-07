@@ -3852,6 +3852,10 @@ public class ReplicatorManager : MonoBehaviour
 
     internal ReplicatorRenderSystem.RenderWork TakeRenderWork() => renderSystem.TakeRenderWork();
 
+    internal delegate void ObserveVisibilityBatch(ReplicatorPopulationState state, System.ReadOnlySpan<Matrix4x4> matrices);
+    internal void SetVisibilityBatchObserver(ObserveVisibilityBatch observer) =>
+        renderSystem.VisibilityBatchObserver = observer == null ? null : matrices => observer(populationState, matrices);
+
     internal VisualPreparationExecutionMode VisualPreparationMode
     {
         get => renderSystem.PreparationMode;

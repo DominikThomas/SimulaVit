@@ -28,6 +28,8 @@ public class ReplicatorRenderSystem
 
     internal bool ProfileBatches { get; set; }
     internal bool TrackPreparation { get; set; }
+    internal delegate void ObserveVisibilityBatch(System.ReadOnlySpan<Matrix4x4> matrices);
+    internal ObserveVisibilityBatch VisibilityBatchObserver { get; set; }
     private VisualPreparationExecutionMode preparationMode = DefaultPreparationMode;
     internal VisualPreparationExecutionMode PreparationMode
     {
@@ -480,6 +482,7 @@ public class ReplicatorRenderSystem
             renderWork.Batches++;
             if (createPropertyBlock) renderWork.PropertyBlocksCreated++;
         }
+        VisibilityBatchObserver?.Invoke(new System.ReadOnlySpan<Matrix4x4>(matrixBatch, 0, count));
     }
 
     private Vector3 GetSmoothedVisualForward(int index, Vector3 targetForward, Vector3 surfaceNormal)

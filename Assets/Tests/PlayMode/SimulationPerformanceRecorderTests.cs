@@ -183,11 +183,27 @@ public sealed class SimulationPerformanceRecorderTests
     public void OtherBenchmarkAxesPinReferenceVisualPreparation()
     {
         foreach (var axis in System.Enum.GetValues(typeof(GeodesicBenchmarkAxis)).Cast<GeodesicBenchmarkAxis>()
-            .Where(axis => axis != GeodesicBenchmarkAxis.VisualPreparation))
+            .Where(axis => axis != GeodesicBenchmarkAxis.VisualPreparation && axis != GeodesicBenchmarkAxis.VisibilityProfile))
         {
             var variants = GeodesicPerformanceBenchmarkTests.CaptureVariants(axis, detailed: false, includeSequential: true, repetition: 1);
             Assert.That(variants.Select(v => v.VisualPreparation), Is.All.EqualTo(VisualPreparationExecutionMode.ReferenceManaged), axis.ToString());
         }
+    }
+
+    [Test]
+    public void VisibilityBenchmarkPinsOneBasicProductionVariant()
+    {
+        var variant = GeodesicPerformanceBenchmarkTests.CaptureVariants(GeodesicBenchmarkAxis.VisibilityProfile,
+            detailed: true, includeSequential: true, repetition: 1).Single();
+        Assert.That(variant.VisualPreparation, Is.EqualTo(VisualPreparationExecutionMode.OptimizedManaged));
+        Assert.That(variant.PassiveMovement.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
+        Assert.That(variant.PassiveMovement.BatchSize, Is.EqualTo(64));
+        Assert.That(variant.PassiveMovement.MinimumNativeCount, Is.Zero);
+        Assert.That(variant.PassiveRadialPose, Is.EqualTo(PassiveRadialPoseExecutionMode.OptimizedManaged));
+        Assert.That(variant.ActiveMovement, Is.EqualTo(ActiveMovementExecutionMode.ReferenceManaged));
+        Assert.That(variant.ThermalMode, Is.EqualTo(LifecycleThermalSamplingMode.Optimized));
+        Assert.That(variant.ThermalExecutionMode, Is.EqualTo(LifecycleThermalExecutionMode.OptimizedManaged));
+        Assert.That(variant.detailedGeodesicProfiling, Is.False);
     }
 
     [Test]

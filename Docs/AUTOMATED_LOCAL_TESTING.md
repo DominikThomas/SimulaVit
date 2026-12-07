@@ -118,6 +118,18 @@ The Phase B entry uses the same workload controls with **Basic** recording on bo
 
 The Phase D `RunP6a_FrameTail` guard uses one continuous rendered D2 world and switches modes in the fixed ABBA BAAB order. It uses complete Unity frame samples and requires actual camera rendering. It can collect those samples in either context. Its compact launch result reports execution and cleanup. The frame trace and predeclared workload checks determine the promotion recommendation independently of launcher success. [Frame-tail guard protocol](GeodesicVisualPreparationExperiment.md#phase-d-frame-tail-guard)
 
+## P6b single rendered visibility diagnostic
+
+Run **RunP6b_Visibility** with **Run Selected** in interactive graphical Editor PlayMode, or use the Windows test Player command below. The Editor and Player use the P6a graphical and instancing checks, record their actual camera environment, and verify camera callbacks. The Player uses Direct3D 11. The test settles to a 1024×768 window before loading the world and restores the starting window after cleanup. Keep the graphical window focused and undisturbed through completion. [Unity resolution changes](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Screen.SetResolution.html)
+
+```powershell
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Suite PlayMode -Filter 'GeodesicVisibilityTests|SimulationPerformanceRecorderTests'
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Suite EditMode -Filter ReplicatorVisualPreparationTests
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Benchmark RunP6b_Visibility -Environment Rendered -UseWindowsPlayer -TimeoutSeconds 1600
+```
+
+The explicit test initializes one D2 33000 world with seed 283, requested 1×, the adaptive scheduler, Basic recording and OptimizedManaged visual preparation. Standard early-workload qualification applies. The fixed main camera supplies the visibility evidence. A sampled post-submission shadow scan reads matrices and packed locomotion and division data. The campaign has zero A/B pairs. It includes `visibility-shadow.json` with sampled frames, projection, terrain audit, counts and scan durations. The compact launch summary includes aggregate sample evidence. All original instances are drawn. Camera-scoped eligibility, scan overhead and projected savings have separate meanings. [Phase A feasibility study](GeodesicVisibilityFilteringFeasibility.md)
+
 ## P3 manual graphical Editor PlayMode
 
 In Unity Test Runner, select **PlayMode**, expand `GeodesicPerformanceBenchmarkTests`, select one explicit test and click **Run Selected**. Keep the Game View visible at a fixed size with Deep Profiling disabled. P3 uses the same interactive graphics and GPU-instancing checks as P6a. Each rendered capture verifies actual camera rendering throughout the measured interval and records the actual graphics API and dimensions.

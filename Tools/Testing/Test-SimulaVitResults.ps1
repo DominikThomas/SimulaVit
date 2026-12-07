@@ -130,4 +130,26 @@ $profile.captures[0].renderedCameraFrames = 5000
 $profile.timestepPolicy = $profile.captures[0].timestepPolicy = 'FixedStep1Over30'
 $profile | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $profileManifest
 Assert-Result ((Read-SimulaVitCampaign $profileDirectory).status -eq 'incomplete') 'A rendered profile carrying fixed-step policy must be incomplete.'
+$profile.entry = 'RunP6b_Visibility'
+$profile.optimizationAxis = 'VisibilityProfile'
+$profile.timestepPolicy = $profile.captures[0].timestepPolicy = 'RenderedFrameCapped'
+$profile.captures[0].visualPreparationActualMode = 'OptimizedManaged'
+$profile.captures[0].visibilityFile = 'visibility-shadow.json'
+$shadowPath = Join-Path $profileDirectory $profile.captures[0].visibilityFile
+foreach ($context in 'Editor PlayMode', 'Windows test Player') {
+    $profile.context = $profile.captures[0].environment.context = $context
+    $profile | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $profileManifest
+    @{ context = $context; sampleFrames = 3; all = @{ records = 100 }; samples = @(1, 2, 3) } |
+        ConvertTo-Json | Set-Content -LiteralPath $shadowPath
+    $campaign = Read-SimulaVitCampaign $profileDirectory
+    Assert-Result ($campaign.status -ceq 'completed' -and !$campaign.pairedCsv -and
+        $campaign.visibility.all.records -eq 100 -and !$campaign.visibility.Contains('samples')) "Visibility profile failed in $context. $($campaign.issue)"
+}
+$profile.captures[0].visualPreparationActualMode = 'ReferenceManaged'
+$profile | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $profileManifest
+Assert-Result ((Read-SimulaVitCampaign $profileDirectory).status -eq 'incomplete') 'Visibility must verify the optimized path.'
+$profile.captures[0].visualPreparationActualMode = 'OptimizedManaged'
+$profile.captures[0].visibilityFile = 'missing-shadow.json'
+$profile | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $profileManifest
+Assert-Result ((Read-SimulaVitCampaign $profileDirectory).status -eq 'incomplete') 'Visibility must preserve the raw samples.'
 Write-Output "Result parser checks passed for paired and single-capture campaigns. Fixtures $directory"
