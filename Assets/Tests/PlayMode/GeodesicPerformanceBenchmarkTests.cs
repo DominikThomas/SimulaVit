@@ -78,15 +78,33 @@ public sealed class GeodesicPerformanceBenchmarkTests
 
     [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
     public IEnumerator RunP3b_Profile_A10000_Detailed() => Run(nameof(RunP3b_Profile_A10000_Detailed),
-        new[] { GeodesicBenchmarkWorkload.A10000Detailed }, axis: GeodesicBenchmarkAxis.LifecycleProfile);
+        new[] { GeodesicBenchmarkWorkload.A10000Detailed }, axis: GeodesicBenchmarkAxis.LifecycleProfile,
+        requiredEnvironment: GeodesicBenchmarkEnvironment.Headless);
 
     [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
     public IEnumerator RunP3b_Profile_D2_33000_Basic() => Run(nameof(RunP3b_Profile_D2_33000_Basic),
-        new[] { GeodesicBenchmarkWorkload.D2Stress }, axis: GeodesicBenchmarkAxis.LifecycleProfile);
+        new[] { GeodesicBenchmarkWorkload.D2Stress }, axis: GeodesicBenchmarkAxis.LifecycleProfile,
+        requiredEnvironment: GeodesicBenchmarkEnvironment.Headless);
 
     [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
     public IEnumerator RunP3b_Profile_D2_33000_Detailed() => Run(nameof(RunP3b_Profile_D2_33000_Detailed),
-        new[] { GeodesicBenchmarkWorkload.D2StressDetailed }, axis: GeodesicBenchmarkAxis.LifecycleProfile);
+        new[] { GeodesicBenchmarkWorkload.D2StressDetailed }, axis: GeodesicBenchmarkAxis.LifecycleProfile,
+        requiredEnvironment: GeodesicBenchmarkEnvironment.Headless);
+
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP3b_Rendered_A10000_Detailed() => Run(nameof(RunP3b_Rendered_A10000_Detailed),
+        new[] { GeodesicBenchmarkWorkload.A10000Detailed }, axis: GeodesicBenchmarkAxis.LifecycleProfile,
+        requiredEnvironment: GeodesicBenchmarkEnvironment.Rendered);
+
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP3b_Rendered_D2_33000_Basic() => Run(nameof(RunP3b_Rendered_D2_33000_Basic),
+        new[] { GeodesicBenchmarkWorkload.D2Stress }, axis: GeodesicBenchmarkAxis.LifecycleProfile,
+        requiredEnvironment: GeodesicBenchmarkEnvironment.Rendered);
+
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP3b_Rendered_D2_33000_Detailed() => Run(nameof(RunP3b_Rendered_D2_33000_Detailed),
+        new[] { GeodesicBenchmarkWorkload.D2StressDetailed }, axis: GeodesicBenchmarkAxis.LifecycleProfile,
+        requiredEnvironment: GeodesicBenchmarkEnvironment.Rendered);
 
     [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
     public IEnumerator RunP6a_D2_33000() => Run(nameof(RunP6a_D2_33000),
@@ -160,9 +178,9 @@ public sealed class GeodesicPerformanceBenchmarkTests
     }
 
     private IEnumerator Run(string entry, GeodesicBenchmarkWorkload[] workloads, bool smoke = false, bool formal = false,
-        GeodesicBenchmarkAxis axis = GeodesicBenchmarkAxis.PassiveHorizontal, bool optimizedFirst = false)
+        GeodesicBenchmarkAxis axis = GeodesicBenchmarkAxis.PassiveHorizontal, bool optimizedFirst = false, string requiredEnvironment = null)
     {
-        campaign = new BenchmarkCampaign(entry, workloads, smoke, formal, axis);
+        campaign = new BenchmarkCampaign(entry, workloads, smoke, formal, axis, requiredEnvironment);
         using var run = campaign.Execute(optimizedFirst).GetEnumerator();
         while (true)
         {
@@ -215,7 +233,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
         private readonly GeodesicBenchmarkReport report;
         private readonly GeodesicBenchmarkAxis axis;
         private readonly bool smoke, formal, headless, commandLine;
-        private readonly string measurementEnvironment, timestepPolicy;
+        private readonly string measurementEnvironment, timestepPolicy, requiredEnvironment;
         private int FramesPerWindow => headless ? (smoke ? 30 : 150) : 0;
         private bool ComparesRadialPose => axis == GeodesicBenchmarkAxis.PassiveRadialPose;
         private bool ComparesActive => axis == GeodesicBenchmarkAxis.ActiveMovement;
@@ -224,7 +242,8 @@ public sealed class GeodesicPerformanceBenchmarkTests
         private bool ComparesPreparation => axis == GeodesicBenchmarkAxis.VisualPreparation;
         private bool GuardsTail => axis == GeodesicBenchmarkAxis.VisualTailGuard;
         private bool RequiresVisualWork => ProfilesVisualSync || ComparesPreparation || GuardsTail;
-        private bool RequiresCameraEvidence => !headless && (commandLine || RequiresVisualWork);
+        private bool IsP3 => ComparesActive || ProfilesLifecycle;
+        private bool RequiresCameraEvidence => !headless && (commandLine || RequiresVisualWork || IsP3);
         private Workload[] workloads;
         private Result lastResult;
         private GeodesicBenchmarkReport.Capture activeCapture;
@@ -243,19 +262,21 @@ public sealed class GeodesicPerformanceBenchmarkTests
         private float previousTimeScale;
         private double captureStarted;
 
-        public BenchmarkCampaign(string entry, GeodesicBenchmarkWorkload[] definitions, bool smoke, bool formal, GeodesicBenchmarkAxis axis)
+        public BenchmarkCampaign(string entry, GeodesicBenchmarkWorkload[] definitions, bool smoke, bool formal,
+            GeodesicBenchmarkAxis axis, string requiredEnvironment)
         {
             this.definitions = definitions;
             this.smoke = smoke;
             this.formal = formal;
             this.axis = axis;
+            this.requiredEnvironment = requiredEnvironment;
             measurementEnvironment = GeodesicBenchmarkEnvironment.ParseSelection(Environment.GetEnvironmentVariable(GeodesicBenchmarkEnvironment.PolicyVariable));
             headless = measurementEnvironment == GeodesicBenchmarkEnvironment.Headless;
             timestepPolicy = headless ? GeodesicBenchmarkEnvironment.Fixed : GeodesicBenchmarkEnvironment.Adaptive;
             string root = Path.Combine(Application.persistentDataPath, "BenchmarkResults");
             string output = Environment.GetEnvironmentVariable(GeodesicBenchmarkEnvironment.OutputVariable);
             commandLine = !string.IsNullOrEmpty(output);
-            // A profiling entry uses the normal headless screen limits and the saved workload profile.
+            // Lifecycle profiles use the selected environment's default limits and the saved workload profile.
             settings = GeodesicBenchmarkSettings.Load(root, smoke, headless && !formal, useOverrides: !ProfilesLifecycle && !RequiresVisualWork);
             if (ComparesActive)
             {
@@ -275,10 +296,12 @@ public sealed class GeodesicPerformanceBenchmarkTests
 
         public IEnumerable<object> Execute(bool optimizedFirst)
         {
-            Require(!ProfilesLifecycle || headless, "Lifecycle profiling requires the Headless launcher environment.");
-            Require(!RequiresVisualWork || GeodesicBenchmarkEnvironment.SupportsVisualProfiling(headless,
+            Require(requiredEnvironment == null || measurementEnvironment == requiredEnvironment,
+                headless ? "Select the corresponding RunP3b_Profile entry for the Headless launcher."
+                    : "Use the Headless launcher for this fixed-step entry or select the corresponding RunP3b_Rendered entry.");
+            Require(!(RequiresVisualWork || (IsP3 && !headless)) || GeodesicBenchmarkEnvironment.SupportsRenderedProfiling(headless,
                 Application.isEditor, Application.isBatchMode, Application.platform, SystemInfo.graphicsDeviceType, SystemInfo.supportsInstancing),
-                "Visual profiling requires GPU instancing and a rendering graphics device in interactive Editor PlayMode or a graphical Windows test Player.");
+                "Rendered profiling requires GPU instancing and an active graphics device in interactive Editor PlayMode or a graphical Windows test Player.");
             Require(headless == (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null), headless
                 ? "A headless benchmark requires the Null graphics device. Launch with -batchmode -nographics."
                 : "A rendered benchmark requires an active graphics device.");
@@ -399,7 +422,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
             string startupSave = ReadOptionalFile(startupSavePath);
             Camera camera = SetCamera();
             startup.StartBenchmark(workload.profile, workload.settings, workload.profileName, capture.experiments, report.DirectoryPath, stem,
-                measurementEnvironment, timestepPolicy, FramesPerWindow, RequiresVisualWork);
+                measurementEnvironment, timestepPolicy, FramesPerWindow, RequiresVisualWork, includeBenchmarkWork: ProfilesLifecycle && !headless);
             while (!startup.StartupComplete)
             {
                 Require(!startup.GenerationFailed, "Planet generation failed. See the startup exception in the Console.");
@@ -497,6 +520,8 @@ public sealed class GeodesicPerformanceBenchmarkTests
                 workload.settings, workload.profileName, capture.experiments, measurementEnvironment, timestepPolicy);
             var rows = ReadCapture();
             GeodesicBenchmarkMeasurements.CheckBackend(rows, backend, speed, detailed, radialPose, active);
+            if (IsP3)
+                GeodesicBenchmarkMeasurements.CheckRecordingContext(rows, measurementEnvironment, timestepPolicy, capture.environment.context, level);
             var measured = GuardsTail ? rows.ToArray() : MeasuredRows(rows);
             if (headless) GeodesicBenchmarkMeasurements.CheckHeadlessWindows(measured, FramesPerWindow, speed);
             var stats = new GeodesicBenchmarkMeasurements.Statistics(measured);
@@ -519,6 +544,11 @@ public sealed class GeodesicPerformanceBenchmarkTests
                 capture.qualifiedMetrics = GeodesicBenchmarkReport.Measurements(qualified);
             }
             if (ProfilesVisualSync) GeodesicBenchmarkMeasurements.CheckVisualProfile(stats, detailed);
+            if (IsP3 && !headless)
+            {
+                foreach (var row in measured) GeodesicBenchmarkMeasurements.ValidatePreparationCounters(row, preparation);
+                capture.visualPreparationActualMode = preparation.ToString();
+            }
             if (ComparesPreparation)
             {
                 GeodesicBenchmarkMeasurements.CheckPreparation(stats, preparation);

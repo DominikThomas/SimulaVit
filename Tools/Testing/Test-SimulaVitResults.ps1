@@ -65,14 +65,20 @@ foreach ($context in 'Editor PlayMode', 'Windows test Player') {
     $contextManifest.measurementEnvironment = 'Rendered'
     $contextManifest.timestepPolicy = 'RenderedFrameCapped'
     $contextManifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifest
-    @("$($pairLines[0]),benchmark_context", "$($pairLines[1]),$context") | Set-Content -LiteralPath $contextPairs
+    @("$($pairLines[0]),benchmark_context,benchmark_environment,benchmark_timestep_policy,reference_recording_level,candidate_recording_level",
+        "$($pairLines[1]),$context,Rendered,RenderedFrameCapped,Basic,Basic") | Set-Content -LiteralPath $contextPairs
     $campaign = Read-SimulaVitCampaign $directory
     Assert-Result ($campaign.status -eq 'completed' -and $campaign.context -ceq $context -and
-        $campaign.comparisons[0].context -ceq $context) "The paired result lost its execution context. $($campaign.issue)"
+        $campaign.comparisons[0].context -ceq $context -and $campaign.comparisons[0].timestepPolicy -ceq 'RenderedFrameCapped' -and
+        $campaign.comparisons[0].candidateRecordingLevel -ceq 'Basic') "The paired result lost its execution or recording context. $($campaign.issue)"
 }
-Add-Content -LiteralPath $contextPairs -Value "$($pairLines[1]),Editor PlayMode"
+$validPair = Get-Content -LiteralPath $contextPairs
+Add-Content -LiteralPath $contextPairs -Value "$($pairLines[1]),Editor PlayMode,Rendered,RenderedFrameCapped,Basic,Basic"
 $campaign = Read-SimulaVitCampaign $directory
 Assert-Result ($campaign.status -eq 'incomplete' -and !$campaign.comparisons.Count) 'A mixed-context comparison must be rejected.'
+$validPair -replace 'Windows test Player,Rendered,RenderedFrameCapped,Basic,Basic', 'Windows test Player,Headless,FixedStep1Over30,Basic,Basic' |
+    Set-Content -LiteralPath $contextPairs
+Assert-Result ((Read-SimulaVitCampaign $directory).status -eq 'incomplete') 'A mixed-scheduler comparison must be rejected.'
 $profileDirectory = (New-Item -ItemType Directory -Path (Join-Path $directory 'profile')).FullName
 $profileManifest = Join-Path $profileDirectory 'campaign-manifest.json'
 $profile = [ordered]@{
@@ -98,4 +104,30 @@ Assert-Result ((Read-SimulaVitCampaign $profileDirectory).status -eq 'completed'
 $profile.captures[0].startupFilesPreserved = $false
 $profile | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $profileManifest
 Assert-Result ((Read-SimulaVitCampaign $profileDirectory).status -eq 'incomplete') 'A profile with changed startup files must be incomplete.'
+$profile.entry = 'RunP3b_Rendered_D2_33000_Basic'
+$profile.measurementEnvironment = $profile.captures[0].measurementEnvironment = 'Rendered'
+$profile.timestepPolicy = $profile.captures[0].timestepPolicy = 'RenderedFrameCapped'
+$profile.framesPerWindow = $profile.captures[0].framesPerWindow = 0
+$profile.captures[0].startupFilesPreserved = $true
+$profile.captures[0].renderedCameraFrames = 5000
+$profile.captures[0].recordingLevel = 'Basic'
+foreach ($context in 'Editor PlayMode', 'Windows test Player') {
+    $profile.context = $context
+    $profile.captures[0].environment = @{ context = $context }
+    $profile | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $profileManifest
+    $campaign = Read-SimulaVitCampaign $profileDirectory
+    Assert-Result ($campaign.status -ceq 'completed' -and $campaign.context -ceq $context -and
+        $campaign.captures[0].recordingLevel -ceq 'Basic' -and !$campaign.pairedCsv -and !$campaign.comparisons.Count) "Rendered profile lost its context or single-capture result. $($campaign.issue)"
+}
+$profile.captures[0].environment.context = 'Editor PlayMode'
+$profile | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $profileManifest
+Assert-Result ((Read-SimulaVitCampaign $profileDirectory).status -eq 'incomplete') 'A rendered profile with mismatched execution context must be incomplete.'
+$profile.captures[0].environment.context = $profile.context
+$profile.captures[0].renderedCameraFrames = 0
+$profile | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $profileManifest
+Assert-Result ((Read-SimulaVitCampaign $profileDirectory).status -eq 'incomplete') 'A rendered profile without camera evidence must be incomplete.'
+$profile.captures[0].renderedCameraFrames = 5000
+$profile.timestepPolicy = $profile.captures[0].timestepPolicy = 'FixedStep1Over30'
+$profile | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $profileManifest
+Assert-Result ((Read-SimulaVitCampaign $profileDirectory).status -eq 'incomplete') 'A rendered profile carrying fixed-step policy must be incomplete.'
 Write-Output "Result parser checks passed for paired and single-capture campaigns. Fixtures $directory"

@@ -20,6 +20,8 @@ D2 qualified over 9,300 steps from simulated age 44.97–354.97 s. It recorded m
 
 Lifecycle is the directly timed loop. The four Detailed child scopes use sampled extrapolation, and their sum can exceed the parent. Rendered early D2 remains a separate baseline at **12.017 lifecycle CPU ms/step**. Older mature D2 also remains separate given its different production stack and ecological composition. [Qualified windows, work counts and raw artifacts](GeodesicLifecycleOptimizationFeasibility.md#qualified-headless-profiles) · [Single-capture launcher entries](AUTOMATED_LOCAL_TESTING.md#p3b-single-capture-profiling)
 
+The December 7 D2 33000 Basic correction comparison matched all 62 qualified fixed-step windows. Moving the disabled color timing scope off unselected visits reduced lifecycle CPU from **12.726 to 12.430 ms/step** and whole-step CPU from **24.084 to 23.946 ms/step** in the single headless pair. Both captures used common qualification counters. The historical graphical 0.847 ms/step gap remains a separate result. [Correction, work comparison and manual rendered check](GeodesicLifecycleRegressionAudit.md#bounded-color-scope-correction--december-7-2026)
+
 ### Phase A2 final attribution
 
 The final early D2 Basic and Detailed single captures matched all compared work across 9,300 steps from simulated age 44.97–354.97 s. Basic recorded **12.027 lifecycle / 23.049 simulation CPU ms/step** and Detailed recorded **12.532 / 23.606**. The increase was **4.2%** in inclusive lifecycle and **2.4%** overall. Nested sampled parent estimates were about 1.8–2.6× the earlier same-work Phase A estimates. Treat them as instrumented envelopes.

@@ -8,7 +8,7 @@ public partial class SimulationStartupController
     private bool benchmarkActive, previousAutoSave, previousAgentRendering, previousSimulationHud;
     private string benchmarkEnvironment, benchmarkTimestepPolicy;
     private int benchmarkFramesPerWindow;
-    private bool benchmarkVisualProfile;
+    private bool benchmarkVisualProfile, benchmarkIncludeWork;
 
     internal bool HasEnteredStartupMenu => hasEnteredStartupMenu;
     internal bool GenerationFailed => generationFailed;
@@ -25,7 +25,7 @@ public partial class SimulationStartupController
 
     internal void StartBenchmark(SimulationStartupConfig profile, SimulationStartupConfig configuration, string profileName,
         SimulationStartupProfiles.ExperimentSettings experiments, string outputDirectory, string outputStem,
-        string environment, string timestepPolicy, int framesPerWindow, bool visualProfile = false)
+        string environment, string timestepPolicy, int framesPerWindow, bool visualProfile = false, bool includeBenchmarkWork = false)
     {
         if (!hasEnteredStartupMenu || startupComplete || applyingConfig || generationFailed)
             throw new InvalidOperationException("Benchmark startup requires a fresh startup menu.");
@@ -39,6 +39,7 @@ public partial class SimulationStartupController
         benchmarkTimestepPolicy = timestepPolicy;
         benchmarkFramesPerWindow = framesPerWindow;
         benchmarkVisualProfile = visualProfile;
+        benchmarkIncludeWork = includeBenchmarkWork;
         if (framesPerWindow > 0)
         {
             simulationPipeline.UseBenchmarkFixedStep = true;
@@ -72,6 +73,6 @@ public partial class SimulationStartupController
         if (simulationPipeline != null) simulationPipeline.UseBenchmarkFixedStep = false;
         benchmarkEnvironment = benchmarkTimestepPolicy = captureOutputDirectory = captureOutputStem = null;
         benchmarkFramesPerWindow = 0;
-        benchmarkVisualProfile = false;
+        benchmarkVisualProfile = benchmarkIncludeWork = false;
     }
 }

@@ -103,8 +103,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
     private string captureOutputDirectory, captureOutputStem;
     private string benchmarkEnvironment, benchmarkTimestepPolicy;
     private int benchmarkFramesPerWindow;
-    private bool benchmarkVisualProfile;
-    private bool BenchmarkWorkCounters => benchmarkFramesPerWindow > 0 || benchmarkVisualProfile;
+    private bool benchmarkVisualProfile, benchmarkIncludeWork;
+    private bool BenchmarkWorkCounters => benchmarkFramesPerWindow > 0 || benchmarkVisualProfile || benchmarkIncludeWork;
     private RenderProfile renderProfile;
     internal sealed class FrameTrace
     {
@@ -172,7 +172,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
 
     internal void BeginCapture(bool writeCsv, bool logSummaryToConsole, float intervalSeconds, bool appendTimestamp,
         bool detailedGeodesicProfiling = false, string outputDirectory = null, string outputStem = null,
-        int framesPerWindow = 0, string environment = null, string timestepPolicy = null, bool visualProfile = false)
+        int framesPerWindow = 0, string environment = null, string timestepPolicy = null, bool visualProfile = false,
+        bool includeBenchmarkWork = false)
     {
         enabled = false;
         this.writeCsv = writeCsv;
@@ -186,6 +187,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
         benchmarkEnvironment = environment;
         benchmarkTimestepPolicy = timestepPolicy;
         benchmarkVisualProfile = visualProfile;
+        benchmarkIncludeWork = includeBenchmarkWork;
         useNewCsvFile = true;
         enabled = true;
     }
@@ -618,7 +620,8 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                 .Append(',').Append(preparationWork.PassiveFallbacks).Append(',').Append(preparationWork.Records)
                 .Append(',').Append(preparationWork.Batches).Append(',').Append(preparationWork.GrowthUpdates)
                 .Append(',').Append(preparationWork.Dividing).Append(',').Append(preparationWork.Corrections);
-            if (benchmarkEnvironment != null) csvBuffer.Append(',').Append(BenchmarkExecutionContext);
+            if (benchmarkEnvironment != null)
+                csvBuffer.Append(',').Append(BenchmarkExecutionContext).Append(',').Append(detailedGeodesicProfiling ? "Detailed" : "Basic");
             csvBuffer.AppendLine();
             if (++csvSamplesPending >= (captureOutputDirectory == null ? Math.Max(1, flushCsvEveryNSamples) : 1)) FlushCsvBuffer();
         }
@@ -775,7 +778,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
                 .Append(",visual_preparation_optimized_passives,visual_preparation_reference_organisms,visual_preparation_passive_fallbacks")
                 .Append(",visual_preparation_records,visual_preparation_draw_calls,visual_preparation_growth_updates,visual_preparation_dividing")
                 .Append(",visual_preparation_corrections");
-            if (benchmarkEnvironment != null) csvBuffer.Append(",benchmark_context");
+            if (benchmarkEnvironment != null) csvBuffer.Append(",benchmark_context,benchmark_recording_level");
             if (useNewCsvFile)
             {
                 csvBuffer.AppendLine();

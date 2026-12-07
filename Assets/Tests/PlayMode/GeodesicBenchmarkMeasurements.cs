@@ -170,6 +170,25 @@ internal static class GeodesicBenchmarkMeasurements
             throw new InvalidDataException("Headless ocean transport or temperature did not advance through the measured windows.");
     }
 
+    internal static void CheckRecordingContext(IEnumerable<Row> rows, string environment, string timestepPolicy, string context, string recordingLevel)
+    {
+        foreach (Row row in rows)
+            if (row.Text("benchmark_environment") != environment || row.Text("benchmark_timestep_policy") != timestepPolicy ||
+                row.Text("benchmark_context") != context || row.Text("benchmark_recording_level") != recordingLevel)
+                throw new InvalidDataException($"Benchmark environment, timestep, context or recording level differs in window {row.Number}.");
+    }
+
+    internal static void CheckRenderedLifecycleWindows(Row[] rows)
+    {
+        if (rows.Length < 3 || rows.Any(row => row.Text("benchmark_environment") != GeodesicBenchmarkEnvironment.Rendered ||
+            row.Text("benchmark_timestep_policy") != GeodesicBenchmarkEnvironment.Adaptive ||
+            row.Frames <= 0 || row.Steps <= 0 || row.Simulated <= 0))
+            throw new InvalidDataException("Rendered lifecycle profiling requires complete adaptive measurement windows.");
+        if (rows[^1].Required("end_transport_ticks") <= rows[0].Required("end_transport_ticks") ||
+            rows[^1].Required("end_thermal_integrated_seconds") <= rows[0].Required("end_thermal_integrated_seconds"))
+            throw new InvalidDataException("Rendered lifecycle profiling lacks continuing transport or thermal publications.");
+    }
+
     internal static Statistics QualifyLifecycleProfile(Row[] rows, GeodesicBenchmarkWorkload workload,
         GeodesicBenchmarkSettings settings, int framesPerWindow)
     {
@@ -181,7 +200,8 @@ internal static class GeodesicBenchmarkMeasurements
                 span[^1].End - span[0].Start < settings.minimumMeasuredSimulatedSeconds)
                 continue;
 
-            CheckHeadlessWindows(span, framesPerWindow, workload.Speed);
+            if (framesPerWindow > 0) CheckHeadlessWindows(span, framesPerWindow, workload.Speed);
+            else CheckRenderedLifecycleWindows(span);
             var statistics = new Statistics(span);
             CheckLifecycleProfileWork(statistics.Metrics, workload.Mixed, workload.Detailed);
             CheckLifecycleAttribution(span, workload.Detailed);

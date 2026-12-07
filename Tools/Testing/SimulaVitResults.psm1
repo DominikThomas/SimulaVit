@@ -96,6 +96,12 @@ function Read-SimulaVitCampaign([string]$Directory) {
             if ($result.context -and @($rows | Where-Object { $_.benchmark_context -cne $result.context }).Count) {
                 throw 'Paired comparison rows do not match the campaign execution context.'
             }
+            if (@($rows | Where-Object {
+                ($_.PSObject.Properties['benchmark_environment'] -and $_.benchmark_environment -cne $result.environment) -or
+                ($_.PSObject.Properties['benchmark_timestep_policy'] -and $_.benchmark_timestep_policy -cne $result.timestepPolicy)
+            }).Count) {
+                throw 'Paired comparison rows do not match the campaign environment or timestep policy.'
+            }
             $rows | Group-Object reference_csv,candidate_csv
         })
         if ($profile) {
@@ -103,7 +109,7 @@ function Read-SimulaVitCampaign([string]$Directory) {
             $capture = $manifest.captures | Select-Object -First 1
             $result.profileMetrics = [ordered]@{}
             foreach ($metric in $(if ($capture) { $capture['qualifiedMetrics'] })) {
-                if ($metric.name -match '^(GeodesicBiology\.Lifecycle\.|lifecycle_|population_|simulation_ms_|simulated_seconds$|steps$|.*_avg$|predation_|chemistry_ticks$|end_(thermal|transport)|passive_horizontal_.*batches$)') {
+                if ($metric.name -match '^(GeodesicBiology\.Lifecycle\.|lifecycle_|population_|simulation_ms_|simulated_seconds$|steps$|.*_avg$|active_(reference_slots|optimized_slots)$|predation_|chemistry_ticks$|end_(thermal|transport)|passive_horizontal_.*batches$)') {
                     $result.profileMetrics[$metric.name] = $metric.value
                 }
             }
@@ -121,7 +127,9 @@ function Read-SimulaVitCampaign([string]$Directory) {
                 }
             }
             $pairResult = [ordered]@{ workload = $first.workload; qualification = $first.qualification
-                context = $result.context
+                context = $result.context; environment = $result.environment; timestepPolicy = $result.timestepPolicy
+                referenceRecordingLevel = $(if ($first.PSObject.Properties['reference_recording_level']) { $first.reference_recording_level })
+                candidateRecordingLevel = $(if ($first.PSObject.Properties['candidate_recording_level']) { $first.candidate_recording_level })
                 referenceRadialPose = $first.reference_radial_pose; candidateRadialPose = $first.candidate_radial_pose
                 referenceActiveMovement = $(if ($first.PSObject.Properties['reference_active_movement']) { $first.reference_active_movement })
                 candidateActiveMovement = $(if ($first.PSObject.Properties['candidate_active_movement']) { $first.candidate_active_movement })
@@ -145,8 +153,16 @@ function Read-SimulaVitCampaign([string]$Directory) {
             }
         }
         $expectedPairs = if ($profile) {
+            $headlessProfile = $result.environment -ceq 'Headless' -and $result.timestepPolicy -ceq 'FixedStep1Over30' -and
+                $result.entry -clike 'RunP3b_Profile_*'
+            $renderedProfile = $capture -and $capture['environment'] -and
+                $result.environment -ceq 'Rendered' -and $result.timestepPolicy -ceq 'RenderedFrameCapped' -and
+                $result.entry -clike 'RunP3b_Rendered_*' -and $result.context -cin 'Editor PlayMode', 'Windows test Player' -and
+                $capture['measurementEnvironment'] -ceq $result.environment -and $capture['timestepPolicy'] -ceq $result.timestepPolicy -and
+                $capture['environment']['context'] -ceq $result.context -and $capture['renderedCameraFrames'] -gt 0 -and
+                $capture['framesPerWindow'] -eq 0 -and $manifest['framesPerWindow'] -eq 0
             $capture -and $manifest['expectedPairs'] -eq 0 -and $pairs.Count -eq 0 -and $result.expectedCaptures -eq 1 -and
-                $result.environment -ceq 'Headless' -and $result.timestepPolicy -ceq 'FixedStep1Over30' -and
+                ($headlessProfile -or $renderedProfile) -and
                 $capture['startupFilesPreserved'] -eq $true -and $capture['firstMeasuredWindow'] -gt 0 -and
                 $capture['firstQualifiedWindow'] -ge $capture['firstMeasuredWindow'] -and
                 $capture['lastQualifiedWindow'] -ge ($capture['firstQualifiedWindow'] + 2) -and

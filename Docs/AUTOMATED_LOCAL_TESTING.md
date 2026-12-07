@@ -118,7 +118,31 @@ The Phase B entry uses the same workload controls with **Basic** recording on bo
 
 The Phase D `RunP6a_FrameTail` guard uses one continuous rendered D2 world and switches modes in the fixed ABBA BAAB order. It uses complete Unity frame samples and requires actual camera rendering. It can collect those samples in either context. Its compact launch result reports execution and cleanup. The frame trace and predeclared workload checks determine the promotion recommendation independently of launcher success. [Frame-tail guard protocol](GeodesicVisualPreparationExperiment.md#phase-d-frame-tail-guard)
 
+## P3 manual graphical Editor PlayMode
+
+In Unity Test Runner, select **PlayMode**, expand `GeodesicPerformanceBenchmarkTests`, select one explicit test and click **Run Selected**. Keep the Game View visible at a fixed size with Deep Profiling disabled. P3 uses the same interactive graphics and GPU-instancing checks as P6a. Each rendered capture verifies actual camera rendering throughout the measured interval and records the actual graphics API and dimensions.
+
+| Test | Capture |
+| --- | --- |
+| `RunP3a_C10000_Basic` | C10000 active movement, ReferenceManaged and OptimizedManaged, Basic |
+| `RunP3a_C10000_Detailed` | The same C10000 pair, Detailed |
+| `RunP3b_Rendered_A10000_Detailed` | One A10000 lifecycle baseline, Detailed |
+| `RunP3b_Rendered_D2_33000_Basic` | One D2 33000 lifecycle baseline, Basic |
+| `RunP3b_Rendered_D2_33000_Detailed` | One D2 33000 lifecycle baseline, Detailed |
+
+Editor artifacts go to `Application.persistentDataPath/BenchmarkResults`. The graphical Windows test Player accepts the same entry names. This command runs the D2 Basic profile.
+
+```powershell
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Benchmark RunP3b_Rendered_D2_33000_Basic -Environment Rendered -UseWindowsPlayer
+```
+
+Both graphical routes use `RenderedFrameCapped` with the ordinary adaptive scheduler. P3a retains its age and ecology qualification and requires both active execution paths to do work in their respective captures. P3b qualifies one continuous range of at least three complete windows, at least 60 measured wall-clock seconds and an end age of at least 350 simulated seconds. It checks the population and composition, actual execution, lifecycle and reaction work, continuing thermal and transport publications, saved startup files and cleanup. Detailed also checks sample accounting. It uses the same session-only workload pins as fixed-step P3b, including ReferenceManaged visual preparation for comparison with historical captures. The rendered P3b entries collect lifecycle qualification counters at both recording levels. P6a render-batch profiling is outside their scope.
+
+The manifest, raw CSV and report identify the environment, execution context, timestep policy, recording level and modes. P3a also writes paired comparisons within the same campaign. Keep graphical Editor, Windows test Player and headless results separate. P3b writes a single-capture report and qualified range without a paired CSV. [Lifecycle regression audit](GeodesicLifecycleRegressionAudit.md)
+
 ## P3b single-capture profiling
+
+The existing `RunP3b_Profile_*` entries remain headless fixed-step tests. Use the corresponding `RunP3b_Rendered_*` method above for a graphical capture.
 
 The Phase A entries take one Detailed headless baseline each. They use seed 283, the production execution stack, the fixed 1/30-second scheduler and the saved A10000 Basic or D2 33000 mixed profile. They use the default headless screen settings and skip campaign overrides and pair alignment windows. The screen selects at least three complete measured windows with at least 20 real seconds and an end age of at least 350 simulated seconds. The per-capture timeout remains 3,600 seconds.
 

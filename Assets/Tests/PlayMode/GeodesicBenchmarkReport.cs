@@ -104,7 +104,8 @@ internal sealed class GeodesicBenchmarkReport
             "reference_first_window,reference_last_window,candidate_first_window,candidate_last_window,reference_sim_start,reference_sim_end," +
             "candidate_sim_start,candidate_sim_end,metric,reference,candidate,candidate_change_percent," +
             "optimization_axis,reference_radial_pose,candidate_radial_pose,radial_pose_improvement_percent,benchmark_environment,benchmark_timestep_policy," +
-            "reference_active_movement,candidate_active_movement,reference_visual_preparation,candidate_visual_preparation,benchmark_context\n");
+            "reference_active_movement,candidate_active_movement,reference_visual_preparation,candidate_visual_preparation,benchmark_context," +
+            "reference_recording_level,candidate_recording_level\n");
         Save();
     }
 
@@ -148,7 +149,7 @@ internal sealed class GeodesicBenchmarkReport
         string suffix = $",{manifest.optimizationAxis},{reference.radialPose},{candidate.radialPose},";
         var text = new StringBuilder();
         string environment = $",{manifest.measurementEnvironment},{manifest.timestepPolicy},{reference.activeMovement},{candidate.activeMovement}" +
-            $",{reference.visualPreparation},{candidate.visualPreparation},{Csv(manifest.context)}";
+            $",{reference.visualPreparation},{candidate.visualPreparation},{Csv(manifest.context)},{reference.recordingLevel},{candidate.recordingLevel}";
         if (metrics.Length == 0) text.Append(prefix).Append(",,,").Append(suffix).AppendLine(environment);
         foreach (string metric in metrics)
         {
@@ -187,10 +188,27 @@ internal sealed class GeodesicBenchmarkReport
                 ? $"{Number(capture.simulatedStart)}–{Number(capture.simulatedEnd)}" : "—";
             summary.AppendLine($"| {capture.workload} | {capture.repetition} | {capture.recordingLevel} | {capture.backend} | {capture.radialPose} | {capture.activeMovement} | {capture.status} | {capture.cleanup} | {ages} | {Number(capture.realSeconds)} |");
         }
+        if (ComparesActive || ProfilesLifecycle)
+        {
+            summary.AppendLine().AppendLine("| CSV | Thermal sampling | Thermal execution | Visual preparation pin | Actual visual preparation | Camera frames | Reference active slots | Optimized active slots |")
+                .AppendLine("| --- | --- | --- | --- | --- | ---: | ---: | ---: |");
+            foreach (Capture capture in manifest.captures)
+            {
+                var metrics = capture.qualifiedMetrics ?? capture.metrics;
+                double? Slots(string name) => metrics?.FirstOrDefault(metric => metric.name == name)?.value;
+                summary.AppendLine($"| {capture.csvFile} | {capture.experiments.ThermalMode} | {capture.experiments.ThermalExecutionMode} | " +
+                    $"{capture.visualPreparation} | {capture.visualPreparationActualMode ?? "—"} | {capture.renderedCameraFrames} | " +
+                    $"{Number(Slots("active_reference_slots"))} | {Number(Slots("active_optimized_slots"))} |");
+            }
+        }
         if (ProfilesLifecycle)
         {
             foreach (Capture capture in manifest.captures.Where(capture => capture.firstQualifiedWindow > 0))
-                summary.AppendLine().AppendLine($"Qualified CSV windows **{capture.firstQualifiedWindow}–{capture.lastQualifiedWindow}**. The manifest contains metrics for both the qualified and full measured ranges.");
+            {
+                double? lifecycle = capture.qualifiedMetrics?.FirstOrDefault(metric => metric.name == "lifecycle_loop_ms_per_step")?.value;
+                summary.AppendLine().AppendLine($"Qualified CSV windows **{capture.firstQualifiedWindow}–{capture.lastQualifiedWindow}** record " +
+                    $"**{Number(lifecycle)} ms/step** in the lifecycle loop. The manifest contains metrics for both the qualified and full measured ranges.");
+            }
             Replace("campaign-summary.md", summary.ToString());
             return;
         }

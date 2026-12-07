@@ -347,17 +347,26 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
     public void LifecycleAttributionPreservesOrderedStateAndRandomStreams() =>
         CompareOrderedLifecycleAcrossVariableSteps(null, compareAttribution: true);
 
-    [Test]
-    public void ColorAttributionObservesTheArrayUsedByTheOriginalAssignment()
+    [TestCase(false, false)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    public void ColorAttributionObservesTheArrayUsedByTheOriginalAssignment(bool detailed, bool sampledVisit)
     {
         using var fixture = new Fixture(1d, 1d);
         fixture.AddAgent();
         fixture.AddAgent();
         fixture.EnableThermalExecution(true);
-        fixture.SetupAttributionReplay(detailed: true);
+        fixture.SetupAttributionReplay(detailed, benchmarkWork: !detailed && sampledVisit, sampledVisit: sampledVisit);
+        var first = fixture.AgentAt(0);
+        var callbackTarget = fixture.AgentAt(1);
         var originalColors = fixture.State.Color;
+        // The packed color is already red, while the companion still needs the callback's result.
+        originalColors[1] = Color.red;
+        int calls = 0;
         fixture.SetColorResolver((_, _, _, _) =>
         {
+            calls++;
             fixture.State.Color = Array.Empty<Color>();
             fixture.SetColorResolver(null);
             return Color.red;
@@ -366,8 +375,36 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         fixture.Step(.03125f, 0f, 2, GeodesicBiologyTemperatureSettings.Default);
 
         Assert.That(originalColors[1], Is.EqualTo(Color.red));
+        Assert.That(callbackTarget.color, Is.EqualTo(Color.red));
+        Assert.That(first.color, Is.EqualTo(Color.white));
         Assert.That(fixture.State.Color, Is.Empty);
-        Assert.That(fixture.AttributionCounts[(int)LifecycleAttributionCounters.Counter.UnchangedPackedColor], Is.Zero);
+        Assert.That(calls, Is.EqualTo(1));
+        if (detailed)
+            Assert.That(fixture.AttributionCounts[(int)LifecycleAttributionCounters.Counter.UnchangedPackedColor],
+                Is.EqualTo(sampledVisit ? 1 : 0));
+        else
+            Assert.That(fixture.AttributionCounts, Is.Null);
+        Assert.That(fixture.ThermalWork.Evaluated, Is.EqualTo(detailed || sampledVisit ? 2 : 0));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ColorCallbackExceptionPropagatesBeforeEitherColorWrite(bool detailed)
+    {
+        using var fixture = new Fixture(1d, 1d);
+        fixture.AddAgent();
+        fixture.AddAgent();
+        fixture.EnableThermalExecution(true);
+        fixture.SetupAttributionReplay(detailed);
+        var exception = new InvalidOperationException("Color callback failed");
+        int calls = 0;
+        fixture.SetColorResolver((_, _, _, _) => { calls++; throw exception; });
+
+        Assert.That(Assert.Throws<InvalidOperationException>(() =>
+            fixture.Step(.03125f, 0f, 2, GeodesicBiologyTemperatureSettings.Default)), Is.SameAs(exception));
+        Assert.That(calls, Is.EqualTo(1));
+        Assert.That(fixture.State.Color[1], Is.EqualTo(Color.white));
+        Assert.That(fixture.AgentAt(1).color, Is.EqualTo(Color.white));
     }
 
     [TestCase(1)]
@@ -851,12 +888,12 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         public GeodesicBiologyRuntime.LifecycleThermalWork ThermalWork => runtime.PerformanceWorkTotals.LifecycleThermal;
         public long[] AttributionCounts => runtime.LifecycleAttributionTotals;
 
-        public void SetupAttributionReplay(bool detailed)
+        public void SetupAttributionReplay(bool detailed, bool benchmarkWork = true, bool sampledVisit = true)
         {
             runtime.DetailedPerformanceEnabled = detailed;
-            runtime.BenchmarkWorkCountersEnabled = true;
-            // The first step hashes ordinal 76 to slot 1, the parent that divides.
-            Set(runtime, "biologySteps", 75L);
+            runtime.BenchmarkWorkCountersEnabled = benchmarkWork;
+            // Ordinal 76 selects slot 1. Ordinal 75 selects slot 56, outside the two-slot color fixture.
+            Set(runtime, "biologySteps", sampledVisit ? 75L : 74L);
             runtime.SetMetabolicColorResolver((_, _, _, _) => Color.white);
         }
         public GeodesicBiologyRuntime.PassiveHorizontalWork PassiveWork => runtime.MovementPerformance.PassiveHorizontal;
@@ -1089,6 +1126,7 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         }
 
         public long AgentId(int index) => agents[index].DiagnosticId;
+        public Replicator AgentAt(int index) => agents[index];
 
         public float ReadLifecycleTemperature(int index)
         {

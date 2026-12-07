@@ -24,20 +24,20 @@ public sealed class SimulationPerformanceRecorderTests
     [TestCase(false, true, GraphicsDeviceType.Direct3D11, true, false)]
     [TestCase(false, false, GraphicsDeviceType.Null, true, false)]
     [TestCase(false, false, GraphicsDeviceType.Direct3D11, false, false)]
-    public void P6aEditorRequiresInteractiveRenderingCapabilities(bool headless, bool batchMode,
+    public void RenderedProfilingEditorRequiresInteractiveRenderingCapabilities(bool headless, bool batchMode,
         GraphicsDeviceType graphicsDevice, bool supportsInstancing, bool expected)
     {
-        Assert.That(GeodesicBenchmarkEnvironment.SupportsVisualProfiling(headless, true, batchMode,
+        Assert.That(GeodesicBenchmarkEnvironment.SupportsRenderedProfiling(headless, true, batchMode,
             RuntimePlatform.WindowsEditor, graphicsDevice, supportsInstancing), Is.EqualTo(expected));
     }
 
     [TestCase(RuntimePlatform.WindowsPlayer, GraphicsDeviceType.Direct3D11, true)]
     [TestCase(RuntimePlatform.WindowsPlayer, GraphicsDeviceType.Null, false)]
     [TestCase(RuntimePlatform.LinuxPlayer, GraphicsDeviceType.Vulkan, false)]
-    public void P6aStandaloneRequiresGraphicalWindowsPlayer(RuntimePlatform platform,
+    public void RenderedProfilingStandaloneRequiresGraphicalWindowsPlayer(RuntimePlatform platform,
         GraphicsDeviceType graphicsDevice, bool expected)
     {
-        Assert.That(GeodesicBenchmarkEnvironment.SupportsVisualProfiling(false, false, false,
+        Assert.That(GeodesicBenchmarkEnvironment.SupportsRenderedProfiling(false, false, false,
             platform, graphicsDevice, true), Is.EqualTo(expected));
     }
 
@@ -71,6 +71,30 @@ public sealed class SimulationPerformanceRecorderTests
         Assert.DoesNotThrow(() => GeodesicBenchmarkMeasurements.CheckHeadlessWindows(new[] { first, valid }, 30, 10));
         Assert.Throws<System.IO.InvalidDataException>(() => GeodesicBenchmarkMeasurements.CheckHeadlessWindows(new[] { first, stalled }, 30, 10));
         Assert.Throws<System.IO.InvalidDataException>(() => GeodesicBenchmarkMeasurements.CheckHeadlessWindows(new[] { first, valid }, 30, 9));
+    }
+
+    [Test]
+    public void RenderedLifecycleWindowsRequireAdaptiveWorkAndContinuingEnvironmentPublications()
+    {
+        const string header = "frames,steps_executed,real_seconds,simulated_seconds,end_simulated_seconds,benchmark_environment,benchmark_timestep_policy," +
+            "end_transport_ticks,end_thermal_integrated_seconds,benchmark_context,benchmark_recording_level";
+        var columns = header.Split(',').Select((column, index) => (column, index)).ToDictionary(pair => pair.column, pair => pair.index);
+        GeodesicBenchmarkMeasurements.Row Row(string values, int number) => new(columns, values.Split(','), number);
+        var first = Row("50,50,5,1.3,40,Rendered,RenderedFrameCapped,8,40,Editor PlayMode,Basic", 1);
+        var second = Row("63,63,5,1.5,41.5,Rendered,RenderedFrameCapped,8,40,Editor PlayMode,Basic", 2);
+        var last = Row("77,77,5,1.9,43.4,Rendered,RenderedFrameCapped,9,42,Editor PlayMode,Basic", 3);
+        var valid = new[] { first, second, last };
+        Assert.DoesNotThrow(() => GeodesicBenchmarkMeasurements.CheckRenderedLifecycleWindows(valid));
+        Assert.DoesNotThrow(() => GeodesicBenchmarkMeasurements.CheckRecordingContext(valid,
+            GeodesicBenchmarkEnvironment.Rendered, GeodesicBenchmarkEnvironment.Adaptive, "Editor PlayMode", "Basic"));
+        Assert.Throws<System.IO.InvalidDataException>(() => GeodesicBenchmarkMeasurements.CheckRecordingContext(valid,
+            GeodesicBenchmarkEnvironment.Rendered, GeodesicBenchmarkEnvironment.Adaptive, "Windows test Player", "Basic"));
+        Assert.Throws<System.IO.InvalidDataException>(() => GeodesicBenchmarkMeasurements.CheckRecordingContext(valid,
+            GeodesicBenchmarkEnvironment.Rendered, GeodesicBenchmarkEnvironment.Adaptive, "Editor PlayMode", "Detailed"));
+        var stalled = Row("77,77,5,1.9,43.4,Rendered,RenderedFrameCapped,8,40,Editor PlayMode,Basic", 3);
+        var fixedStep = Row("77,77,5,2.5667,44.0667,Headless,FixedStep1Over30,9,42,Editor PlayMode,Basic", 3);
+        Assert.Throws<System.IO.InvalidDataException>(() => GeodesicBenchmarkMeasurements.CheckRenderedLifecycleWindows(new[] { first, second, stalled }));
+        Assert.Throws<System.IO.InvalidDataException>(() => GeodesicBenchmarkMeasurements.CheckRenderedLifecycleWindows(new[] { first, second, fixedStep }));
     }
 
     [Test]
@@ -306,7 +330,7 @@ public sealed class SimulationPerformanceRecorderTests
         typeof(SimulationPerformanceAnalyzer).GetField("csvFileNamePrefix", flags).SetValue(analyzer, prefix);
         analyzer.enabled = false;
         go.SetActive(true);
-        string first = null, second = null, headless = null;
+        string first = null, second = null, headless = null, rendered = null;
         try
         {
             analyzer.BeginCapture(true, false, 5f, false);
@@ -334,11 +358,20 @@ public sealed class SimulationPerformanceRecorderTests
                 environment: GeodesicBenchmarkEnvironment.Headless, timestepPolicy: GeodesicBenchmarkEnvironment.Fixed);
             headless = analyzer.CsvOutputPath;
             Assert.That(System.IO.File.ReadAllText(headless), Does.Contain("benchmark_environment,benchmark_timestep_policy,end_transport_ticks,end_thermal_integrated_seconds"));
-            Assert.That(System.IO.File.ReadAllText(headless).TrimEnd(), Does.EndWith(",benchmark_context"));
+            string headlessHeader = System.IO.File.ReadAllText(headless);
+            Assert.That(headlessHeader.TrimEnd(), Does.EndWith(",benchmark_context,benchmark_recording_level"));
             Assert.That(header, Does.Not.Contain("benchmark_environment"));
+
+            analyzer.BeginCapture(true, false, 5f, false, environment: GeodesicBenchmarkEnvironment.Rendered,
+                timestepPolicy: GeodesicBenchmarkEnvironment.Adaptive, includeBenchmarkWork: true);
+            rendered = analyzer.CsvOutputPath;
+            Assert.That(analyzer.BenchmarkWorkCountersActive, Is.True);
+            Assert.That(analyzer.RenderBatchProfilingActive, Is.False);
+            Assert.That(System.IO.File.ReadAllText(rendered), Is.EqualTo(headlessHeader));
 
             analyzer.BeginCapture(false, false, 5f, false);
             Assert.That(analyzer.CsvOutputPath, Is.Null);
+            Assert.That(analyzer.BenchmarkWorkCountersActive, Is.False);
         }
         finally
         {
@@ -346,6 +379,7 @@ public sealed class SimulationPerformanceRecorderTests
             if (!string.IsNullOrEmpty(first)) System.IO.File.Delete(first);
             if (!string.IsNullOrEmpty(second)) System.IO.File.Delete(second);
             if (!string.IsNullOrEmpty(headless)) System.IO.File.Delete(headless);
+            if (!string.IsNullOrEmpty(rendered)) System.IO.File.Delete(rendered);
         }
     }
 

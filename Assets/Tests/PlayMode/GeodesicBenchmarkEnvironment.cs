@@ -19,7 +19,7 @@ internal sealed class GeodesicBenchmarkEnvironment
         _ => throw new ArgumentException($"Unknown benchmark environment '{selection}'.")
     };
 
-    internal static bool SupportsVisualProfiling(bool headless, bool editor, bool batchMode,
+    internal static bool SupportsRenderedProfiling(bool headless, bool editor, bool batchMode,
         RuntimePlatform platform, GraphicsDeviceType graphicsDevice, bool supportsInstancing) =>
         !headless && graphicsDevice != GraphicsDeviceType.Null && supportsInstancing &&
         (editor ? !batchMode : platform == RuntimePlatform.WindowsPlayer);

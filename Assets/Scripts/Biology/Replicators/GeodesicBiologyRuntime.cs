@@ -984,12 +984,17 @@ public sealed partial class GeodesicBiologyRuntime
             }
             if (metabolicColor != null)
             {
-                Color[] sampledColors = sample ? state.Color : null;
-                Color previousColor = sample ? sampledColors[i] : default;
-                using (sample ? ColorPublication.Measure(true) : default)
+                if (sample)
+                {
+                    Color[] sampledColors = state.Color;
+                    Color previousColor = sampledColors[i];
+                    using (ColorPublication.Measure(true))
+                        state.Color[i] = agents[i].color = metabolicColor(state.Age[i], state.MaxLifespan[i] - state.Age[i], state.Energy[i], state.Metabolism[i]);
+                    if (previousColor.Equals(sampledColors[i]))
+                        attribution.Record(LifecycleAttributionCounters.Counter.UnchangedPackedColor);
+                }
+                else
                     state.Color[i] = agents[i].color = metabolicColor(state.Age[i], state.MaxLifespan[i] - state.Age[i], state.Energy[i], state.Metabolism[i]);
-                if (sample && previousColor.Equals(sampledColors[i]))
-                    attribution.Record(LifecycleAttributionCounters.Counter.UnchangedPackedColor);
             }
             DeathCause cause = ClassifyLifecycleDeath(state.Energy[i], state.Age[i], state.MaxLifespan[i]);
             if (cause == DeathCause.Unknown) cause = exposureCause;
