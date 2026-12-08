@@ -82,19 +82,22 @@ function Read-SimulaVitCampaign([string]$Directory) {
         $visibility = $result.axis -ceq 'VisibilityProfile'
         $tail = $result.axis -ceq 'VisualTailGuard'
         $hud = $result.axis -ceq 'HudFeasibility'
+        $suspendedMixing = $result.axis -ceq 'SuspendedMixing'
         $result.expectedCaptures = $manifest['expectedCaptures']
         $result.completedCaptures = @($manifest.captures | Where-Object { $_.status -eq 'completed' -and $_.cleanup -eq 'completed' }).Count
         $result.issue = $manifest['failure']
         $missing = @($manifest.captures | Where-Object { $_.status -eq 'completed' } | ForEach-Object {
             $required = @($_.csvFile, $_.configFile)
             if ($hud) { $required += $_['hudFile'] }
+            if ($suspendedMixing) { $required += $_['suspendedCheckpointFile'] }
             foreach ($file in $required) {
                 if (!$file -or !(Test-Path -LiteralPath (Join-Path $Directory $file) -PathType Leaf)) { $file }
             }
         })
         $result.captures = @($manifest.captures | ForEach-Object { [pscustomobject]$_ } | Select-Object workload, recordingLevel, backend, radialPose, activeMovement, visualPreparation, visualPreparationActualMode, status, failure, cleanup, completeWindows,
             firstMeasuredWindow, lastMeasuredWindow, firstQualifiedWindow, lastQualifiedWindow, elapsedRealSeconds,
-            csvFile, configFile, frameTraceFile, visibilityFile, hudFile, environment, renderedCameraFrames, startupFilesPreserved)
+            csvFile, configFile, frameTraceFile, visibilityFile, hudFile, suspendedMixing, suspendedCheckpointFile,
+            environment, renderedCameraFrames, startupFilesPreserved)
         $pairs = @(if ((!$profile -and !$tail -and !$visibility -and !$hud) -or (Test-Path -LiteralPath $pairPath)) {
             $rows = @(Import-Csv -LiteralPath $pairPath)
             if ($result.context -and @($rows | Where-Object { $_.benchmark_context -cne $result.context }).Count) {
@@ -125,6 +128,7 @@ function Read-SimulaVitCampaign([string]$Directory) {
             foreach ($row in $_.Group) {
                 if ($row.metric -match '^(steps|actual_speed|mean_step_sim_seconds|radial_pose_ms_per_step|radial_pose_us_per_update|horizontal_us_per_due_input|passive_ms_per_step|simulation_ms_per_step|simulation_ms_per_simulated_second|population_avg|passive_avg|amoeboid_avg|flagellar_avg|anchored_avg|hydrogenotrophy_avg|fermentation_avg|gc_bytes_per_frame|passive_horizontal_(due_inputs|processed_inputs|.*batches|.*bytes_max)|lifecycle_(births|deaths|thermal_evaluated|ms_per_step)|chemistry_ticks|active_senses|active_vertical_trials|end_transport_ticks|end_thermal_integrated_seconds)$' -or
                     ($result.axis -eq 'ActiveMovement' -and $row.metric -match '^(active_|GeodesicBiology\.ActiveMovement\.|chemistry_(candidates|nodes)_processed$|reactions_ms_per_step$)') -or
+                    ($suspendedMixing -and $row.metric -match '^(suspended_mixing_ms_per_tick|resource_(transport|update)_ms_per_tick|environment_update_ms_per_simulated_second|chemistry_nodes_processed|real_seconds|simulated_seconds)$') -or
                     ($result.axis -eq 'VisualProfile' -and $row.metric -ne 'frame_timing_gpu_avg_ms' -and $row.metric -match '^(Replicator|replicator_|frame_timing_|scene_|rendering_visual_sync_|frame_mean_ms$|cpu_main_thread_mean_ms$|frames$|real_seconds$|simulated_seconds$|reactions_ms_per_step$|.*predation.*$|active_integration_steps$|[a-z]+_avg$)') -or
                     ($result.axis -eq 'VisualPreparation' -and $row.metric -match '^(Replicator|visual_preparation_|rendering_visual_sync_|frame_mean_ms$|cpu_main_thread_mean_ms$|frames$|real_seconds$|simulated_seconds$|reactions_ms_per_step$|.*predation.*$|active_integration_steps$|[a-z_]+_avg$)') -or
                     ($result.environment -eq 'Rendered' -and $row.metric -match '^(fps|frame_p95_ms_window_(min|max))$')) {
@@ -155,6 +159,9 @@ function Read-SimulaVitCampaign([string]$Directory) {
                 Where-Object { $_ -match '^(Smoke results|Timing |\*\*Timing |Profiling capture completed)' } | Select-Object -First 1
             if ($result.axis -eq 'VisualProfile' -and $result.acceptance) {
                 $result.acceptance = 'Timing profile. One rendered early D2 33000 pair compares Basic and Detailed recording.'
+            }
+            if ($suspendedMixing -and $result.acceptance) {
+                $result.acceptance = 'Timing screen. One headless D2 1100 pair compares suspended mixing at the D2 33000 ocean workload.'
             }
         }
         $expectedPairs = if ($profile -or $visibility) {

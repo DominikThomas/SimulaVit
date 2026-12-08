@@ -135,6 +135,10 @@ public sealed class GeodesicOceanResourceField : MonoBehaviour
     // Scratch reused across mineral species/ticks. Every entry is overwritten by
     // the outgoing pass, including zero fluxes; no extra clear or save data is needed.
     private double[] suspendedLinkTransfers;
+    // Benchmark-only alternative. The current species' concentrations and donor
+    // fractions have disjoint lifetimes, so they share a single node array.
+    private double[] suspendedNodeScratch;
+    internal bool CacheSuspendedNodeValues { get; set; }
     private bool[] resourceMayHaveSpatialVariation;
     private GeodesicVentSystem[] ventSystems;
     private GeodesicVentSourceOutlet[] ventOutlets;
@@ -447,7 +451,7 @@ public sealed class GeodesicOceanResourceField : MonoBehaviour
     public void ClearField() => ClearField(true);
     private void ClearField(bool countClear)
     {
-        suspendedLinkTransfers = null;
+        suspendedLinkTransfers = suspendedNodeScratch = null;
         sedimentField?.Clear(); suspendedField?.Clear(); abioticChemistry?.ResetCounters();
         chemistryTelemetry?.ClearWorld(); airSeaGasExchange?.ClearWorld(); atmosphereField?.ClearField(); concentrationsByResourceThenNode = null; activeNodeIndices = null; activeNodeVolumes = null; chemistryCandidateNodes = null; chemistryCandidateCount = 0; sourceGrid = null; stagedInventoryDelta = null; horizontalTickCoefficients = null; verticalTickCoefficients = null; resourceMayHaveSpatialVariation = null; preparedTickDeltaTime = 0f; horizontalConductanceBase = null; verticalConductanceBase = null; ventSystems = null; ventOutlets = null; submarineThermalInfluenceByCell = terrestrialThermalInfluenceByCell = null; directThermalSourceByCell = null; initialized = false; cellCount = nodeCapacity = activeNodeCount = horizontalLinkCount = verticalLinkCount = ventCount = rawVentCandidateCount = submarineVentCount = terrestrialVentCount = resourceTicksExecutedThisFrame = horizontalActiveResourceChannelsLastTick = horizontalSkippedUniformChannelsLastTick = horizontalLinkResourceEvaluationsLastTick = 0; resourceSimSecondsProcessedThisFrame = normalizedSubmarineWeightSum = 0f; submarineGasProductionFraction = terrestrialGasProductionFraction = 0d; activeOceanVolume = 0d; approximateRuntimeMemoryBytes = transportCacheMemoryBytes = stagingBufferMemoryBytes = 0; transportIntegrationCursorTime = lastObservedSimulationTime = unconsumedTransportRemainderSeconds = 0d; completedTransportTicks = 0; ResetDiagnostics(); if (countClear) clearCount++;
     }
@@ -856,29 +860,106 @@ public sealed class GeodesicOceanResourceField : MonoBehaviour
         // Only incoming material is staged; subtraction is bounded once per donor.
         using (SuspendedOutgoingMarker.Auto())
         {
-            for (int link = 0; link < horizontalLinkCount; link++)
-                CacheSuspendedOutflow(inventory, offset, outgoing,
-                    sourceGrid.HorizontalNodeA[link], sourceGrid.HorizontalNodeB[link],
-                    horizontalConductanceBase[link] * horizontal, link);
-            for (int link = 0; link < verticalLinkCount; link++)
-                CacheSuspendedOutflow(inventory, offset, outgoing,
-                    sourceGrid.VerticalUpperNode[link], sourceGrid.VerticalLowerNode[link],
-                    verticalConductanceBase[link] * vertical, horizontalLinkCount + link);
+            if (CacheSuspendedNodeValues)
+                CollectSuspendedOutflowWithNodeCache(inventory, offset, outgoing, horizontal, vertical);
+            else
+            {
+                for (int link = 0; link < horizontalLinkCount; link++)
+                    CacheSuspendedOutflow(inventory, offset, outgoing,
+                        sourceGrid.HorizontalNodeA[link], sourceGrid.HorizontalNodeB[link],
+                        horizontalConductanceBase[link] * horizontal, link);
+                for (int link = 0; link < verticalLinkCount; link++)
+                    CacheSuspendedOutflow(inventory, offset, outgoing,
+                        sourceGrid.VerticalUpperNode[link], sourceGrid.VerticalLowerNode[link],
+                        verticalConductanceBase[link] * vertical, horizontalLinkCount + link);
+            }
         }
         using (SuspendedIncomingMarker.Auto())
         {
-            for (int link = 0; link < horizontalLinkCount; link++)
-                StageCachedSuspendedPair(inventory, offset, incoming, outgoing,
-                    sourceGrid.HorizontalNodeA[link], sourceGrid.HorizontalNodeB[link], suspendedLinkTransfers[link]);
-            for (int link = 0; link < verticalLinkCount; link++)
-                StageCachedSuspendedPair(inventory, offset, incoming, outgoing,
-                    sourceGrid.VerticalUpperNode[link], sourceGrid.VerticalLowerNode[link], suspendedLinkTransfers[horizontalLinkCount + link]);
+            if (CacheSuspendedNodeValues)
+                StageSuspendedIncomingWithNodeCache(inventory, offset, incoming, outgoing);
+            else
+            {
+                for (int link = 0; link < horizontalLinkCount; link++)
+                    StageCachedSuspendedPair(inventory, offset, incoming, outgoing,
+                        sourceGrid.HorizontalNodeA[link], sourceGrid.HorizontalNodeB[link], suspendedLinkTransfers[link]);
+                for (int link = 0; link < verticalLinkCount; link++)
+                    StageCachedSuspendedPair(inventory, offset, incoming, outgoing,
+                        sourceGrid.VerticalUpperNode[link], sourceGrid.VerticalLowerNode[link], suspendedLinkTransfers[horizontalLinkCount + link]);
+            }
         }
         using (SuspendedCommitMarker.Auto()) for (int i = 0; i < activeNodeCount; i++)
         {
             int node = activeNodeIndices[i];
             double before = inventory[offset + node];
             inventory[offset + node] = before - Math.Min(before, outgoing[node]) + incoming[node];
+        }
+    }
+
+    private void CollectSuspendedOutflowWithNodeCache(double[] inventory, int offset, double[] outgoing,
+        double horizontal, double vertical)
+    {
+        if (suspendedNodeScratch == null)
+        {
+            suspendedNodeScratch = new double[nodeCapacity];
+            transportCacheMemoryBytes += (long)nodeCapacity * sizeof(double);
+        }
+        double[] concentrations = suspendedNodeScratch;
+        double[] volumes = sourceGrid.PhysicalLayerVolumeKm3;
+        for (int i = 0; i < activeNodeCount; i++)
+        {
+            int node = activeNodeIndices[i];
+            concentrations[node] = inventory[offset + node] / volumes[node];
+        }
+
+        CollectSuspendedLinks(sourceGrid.HorizontalNodeA, sourceGrid.HorizontalNodeB, horizontalConductanceBase,
+            horizontalLinkCount, horizontal, 0, concentrations, outgoing, suspendedLinkTransfers);
+        CollectSuspendedLinks(sourceGrid.VerticalUpperNode, sourceGrid.VerticalLowerNode, verticalConductanceBase,
+            verticalLinkCount, vertical, horizontalLinkCount, concentrations, outgoing, suspendedLinkTransfers);
+    }
+
+    private static void CollectSuspendedLinks(int[] nodesA, int[] nodesB, float[] conductance, int count,
+        double rate, int start, double[] concentration, double[] outgoing, double[] transfers)
+    {
+        for (int link = 0; link < count; link++)
+        {
+            int a = nodesA[link], b = nodesB[link];
+            double transfer = (conductance[link] * rate) * (concentration[a] - concentration[b]);
+            transfers[start + link] = transfer;
+            if (transfer != 0d)
+                outgoing[transfer > 0d ? a : b] += Math.Abs(transfer);
+        }
+    }
+
+    private void StageSuspendedIncomingWithNodeCache(double[] inventory, int offset, double[] incoming, double[] outgoing)
+    {
+        double[] donorFractions = suspendedNodeScratch;
+        for (int i = 0; i < activeNodeCount; i++)
+        {
+            int node = activeNodeIndices[i];
+            double request = outgoing[node];
+            // A node with no requested outflow cannot be the donor for a nonzero link.
+            if (request != 0d)
+                donorFractions[node] = Math.Min(1d, inventory[offset + node] / request);
+        }
+
+        StageSuspendedLinks(sourceGrid.HorizontalNodeA, sourceGrid.HorizontalNodeB, horizontalLinkCount,
+            0, donorFractions, incoming, suspendedLinkTransfers);
+        StageSuspendedLinks(sourceGrid.VerticalUpperNode, sourceGrid.VerticalLowerNode, verticalLinkCount,
+            horizontalLinkCount, donorFractions, incoming, suspendedLinkTransfers);
+    }
+
+    private static void StageSuspendedLinks(int[] nodesA, int[] nodesB, int count, int start,
+        double[] donorFractions, double[] incoming, double[] transfers)
+    {
+        for (int link = 0; link < count; link++)
+        {
+            double transfer = transfers[start + link];
+            if (transfer == 0d) continue;
+            int a = nodesA[link], b = nodesB[link];
+            bool forward = transfer > 0d;
+            int donor = forward ? a : b, receiver = forward ? b : a;
+            incoming[receiver] += Math.Abs(transfer) * donorFractions[donor];
         }
     }
 

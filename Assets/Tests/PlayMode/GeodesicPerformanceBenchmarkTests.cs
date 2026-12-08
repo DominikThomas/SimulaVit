@@ -4,6 +4,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using NUnit.Framework;
 using Unity.Burst;
 using UnityEngine;
@@ -37,6 +40,141 @@ public sealed class GeodesicPerformanceBenchmarkTests
     internal static int AdvanceHudWarmupStreak(int streak, double age, double flagellars) =>
         age >= HudWarmupMinimumAge && age <= HudWarmupMaximumAge &&
         flagellars >= HudWarmupMinimumFlagellars && flagellars <= HudWarmupMaximumFlagellars ? streak + 1 : 0;
+
+    [Serializable]
+    internal sealed class HudAllocationProbe
+    {
+        public int frame, payloadBytes;
+        public bool frameCounterValid;
+        public long threadDelta, unityImmediateDelta, unityBaselineFrame, unityControlFrame;
+        public string eventSource;
+    }
+
+    [Serializable]
+    internal sealed class HudExport
+    {
+        public SimulationPerformanceAnalyzer.TraceFrame[] frames;
+        public ReplicatorHudMeasurement.Frame[] hud;
+        public ReplicatorHudMeasurement.EventTotals[] events;
+        public ReplicatorHudMeasurement.Request[] requests;
+        public string order, context;
+        // Keep the shared trace field for existing readers. HUD execution is recorded by the event counters.
+        public string frameModeMeaning = nameof(VisualPreparationExecutionMode);
+        public HudAllocationProbe allocationProbe;
+        public int requestsPerBlock, requestInterval;
+        public int firstHudFrame, blockSize, transitionFrames, eventTypeCapacity;
+        public long stopwatchFrequency, managedUsedBefore, managedUsedAfter, managedHeapBefore, managedHeapAfter;
+        public double blockWallSeconds, warmupWallSeconds, warmupStartAge, measurementStartAge;
+        public double warmupMinimumFlagellars, warmupMaximumFlagellars;
+        public int warmupStableFrames;
+    }
+
+    [Serializable]
+    private sealed class SuspendedCheckpoints
+    {
+        [Serializable]
+        private sealed class Sample
+        {
+            public int window;
+            public long transportTick, cacheBytes;
+            public double thermalSeconds;
+            public string stateHash;
+            public int[] positiveNodes;
+            public double[] produced, suspended, sediment, residual;
+        }
+
+        [SerializeField] private int activeNodes, horizontalLinks, verticalLinks, nodeCapacity;
+        [SerializeField] private List<Sample> samples = new();
+
+        internal SuspendedCheckpoints(PlanetGenerator planet, bool cacheNodeValues)
+        {
+            var resources = planet.GetComponent<GeodesicOceanResourceField>();
+            Require(resources.IsInitialized && resources.CompletedTransportTicks == 0,
+                "P5 must select suspended mixing before the first transport publication.");
+            var grid = resources.SourceGrid;
+            activeNodes = grid.ActiveNodeCount;
+            horizontalLinks = grid.HorizontalLinkCount;
+            verticalLinks = grid.VerticalLinkCount;
+            nodeCapacity = grid.NodeCapacity;
+            Require(activeNodes == 100791 && horizontalLinks == 292890 && verticalLinks == 73786 &&
+                resources.TransportIntervalSeconds == 5f && planet.GetComponent<GeodesicSurfaceTemperatureField>().ActiveUpdateIntervalSeconds == 2f,
+                "The saved profile did not reproduce the archived D2 environmental workload.");
+            resources.CacheSuspendedNodeValues = cacheNodeValues;
+        }
+
+        internal void Record(PlanetGenerator planet, int window)
+        {
+            var resources = planet.GetComponent<GeodesicOceanResourceField>();
+            var particles = resources.SuspendedMinerals;
+            var sediment = planet.GetComponent<GeodesicOceanSedimentField>();
+            var surface = planet.GetComponent<GeodesicSurfaceTemperatureField>();
+            var atmosphere = planet.GetComponent<GeodesicAtmosphereField>();
+            double[] inventory = Read<double>(particles, "inventories");
+            double[] produced = (double[])Read<double>(particles, "produced").Clone();
+            var sample = new Sample
+            {
+                window = window, transportTick = resources.CompletedTransportTicks,
+                thermalSeconds = surface.TotalSimulationSecondsConsumedByThermalTicks, cacheBytes = resources.TransportCacheMemoryBytes,
+                positiveNodes = new int[produced.Length], produced = produced,
+                suspended = new double[produced.Length], sediment = new double[produced.Length], residual = new double[produced.Length]
+            };
+            double[][] deposited = { Read<double>(sediment, "elementalSulfurS0ByCell"),
+                Read<double>(sediment, "oxidizedIronFe3ByCell"), Read<double>(sediment, "ironSulphideFeSByCell") };
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            Append(hash, inventory);
+            Append(hash, resources.ConcentrationsForChemistry);
+            Append(hash, Read<double>(atmosphere, "inventory"));
+            Append(hash, Read<double>(atmosphere, "cumulativeNetTransferToOcean"));
+            Append(hash, Read<double>(particles, "downward"));
+            Append(hash, Read<double>(particles, "deposited"));
+            Append(hash, produced);
+            Append(hash, Read<float>(surface, "surfaceTemperatureKelvinByCell"));
+            Append(hash, Read<float>(planet.GetComponent<GeodesicOceanTemperatureField>(), "subsurfaceTemperatureKelvinByNode"));
+            for (int species = 0; species < produced.Length; species++)
+            {
+                int start = species * nodeCapacity;
+                for (int node = start; node < start + nodeCapacity; node++)
+                {
+                    double value = inventory[node];
+                    Require(double.IsFinite(value) && value >= 0d, "P5 observed invalid suspended inventory.");
+                    if (value > 0d) sample.positiveNodes[species]++;
+                    sample.suspended[species] += value;
+                }
+                Append(hash, deposited[species]);
+                sample.sediment[species] = deposited[species].Sum();
+                sample.residual[species] = sample.suspended[species] + sample.sediment[species] - produced[species];
+                Require(Math.Abs(sample.residual[species]) <= Math.Max(1e-10d, produced[species] * 1e-11d),
+                    "P5 mineral inventory plus sediment does not conserve production.");
+            }
+            sample.stateHash = Convert.ToBase64String(hash.GetHashAndReset());
+            samples.Add(sample);
+        }
+
+        internal void VerifyMatch(SuspendedCheckpoints candidate)
+        {
+            int shared = Math.Min(samples.Count, candidate.samples.Count);
+            Require(shared >= 3, "P5 requires at least three comparable environment checkpoints.");
+            for (int i = 0; i < shared; i++)
+            {
+                Sample a = samples[i], b = candidate.samples[i];
+                Require(a.window == b.window && a.transportTick == b.transportTick && a.thermalSeconds == b.thermalSeconds &&
+                    a.stateHash == b.stateHash && a.positiveNodes.SequenceEqual(b.positiveNodes) &&
+                    b.cacheBytes - a.cacheBytes == (long)nodeCapacity * sizeof(double),
+                    $"P5 environmental state or work differs at checkpoint {a.window}.");
+            }
+        }
+
+        private static T[] Read<T>(object target, string name) =>
+            (T[])target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(target);
+
+        private static void Append<T>(IncrementalHash hash, T[] values) where T : struct =>
+            hash.AppendData(MemoryMarshal.AsBytes(values.AsSpan()));
+
+        private static void Require(bool condition, string message)
+        {
+            if (!condition) throw new InvalidOperationException(message);
+        }
+    }
 
     private BenchmarkCampaign campaign;
 
@@ -147,6 +285,10 @@ public sealed class GeodesicPerformanceBenchmarkTests
         new[] { GeodesicBenchmarkWorkload.D2Stress }, axis: GeodesicBenchmarkAxis.HudFeasibility,
         requiredEnvironment: GeodesicBenchmarkEnvironment.Rendered);
 
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP5_Mix() => Run(nameof(RunP5_Mix), new[] { GeodesicBenchmarkWorkload.D2Transport },
+        axis: GeodesicBenchmarkAxis.SuspendedMixing, requiredEnvironment: GeodesicBenchmarkEnvironment.Headless);
+
     internal static PassiveMovementExecutionMode[] CaptureOrder(bool includeSequential, int repetition)
     {
         var order = includeSequential ? new[] { Reference, Parallel, PassiveMovementExecutionMode.BurstSequential } : new[] { Reference, Parallel };
@@ -183,10 +325,13 @@ public sealed class GeodesicPerformanceBenchmarkTests
         {
             yield return CaptureExperiments(detailed, Parallel, PassiveRadialPoseExecutionMode.OptimizedManaged);
         }
-        else if (axis == GeodesicBenchmarkAxis.VisibilityProfile || axis == GeodesicBenchmarkAxis.HudFeasibility)
+        else if (axis == GeodesicBenchmarkAxis.VisibilityProfile || axis == GeodesicBenchmarkAxis.HudFeasibility ||
+            axis == GeodesicBenchmarkAxis.SuspendedMixing)
         {
-            yield return CaptureExperiments(false, Parallel, PassiveRadialPoseExecutionMode.OptimizedManaged,
+            var production = CaptureExperiments(false, Parallel, PassiveRadialPoseExecutionMode.OptimizedManaged,
                 visualPreparation: VisualPreparationExecutionMode.OptimizedManaged);
+            yield return production;
+            if (axis == GeodesicBenchmarkAxis.SuspendedMixing) yield return production;
         }
         else if (axis == GeodesicBenchmarkAxis.ActiveMovement)
         {
@@ -256,6 +401,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
             public GeodesicBenchmarkReport.Capture capture;
             public GeodesicBenchmarkMeasurements.Row[] measuredRows;
             public string geometry, environment;
+            public SuspendedCheckpoints suspended;
         }
 
         private readonly GeodesicBenchmarkWorkload[] definitions;
@@ -264,12 +410,13 @@ public sealed class GeodesicPerformanceBenchmarkTests
         private readonly GeodesicBenchmarkAxis axis;
         private readonly bool smoke, formal, headless, commandLine;
         private readonly string measurementEnvironment, timestepPolicy, requiredEnvironment;
-        private int FramesPerWindow => headless ? (smoke ? 30 : 150) : 0;
+        private int FramesPerWindow => headless ? (smoke ? 30 : ComparesSuspendedMixing ? 60 : 150) : 0;
         private bool ComparesRadialPose => axis == GeodesicBenchmarkAxis.PassiveRadialPose;
         private bool ComparesActive => axis == GeodesicBenchmarkAxis.ActiveMovement;
         private bool ProfilesLifecycle => axis == GeodesicBenchmarkAxis.LifecycleProfile;
         private bool ProfilesVisibility => axis == GeodesicBenchmarkAxis.VisibilityProfile;
         private bool ProfilesHud => axis == GeodesicBenchmarkAxis.HudFeasibility;
+        private bool ComparesSuspendedMixing => axis == GeodesicBenchmarkAxis.SuspendedMixing;
         private bool ProfilesVisualSync => axis == GeodesicBenchmarkAxis.VisualProfile;
         private bool ComparesPreparation => axis == GeodesicBenchmarkAxis.VisualPreparation;
         private bool GuardsTail => axis == GeodesicBenchmarkAxis.VisualTailGuard;
@@ -310,7 +457,9 @@ public sealed class GeodesicPerformanceBenchmarkTests
             string output = Environment.GetEnvironmentVariable(GeodesicBenchmarkEnvironment.OutputVariable);
             commandLine = !string.IsNullOrEmpty(output);
             // Lifecycle profiles use the selected environment's default limits and the saved workload profile.
-            settings = GeodesicBenchmarkSettings.Load(root, smoke, headless && !formal, useOverrides: !ProfilesLifecycle && !RequiresVisualWork);
+            settings = GeodesicBenchmarkSettings.Load(root, smoke, headless && !formal,
+                useOverrides: !ProfilesLifecycle && !RequiresVisualWork && !ComparesSuspendedMixing);
+            if (ComparesSuspendedMixing) settings.maximumCaptureRealSeconds = 240;
             if (ComparesActive)
             {
                 settings.seed = 283;
@@ -361,7 +510,8 @@ public sealed class GeodesicPerformanceBenchmarkTests
                     var results = new List<Result>(3);
                     foreach (var experiments in CaptureVariants(axis, definition.Detailed, settings.includeBurstSequential, repetition, optimizedFirst))
                     {
-                        foreach (object frame in RunCapture(index, repetition, experiments)) yield return frame;
+                        foreach (object frame in RunCapture(index, repetition, experiments, ComparesSuspendedMixing && results.Count == 1))
+                            yield return frame;
                         results.Add(lastResult);
                     }
                     if (ProfilesLifecycle || GuardsTail || ProfilesVisibility || ProfilesHud) continue;
@@ -371,6 +521,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
                         GeodesicBenchmarkAxis.PassiveRadialPose => result.capture.experiments.PassiveRadialPose == PassiveRadialPoseExecutionMode.ReferenceManaged,
                         GeodesicBenchmarkAxis.VisualProfile => !result.capture.experiments.detailedGeodesicProfiling,
                         GeodesicBenchmarkAxis.VisualPreparation => result.capture.experiments.VisualPreparation == VisualPreparationExecutionMode.ReferenceManaged,
+                        GeodesicBenchmarkAxis.SuspendedMixing => result.capture.suspendedMixing == "ReferenceManaged",
                         _ => result.capture.experiments.PassiveMovement.Mode == Reference
                     });
                     foreach (Result candidate in results.Where(result => result != reference))
@@ -389,6 +540,11 @@ public sealed class GeodesicPerformanceBenchmarkTests
                             GeodesicBenchmarkMeasurements.CheckPreparation(comparison.Candidate, candidate.capture.experiments.VisualPreparation);
                         }
                         report.Pair(reference.capture, candidate.capture, comparison);
+                        if (ComparesSuspendedMixing)
+                        {
+                            Require(comparison.Qualification == "matched", $"P5 matched-work qualification failed: {comparison.Qualification}.");
+                            reference.suspended.VerifyMatch(candidate.suspended);
+                        }
                     }
                 }
             }
@@ -398,7 +554,8 @@ public sealed class GeodesicPerformanceBenchmarkTests
             Debug.Log($"{Tag} Campaign completed. Output {report.DirectoryPath}");
         }
 
-        private IEnumerable<object> RunCapture(int index, int repetition, SimulationStartupProfiles.ExperimentSettings experiments)
+        private IEnumerable<object> RunCapture(int index, int repetition, SimulationStartupProfiles.ExperimentSettings experiments,
+            bool cacheSuspendedNodeValues)
         {
             var definition = definitions[index];
             var overrides = settings.For(definition);
@@ -410,7 +567,8 @@ public sealed class GeodesicPerformanceBenchmarkTests
             var radialPose = experiments.PassiveRadialPose;
             var active = experiments.ActiveMovement;
             var preparation = experiments.VisualPreparation;
-            string variant = ComparesPreparation ? preparation.ToString()
+            string suspendedMode = cacheSuspendedNodeValues ? "CachedNodeValues" : "ReferenceManaged";
+            string variant = ComparesSuspendedMixing ? suspendedMode : ComparesPreparation ? preparation.ToString()
                 : ComparesActive ? active.ToString() : ComparesRadialPose ? radialPose.ToString() : backend.ToString();
             string stem = FormattableString.Invariant($"{definition.Id}_{variant}_r{repetition:D2}_seed{settings.seed}_{level}");
             var capture = new GeodesicBenchmarkReport.Capture
@@ -420,6 +578,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
                 radialPose = radialPose.ToString(),
                 activeMovement = active.ToString(),
                 visualPreparation = preparation.ToString(),
+                suspendedMixing = ComparesSuspendedMixing ? suspendedMode : null,
                 measurementEnvironment = measurementEnvironment, timestepPolicy = timestepPolicy,
                 framesPerWindow = FramesPerWindow,
                 targetPopulation = definition.TargetPopulation,
@@ -480,6 +639,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
 
             if (headless) DisableRuntimePresentation();
             else Require(settings.cameraDistance > planet.MaximumSurfaceRadius, "Benchmark camera distance must clear the generated terrain.");
+            var suspended = ComparesSuspendedMixing ? new SuspendedCheckpoints(planet, cacheSuspendedNodeValues) : null;
             capture.environment = GeodesicBenchmarkEnvironment.Read(camera, manager, headless);
             if (RequiresVisualWork)
             {
@@ -532,6 +692,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
                     Require(!RequiresCameraEvidence || renderedCameraFrames > 0,
                         "The benchmark camera did not render. Keep the Game View visible or use the graphical Windows test Player.");
                     observed = window.Number;
+                    if (suspended != null && window.Number % 4 == 0) suspended.Record(planet, window.Number);
                     if (window.SimulatedStart >= capture.warmupSimulatedAge && window.RealStart >= analyzer.CaptureStartRealTime + settings.warmupRealSeconds)
                     {
                         Require(window.SimulatedEnd > window.SimulatedStart, "The simulation clock stopped during a measurement window.");
@@ -570,6 +731,11 @@ public sealed class GeodesicPerformanceBenchmarkTests
             // Stop the recorder before result parsing or Unity scene teardown enters the frame samples.
             if (visibility != null) manager.SetVisibilityBatchObserver(null);
             StopRecorder();
+            if (suspended != null)
+            {
+                capture.suspendedCheckpointFile = stem + ".minerals.json";
+                File.WriteAllText(Path.Combine(report.DirectoryPath, capture.suspendedCheckpointFile), JsonUtility.ToJson(suspended, true));
+            }
             capture.renderedCameraFrames = renderedCameraFrames - measuredRenderStart;
             Require(!RequiresCameraEvidence || capture.renderedCameraFrames >= Math.Max(1, Time.frameCount - measuredFrameStart - 1),
                 "The benchmark camera did not render throughout the measured interval.");
@@ -641,7 +807,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
             Require(capture.startupFilesPreserved, "A saved startup file changed during the benchmark.");
             capture.status = "completed";
             report.RefreshCapture(capture);
-            lastResult = new Result { capture = capture, measuredRows = measured, geometry = geometry, environment = environment };
+            lastResult = new Result { capture = capture, measuredRows = measured, geometry = geometry, environment = environment, suspended = suspended };
             activeCapture = null;
         }
 
@@ -693,32 +859,6 @@ public sealed class GeodesicPerformanceBenchmarkTests
             {
                 frames = trace.Frames, blockSize = TailBlockSize, transitionFrames = 8, order = order, context = capture.environment.context
             }));
-        }
-
-        [Serializable]
-        private sealed class HudAllocationProbe
-        {
-            public int frame, payloadBytes;
-            public bool frameCounterValid;
-            public long threadDelta, unityImmediateDelta, unityBaselineFrame, unityControlFrame;
-            public string eventSource;
-        }
-
-        [Serializable]
-        private sealed class HudExport
-        {
-            public SimulationPerformanceAnalyzer.TraceFrame[] frames;
-            public ReplicatorHudMeasurement.Frame[] hud;
-            public ReplicatorHudMeasurement.EventTotals[] events;
-            public ReplicatorHudMeasurement.Request[] requests;
-            public string order, context;
-            public HudAllocationProbe allocationProbe;
-            public int requestsPerBlock, requestInterval;
-            public int firstHudFrame, blockSize, transitionFrames, eventTypeCapacity;
-            public long stopwatchFrequency, managedUsedBefore, managedUsedAfter, managedHeapBefore, managedHeapAfter;
-            public double blockWallSeconds, warmupWallSeconds, warmupStartAge, measurementStartAge;
-            public double warmupMinimumFlagellars, warmupMaximumFlagellars;
-            public int warmupStableFrames;
         }
 
         private IEnumerable<object> RunHudBlocks(Camera camera, GeodesicBenchmarkReport.Capture capture)
@@ -978,6 +1118,12 @@ public sealed class GeodesicPerformanceBenchmarkTests
             if (ProfilesHud && manager != null) manager.ResetHudMeasurement();
             startup.ExitToMainMenu();
             menuCleared = true;
+            if (ComparesSuspendedMixing && planet != null)
+            {
+                var resources = planet.GetComponent<GeodesicOceanResourceField>();
+                Require(resources == null || (!resources.IsInitialized && resources.TransportCacheMemoryBytes == 0 &&
+                    !resources.SuspendedMinerals.IsInitialized), "P5 retained environmental state after returning to the startup menu.");
+            }
             Require((manager == null || (!manager.IsInitializedForSimulation && manager.GeodesicPassiveMovementCapture == null)) &&
                 (planet == null || !planet.HasRuntimeDescriptor) && (analyzer == null || !analyzer.isActiveAndEnabled),
                 "The startup menu did not release the simulation, generated world and recorder.");
@@ -1153,7 +1299,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
         }
 #endif
 
-        private string CaptureVariant => ComparesActive ? activeCapture.activeMovement
+        private string CaptureVariant => ComparesSuspendedMixing ? activeCapture.suspendedMixing : ComparesActive ? activeCapture.activeMovement
             : ComparesRadialPose ? activeCapture.radialPose : activeCapture.backend;
 
         private void LogCapture(string message) => Debug.Log($"{Tag} {activeCapture.workloadIndex}/{activeCapture.workloadCount} {activeCapture.workload} " +

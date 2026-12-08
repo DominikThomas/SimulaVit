@@ -417,6 +417,16 @@ internal static class GeodesicBenchmarkMeasurements
             {
                 Metrics["end_transport_ticks"] = rows[^1].Required("end_transport_ticks");
                 Metrics["end_thermal_integrated_seconds"] = rows[^1].Required("end_thermal_integrated_seconds");
+                if (rows[0].Columns.Contains("GeodesicOceanResource.Suspended.Mixing_avg_ms"))
+                {
+                    double ticks = Metrics["chemistry_ticks"].GetValueOrDefault();
+                    Metrics["suspended_mixing_ms_per_tick"] = Ratio(Total("GeodesicOceanResource.Suspended.Mixing_avg_ms", row => row.Frames), ticks);
+                    Metrics["resource_transport_ms_per_tick"] = Ratio(Total("GeodesicOceanResource.Transport_avg_ms", row => row.Frames), ticks);
+                    Metrics["resource_update_ms_per_tick"] = Ratio(Total("GeodesicOceanResource.Update_avg_ms", row => row.Frames), ticks);
+                    Metrics["environment_update_ms_per_simulated_second"] = Ratio(
+                        Total("GeodesicOceanResource.Update_avg_ms", row => row.Frames) +
+                        Total("GeodesicTemperature.Update_avg_ms", row => row.Frames), Simulated);
+                }
             }
             Metrics["radial_pose_us_per_update"] = Ratio(Metrics["radial_pose_ms_per_step"] * Steps * 1000,
                 Metrics["passive_radial_pose_updates"].GetValueOrDefault());

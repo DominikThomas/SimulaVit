@@ -128,6 +128,195 @@ public sealed class GeodesicEnvironmentalCpuParityTests
             f.ExerciseSuspendedScratch();
     }
 
+    [Test]
+    public void SuspendedNodeCacheMatchesReferenceIncludingSettlingAndChemistry()
+    {
+        using (var reference = new Fixture(2, GeodesicThermalModel.ApproximateEcologicalProfiles, false))
+        using (var candidate = new Fixture(2, GeodesicThermalModel.ApproximateEcologicalProfiles, false))
+        {
+            Assert.That(reference.Resources.CacheSuspendedNodeValues, Is.False);
+            candidate.Resources.CacheSuspendedNodeValues = true;
+            var grid = reference.Grid;
+            var first = new double[grid.NodeCapacity];
+            var second = new double[grid.NodeCapacity];
+            var incoming = new double[grid.NodeCapacity];
+            var outgoing = new double[grid.NodeCapacity];
+            int donor = grid.HorizontalNodeA[0];
+            var referenceConductance = (float[])Get(reference.Resources, "horizontalConductanceBase");
+            var candidateConductance = (float[])Get(candidate.Resources, "horizontalConductanceBase");
+            float normalConductance = referenceConductance[0];
+            foreach (string field in new[] { "zero", "sparse", "dense", "limited", "zero" })
+            {
+                Array.Clear(first, 0, first.Length);
+                FillMineralField(reference, field, first);
+                if (field == "limited")
+                {
+                    // Force the guard independent of the normalized production conductance bound.
+                    first[donor] = grid.PhysicalLayerVolumeKm3[donor];
+                    referenceConductance[0] = candidateConductance[0] = (float)(64d * first[donor]);
+                }
+                Array.Copy(first, second, first.Length);
+                double total = first.Sum();
+                float dt = field == "limited" ? 200f : 5f;
+                reference.Resources.MixSuspendedInventory(first, 0, incoming, outgoing, dt);
+                if (field == "limited")
+                {
+                    Assert.That(outgoing[donor], Is.GreaterThan(total));
+                    Assert.That(first[donor], Is.Zero);
+                }
+                candidate.Resources.MixSuspendedInventory(second, 0, incoming, outgoing, dt);
+                referenceConductance[0] = candidateConductance[0] = normalConductance;
+                AssertInventoryBits(first, second, field);
+                Assert.That(first.All(value => double.IsFinite(value) && value >= 0d), Is.True, field);
+                Assert.That(first.Sum(), Is.EqualTo(total).Within(Math.Max(1e-10d, total * 1e-12d)), field);
+            }
+
+            double iron = candidate.IronTotal, sulfur = candidate.SulfurTotal;
+            for (int tick = 0; tick < 8; tick++)
+            {
+                reference.ResourceTick(5f);
+                candidate.ResourceTick(5f);
+                AssertTransportState(reference, candidate);
+            }
+            Assert.That(((double[])Get(candidate.Suspended, "deposited")).All(value => value > 0d), Is.True);
+            Assert.That(candidate.IronTotal, Is.EqualTo(iron).Within(iron * 1e-11d));
+            Assert.That(candidate.SulfurTotal, Is.EqualTo(sulfur).Within(sulfur * 1e-11d));
+            TestContext.WriteLine(FormattableString.Invariant(
+                $"After 8 ticks: iron residual={candidate.IronTotal - iron:R}, sulfur residual={candidate.SulfurTotal - sulfur:R}"));
+            candidate.Resources.ClearField();
+            Assert.That(Get(candidate.Resources, "suspendedNodeScratch"), Is.Null);
+            Assert.That(Get(candidate.Resources, "suspendedLinkTransfers"), Is.Null);
+            Assert.That(candidate.Resources.TransportCacheMemoryBytes, Is.Zero);
+            Assert.That(candidate.Suspended.IsInitialized || candidate.Sediment.IsInitialized, Is.False);
+        }
+
+        using var replacement = new Fixture(1, GeodesicThermalModel.ApproximateEcologicalProfiles, false);
+        replacement.Resources.CacheSuspendedNodeValues = true;
+        replacement.ResourceTick(5f);
+        replacement.ResourceTick(5f);
+        Assert.That(((double[])Get(replacement.Resources, "suspendedNodeScratch")).Length, Is.EqualTo(replacement.Grid.NodeCapacity));
+    }
+
+    [Test]
+    public void SuspendedNodeCacheBoundedMatchedTimings()
+    {
+        if (Environment.GetEnvironmentVariable("SIMULAVIT_P5_TIMING") != "1")
+            Assert.Ignore("The P5 matched-input timing fixture requires SIMULAVIT_P5_TIMING=1.");
+        using var reference = new Fixture(6, GeodesicThermalModel.ApproximateEcologicalProfiles, false);
+        using var candidate = new Fixture(6, GeodesicThermalModel.ApproximateEcologicalProfiles, false);
+        var grid = reference.Grid;
+        var start = new double[grid.NodeCapacity];
+        var work = new double[grid.NodeCapacity];
+        var incoming = new double[grid.NodeCapacity];
+        var outgoing = new double[grid.NodeCapacity];
+        var report = new System.Text.StringBuilder(
+            "fixture,block,node_cache,ticks,active_nodes,horizontal_links,vertical_links,positive_start," +
+            "positive_end,nonzero_mixing_fluxes,elapsed_ms_per_tick,thread_bytes,cache_bytes");
+        string[] markers = Timers.Take(13).ToArray();
+        foreach (string marker in markers) report.Append(',').Append(marker);
+        report.AppendLine();
+        candidate.Resources.CacheSuspendedNodeValues = true;
+        foreach (string density in new[] { "zero", "sparse", "dense" })
+        {
+            Array.Clear(start, 0, start.Length);
+            FillMineralField(reference, density, start);
+            void Mix(Fixture f)
+            {
+                Array.Copy(start, work, start.Length);
+                f.Resources.MixSuspendedInventory(work, 0, incoming, outgoing, 5f);
+            }
+            Mix(reference);
+            var expected = (double[])work.Clone();
+            Mix(candidate);
+            AssertInventoryBits(expected, work, density);
+            int positive = start.Count(value => value > 0d);
+            int nonzeroFluxes = ((double[])Get(candidate.Resources, "suspendedLinkTransfers")).Count(value => value != 0d);
+            Record(density, positive, expected.Count(value => value > 0d), nonzeroFluxes, f => () => Mix(f));
+        }
+
+        Action<float> ResourceTick(Fixture f) => (Action<float>)Delegate.CreateDelegate(typeof(Action<float>), f.Resources,
+            typeof(GeodesicOceanResourceField).GetMethod("TickResources", Fields));
+        Action<float> referenceTick = ResourceTick(reference), candidateTick = ResourceTick(candidate);
+        // Start from zero minerals and use the actual chemistry and settling pipeline to populate all channels.
+        for (int tick = 0; tick < 2; tick++)
+        {
+            referenceTick(5f);
+            candidateTick(5f);
+        }
+        AssertTransportState(reference, candidate);
+        int CountPositive(Fixture f) => ((double[])Get(f.Suspended, "inventories")).Count(value => value > 0d);
+        Record("full_transport", CountPositive(reference), -1, -1,
+            f => f == reference ? () => referenceTick(5f) : () => candidateTick(5f));
+        AssertTransportState(reference, candidate);
+        TestContext.WriteLine($"Dense coupled fixture positive node-species slots after measurement: {CountPositive(reference)}");
+        string path = Path.Combine(Environment.GetEnvironmentVariable("SIMULAVIT_TEST_OUTPUT"), "p5-matched-input.csv");
+        File.WriteAllText(path, report.ToString());
+        TestContext.WriteLine(path);
+
+        void Record(string fixture, int positive, int positiveEnd, int nonzeroFluxes, Func<Fixture, Action> measure)
+        {
+            const int ticks = 8;
+            for (int block = 0; block < 4; block++)
+            {
+                Fixture f = block == 0 || block == 3 ? reference : candidate;
+                Action tick = measure(f);
+                var recorders = markers.Select(marker => ProfilerRecorder.StartNew(ProfilerCategory.Scripts, marker, 1,
+                    ProfilerRecorderOptions.Default | ProfilerRecorderOptions.CollectOnlyOnCurrentThread)).ToArray();
+                try
+                {
+                    long bytes = GC.GetAllocatedBytesForCurrentThread();
+                    long started = System.Diagnostics.Stopwatch.GetTimestamp();
+                    for (int sample = 0; sample < ticks; sample++) tick();
+                    double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000d /
+                        (System.Diagnostics.Stopwatch.Frequency * ticks);
+                    bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+                    report.Append(FormattableString.Invariant($"{fixture},{block},{f.Resources.CacheSuspendedNodeValues},{ticks},{grid.ActiveNodeCount},{grid.HorizontalLinkCount},{grid.VerticalLinkCount},{positive},{positiveEnd},{nonzeroFluxes},{ms:F6},{bytes},{f.Resources.TransportCacheMemoryBytes}"));
+                    foreach (var recorder in recorders)
+                        report.Append(',').Append(recorder.Valid ? (recorder.CurrentValue * 1e-6d / ticks).ToString("F6", CultureInfo.InvariantCulture) : "n/a");
+                    report.AppendLine();
+                }
+                finally
+                {
+                    foreach (var recorder in recorders) recorder.Dispose();
+                }
+            }
+        }
+    }
+
+    private static void FillMineralField(Fixture fixture, string density, double[] inventory)
+    {
+        foreach (int node in (int[])Get(fixture.Resources, "activeNodeIndices"))
+        {
+            if (density == "dense")
+                inventory[node] = fixture.Grid.PhysicalLayerVolumeKm3[node] * (node % 3 == 0 ? 1d : .00001d);
+            else if (density == "sparse" && node % 127 == 0)
+                inventory[node] = fixture.Grid.PhysicalLayerVolumeKm3[node] * (node % 2 == 0 ? 1d : 1e-80d);
+        }
+    }
+
+    private static void AssertInventoryBits(double[] reference, double[] candidate, string field)
+    {
+        Assert.That(candidate.Length, Is.EqualTo(reference.Length), field);
+        for (int i = 0; i < reference.Length; i++)
+            if (BitConverter.DoubleToInt64Bits(reference[i]) != BitConverter.DoubleToInt64Bits(candidate[i]))
+                Assert.Fail($"{field}[{i}] differs: {reference[i]:R} / {candidate[i]:R}");
+    }
+
+    private static void AssertTransportState(Fixture reference, Fixture candidate)
+    {
+        void Compare(object left, object right, params string[] fields)
+        {
+            foreach (string field in fields)
+                AssertInventoryBits((double[])Get(left, field), (double[])Get(right, field), field);
+        }
+        Compare(reference.Resources, candidate.Resources, "concentrationsByResourceThenNode");
+        Compare(reference.Suspended, candidate.Suspended, "inventories", "produced", "deposited", "downward");
+        Compare(reference.Sediment, candidate.Sediment, "elementalSulfurS0ByCell", "oxidizedIronFe3ByCell", "ironSulphideFeSByCell");
+        Compare(reference.Atmosphere, candidate.Atmosphere, "inventory", "cumulativeNetTransferToOcean");
+        Assert.That(candidate.Chemistry.ChemistryTicks, Is.EqualTo(reference.Chemistry.ChemistryTicks));
+        Assert.That(candidate.Chemistry.TotalPerformanceNodesProcessed, Is.EqualTo(reference.Chemistry.TotalPerformanceNodesProcessed));
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly GameObject root;

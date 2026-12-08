@@ -662,6 +662,30 @@ public sealed class SimulationPerformanceRecorderTests
     }
 
     [Test]
+    public void HudSidecarIdentifiesVisualModeAndPreservesSeparateHudEvents()
+    {
+        var export = new GeodesicPerformanceBenchmarkTests.HudExport
+        {
+            frames = new[]
+            {
+                new SimulationPerformanceAnalyzer.TraceFrame { mode = (int)VisualPreparationExecutionMode.OptimizedManaged },
+                new SimulationPerformanceAnalyzer.TraceFrame { mode = (int)VisualPreparationExecutionMode.OptimizedManaged }
+            },
+            hud = new[]
+            {
+                new ReplicatorHudMeasurement.Frame { referenceEvents = 1 },
+                new ReplicatorHudMeasurement.Frame { candidateEvents = 1 }
+            }
+        };
+        string json = JsonUtility.ToJson(export);
+        StringAssert.Contains("\"frameModeMeaning\":\"VisualPreparationExecutionMode\"", json);
+        var saved = JsonUtility.FromJson<GeodesicPerformanceBenchmarkTests.HudExport>(json);
+        Assert.That(saved.frames.Select(frame => frame.mode), Is.EqualTo(new[] { 1, 1 }));
+        Assert.That(saved.hud.Select(frame => frame.referenceEvents), Is.EqualTo(new[] { 1, 0 }));
+        Assert.That(saved.hud.Select(frame => frame.candidateEvents), Is.EqualTo(new[] { 0, 1 }));
+    }
+
+    [Test]
     public void TailTraceRejectsMisalignedFramesAndStopsAtCapacity()
     {
         var trace = new SimulationPerformanceAnalyzer.FrameTrace(1);

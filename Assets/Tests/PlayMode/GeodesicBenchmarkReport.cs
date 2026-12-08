@@ -16,7 +16,8 @@ internal enum GeodesicBenchmarkAxis
     VisualPreparation,
     VisualTailGuard,
     VisibilityProfile,
-    HudFeasibility
+    HudFeasibility,
+    SuspendedMixing
 }
 
 internal sealed class GeodesicBenchmarkReport
@@ -28,6 +29,7 @@ internal sealed class GeodesicBenchmarkReport
         public string activeMovement;
         public string visualPreparation, visualPreparationActualMode;
         public string frameTraceFile, visibilityFile, hudFile;
+        public string suspendedMixing, suspendedCheckpointFile;
         public string measurementEnvironment, timestepPolicy;
         public int framesPerWindow, renderedCameraFrames;
         public int organismMeshVertices, organismMeshIndices;
@@ -74,6 +76,7 @@ internal sealed class GeodesicBenchmarkReport
     private bool ProfilesVisibility => axis == GeodesicBenchmarkAxis.VisibilityProfile;
     private bool ProfilesVisualSync => axis == GeodesicBenchmarkAxis.VisualProfile;
     private bool ComparesPreparation => axis == GeodesicBenchmarkAxis.VisualPreparation;
+    private bool ComparesSuspendedMixing => axis == GeodesicBenchmarkAxis.SuspendedMixing;
     private readonly List<(Capture Reference, Capture Candidate, GeodesicBenchmarkMeasurements.Comparison Comparison)> comparisons = new();
     private const string PairFile = "paired-comparisons.csv";
 
@@ -243,8 +246,9 @@ internal sealed class GeodesicBenchmarkReport
             Replace("campaign-summary.md", summary.ToString());
             return;
         }
-        string primaryLabel = ComparesActive ? "Active" : "Radial/pose";
-        string primaryMetric = ComparesActive ? "active_ms_per_step" : "radial_pose_ms_per_step";
+        string primaryLabel = ComparesSuspendedMixing ? "Suspended mixing" : ComparesActive ? "Active" : "Radial/pose";
+        string primaryMetric = ComparesSuspendedMixing ? "suspended_mixing_ms_per_tick"
+            : ComparesActive ? "active_ms_per_step" : "radial_pose_ms_per_step";
         summary.AppendLine().AppendLine($"| Workload | Repetition | Candidate | Qualification | Reference / candidate age (sim s) | Passive saving | {primaryLabel} saving | Whole-step saving |")
             .AppendLine("| --- | ---: | --- | --- | --- | ---: | ---: | ---: |");
         foreach (var pair in comparisons)
@@ -252,7 +256,8 @@ internal sealed class GeodesicBenchmarkReport
             var comparison = pair.Comparison;
             string referenceAge = $"{StartAge(comparison.Reference)}–{EndAge(comparison.Reference)}";
             string candidateAge = $"{StartAge(comparison.Candidate)}–{EndAge(comparison.Candidate)}";
-            string variant = ComparesActive ? pair.Candidate.activeMovement : ComparesRadialPose ? pair.Candidate.radialPose : pair.Candidate.backend;
+            string variant = ComparesSuspendedMixing ? pair.Candidate.suspendedMixing
+                : ComparesActive ? pair.Candidate.activeMovement : ComparesRadialPose ? pair.Candidate.radialPose : pair.Candidate.backend;
             summary.AppendLine($"| {pair.Reference.workload} | {pair.Reference.repetition} | {variant} | {comparison.Qualification} | {referenceAge} / {candidateAge} | {Percent(Saving(comparison, "passive_ms_per_step"))} | {Percent(Saving(comparison, primaryMetric))} | {Percent(Saving(comparison, "simulation_ms_per_step"))} |");
         }
         summary.AppendLine().AppendLine("Positive savings mean lower candidate cost. The paired CSV gives candidate percentage change and the raw window numbers.");
@@ -272,6 +277,7 @@ internal sealed class GeodesicBenchmarkReport
             : "Profiling capture has no completed workload qualification.";
         if (ProfilesVisualSync) return "Timing profile. One rendered early D2 33000 pair compares Basic and Detailed recording on the production stack.";
         if (ComparesPreparation) return "Timing screen. One rendered early D2 33000 Basic pair compares managed visual preparation modes.";
+        if (ComparesSuspendedMixing) return "Timing screen. One headless D2 1100 pair compares suspended mixing at the D2 33000 ocean workload.";
         if (smoke) return "Smoke results verify infrastructure only.";
         if (ComparesActive) return "Timing screen. One C10000 pair provides screening evidence. Formal P3 acceptance remains separate.";
         if (!formal) return "Timing screen. Formal review requires three matched A10000 Basic pairs and the workload guards.";

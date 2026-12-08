@@ -181,7 +181,10 @@ foreach ($campaign in $summary.campaigns) {
             Write-Host "$($pair.workload) [$($pair.qualification)] VisualSync $($visual.reference) -> $($visual.candidate) ms/frame ($comparison)"
             continue
         }
-        $primary = if ($campaign.axis -eq 'ActiveMovement') { "active $($pair.metrics.active_ms_per_step.changePercent)%" }
+        $primary = if ($campaign.axis -eq 'SuspendedMixing') {
+                "suspended mixing $($pair.metrics.suspended_mixing_ms_per_tick.changePercent)%, resource transport $($pair.metrics.resource_transport_ms_per_tick.changePercent)%"
+            }
+            elseif ($campaign.axis -eq 'ActiveMovement') { "active $($pair.metrics.active_ms_per_step.changePercent)%" }
             else { "radial/pose $($pair.metrics.radial_pose_ms_per_step.changePercent)%" }
         Write-Host "$($pair.workload) [$($pair.qualification)] $primary, whole-step $($pair.metrics.simulation_ms_per_step.changePercent)% candidate change"
     }

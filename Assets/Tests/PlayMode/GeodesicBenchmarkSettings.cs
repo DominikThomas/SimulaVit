@@ -8,6 +8,7 @@ internal sealed class GeodesicBenchmarkWorkload
     public static readonly GeodesicBenchmarkWorkload A10000Detailed = new("A10000_Detailed", "A_10000_Basic", 10000, 10, detailed: true);
     public static readonly GeodesicBenchmarkWorkload A1000 = new("A1000_Basic", "A_1000_Basic", 1000, 10);
     public static readonly GeodesicBenchmarkWorkload D2Mixed = new("D2_11000", "D2_10000_Mixed", 11000, 10, mixed: true);
+    public static readonly GeodesicBenchmarkWorkload D2Transport = new("D2_1100", "D2_1000_Mixed", 1100, 10, mixed: true);
     public static readonly GeodesicBenchmarkWorkload D2Stress = new("D2_33000", "D2_30000_Mixed", 33000, 1, mixed: true);
     public static readonly GeodesicBenchmarkWorkload D2StressDetailed =
         new("D2_33000_Detailed", D2Stress.Profile, D2Stress.TargetPopulation, D2Stress.Speed, detailed: true, mixed: true);
