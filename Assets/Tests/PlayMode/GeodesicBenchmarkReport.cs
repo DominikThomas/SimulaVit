@@ -15,7 +15,8 @@ internal enum GeodesicBenchmarkAxis
     VisualProfile,
     VisualPreparation,
     VisualTailGuard,
-    VisibilityProfile
+    VisibilityProfile,
+    HudFeasibility
 }
 
 internal sealed class GeodesicBenchmarkReport
@@ -26,7 +27,7 @@ internal sealed class GeodesicBenchmarkReport
         public string workload, recordingLevel, profile, backend, radialPose, csvFile, configFile, status, failure, cleanup;
         public string activeMovement;
         public string visualPreparation, visualPreparationActualMode;
-        public string frameTraceFile, visibilityFile;
+        public string frameTraceFile, visibilityFile, hudFile;
         public string measurementEnvironment, timestepPolicy;
         public int framesPerWindow, renderedCameraFrames;
         public int organismMeshVertices, organismMeshIndices;
@@ -99,7 +100,7 @@ internal sealed class GeodesicBenchmarkReport
         };
         int repetitions = workloads.Sum(workload => formal && workload == GeodesicBenchmarkWorkload.A10000Basic
             ? ComparesRadialPose ? 3 : Math.Max(3, settings.repetitions) : settings.repetitions);
-        bool singleCapture = ProfilesLifecycle || GuardsTail || ProfilesVisibility;
+        bool singleCapture = ProfilesLifecycle || GuardsTail || ProfilesVisibility || axis == GeodesicBenchmarkAxis.HudFeasibility;
         int variants = singleCapture ? 1 : axis == GeodesicBenchmarkAxis.PassiveHorizontal && settings.includeBurstSequential ? 3 : 2;
         manifest.expectedCaptures = repetitions * variants;
         manifest.expectedPairs = repetitions * (variants - 1);
@@ -217,6 +218,13 @@ internal sealed class GeodesicBenchmarkReport
             Replace("campaign-summary.md", summary.ToString());
             return;
         }
+        if (axis == GeodesicBenchmarkAxis.HudFeasibility)
+        {
+            foreach (Capture capture in manifest.captures.Where(capture => !string.IsNullOrEmpty(capture.hudFile)))
+                summary.AppendLine().AppendLine($"[P4a HUD frame and response data]({capture.hudFile})");
+            Replace("campaign-summary.md", summary.ToString());
+            return;
+        }
         if (ProfilesVisualSync || ComparesPreparation)
         {
             string levels = ComparesPreparation ? "Reference / Optimized" : "Basic / Detailed";
@@ -256,6 +264,8 @@ internal sealed class GeodesicBenchmarkReport
         if (ProfilesVisibility) return manifest.status == "completed"
             ? "Profiling capture completed and workload qualified. One rendered shadow capture preserved all submissions."
             : "Profiling capture has no completed visibility qualification.";
+        if (axis == GeodesicBenchmarkAxis.HudFeasibility)
+            return "Timing screen. One rendered world executes counterbalanced HUD statistics blocks. Qualification uses the raw HUD and frame trace.";
         if (GuardsTail) return "Timing guard. One rendered world executes counterbalanced visual preparation blocks. Qualification uses the raw frame trace.";
         if (ProfilesLifecycle) return manifest.status == "completed"
             ? "Profiling capture completed and workload qualified. This campaign recorded a single baseline."

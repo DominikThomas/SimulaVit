@@ -1043,6 +1043,7 @@ public class ReplicatorManager : MonoBehaviour
 
     public void ClearPopulation()
     {
+        hudPresenter.InvalidatePopulationStatistics();
         agents.Clear();
         populationState.Reset();
         metabolismCounts = default;
@@ -1281,6 +1282,7 @@ public class ReplicatorManager : MonoBehaviour
         }
         geodesicBiology.SetDiagnosticLocomotion(index, type, populationState);
         agents[index].locomotion = type;
+        hudPresenter.InvalidatePopulationStatistics();
         Debug.Log($"[GeodesicLocomotion] DIAGNOSTIC override organism={agents[index].DiagnosticId} locomotion={type}; normal founders remain passive.", this);
     }
 
@@ -1299,6 +1301,13 @@ public class ReplicatorManager : MonoBehaviour
         avgDissolvedOrganicLeakDebug = 0f;
     }
 
+    internal void ConfigureHudMeasurement(ReplicatorHudMeasurement measurement, bool reuseStatistics)
+    {
+        hudPresenter.Measurement = measurement;
+        hudPresenter.ReuseFrameStatistics = reuseStatistics;
+        hudPresenter.InvalidatePopulationStatistics();
+    }
+
     void OnGUI()
     {
         using var performanceScope = HudMarker.Auto();
@@ -1306,6 +1315,13 @@ public class ReplicatorManager : MonoBehaviour
         if (!showSimulationHud || SimulationStartupController.IsStartupBlockingHud)
         {
             return;
+        }
+
+        var hudMeasurement = hudPresenter.Measurement;
+        if (hudMeasurement != null && hudMeasurement.BeginEvent(Time.frameCount, Event.current.type, hudPresenter.ReuseFrameStatistics))
+        {
+            CycleTemperatureDisplayUnit();
+            hudMeasurement.RecordStateChange(temperatureDisplayUnit);
         }
 
         TemperatureDisplayUnit previousTemperatureDisplayUnit = temperatureDisplayUnit;
@@ -1325,6 +1341,7 @@ public class ReplicatorManager : MonoBehaviour
         {
             TemperatureDisplayUnitChanged?.Invoke(temperatureDisplayUnit);
         }
+        hudMeasurement?.EndEvent(temperatureDisplayUnit);
     }
 
     public void CycleTemperatureDisplayUnit()
@@ -1338,6 +1355,7 @@ public class ReplicatorManager : MonoBehaviour
 
     internal void UpdateMetabolismCounts()
     {
+        if (hudPresenter.ReuseFrameStatistics) hudPresenter.InvalidatePopulationStatistics();
         int chemo = 0;
         int hydrogen = 0;
         int photo = 0;

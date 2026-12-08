@@ -118,6 +118,16 @@ The Phase B entry uses the same workload controls with **Basic** recording on bo
 
 The Phase D `RunP6a_FrameTail` guard uses one continuous rendered D2 world and switches modes in the fixed ABBA BAAB order. It uses complete Unity frame samples and requires actual camera rendering. It can collect those samples in either context. Its compact launch result reports execution and cleanup. The frame trace and predeclared workload checks determine the promotion recommendation independently of launcher success. [Frame-tail guard protocol](GeodesicVisualPreparationExperiment.md#phase-d-frame-tail-guard)
 
+## P4a rendered HUD feasibility
+
+Run **RunP4a_Hud** with **Run Selected** in interactive graphical Editor PlayMode, or use the graphical Windows test Player command. Keep the Game View visible and the active window focused. The Player validates Direct3D 11 and 1024×768. The scene uses the same fixed benchmark camera in both HUD modes.
+
+```powershell
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Benchmark RunP4a_Hud -Environment Rendered -UseWindowsPlayer -TimeoutSeconds 1250
+```
+
+The compact summary verifies capture and cleanup. The current entry runs the Phase B reverse-order blocks and uses 15 temperature-unit requests per block. A premeasurement 1 MiB allocation probes the available counters. The single-world blocks, diagnostic hooks and synthetic requests are session-only. The raw `hud-feasibility.json` carries individual-frame evidence and the application-side response timestamps. See the [P4a feasibility protocol](GeodesicHudResponsivenessFeasibility.md) for qualification and metric definitions.
+
 ## P6b single rendered visibility diagnostic
 
 Run **RunP6b_Visibility** with **Run Selected** in interactive graphical Editor PlayMode, or use the Windows test Player command below. The Editor and Player use the P6a graphical and instancing checks, record their actual camera environment, and verify camera callbacks. The Player uses Direct3D 11. The test settles to a 1024×768 window before loading the world and restores the starting window after cleanup. Keep the graphical window focused and undisturbed through completion. [Unity resolution changes](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Screen.SetResolution.html)

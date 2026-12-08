@@ -23,6 +23,12 @@ public sealed class GeodesicPerformanceBenchmarkTests
     private const int FrameworkTimeoutMs = int.MaxValue;
     private const PassiveMovementExecutionMode Reference = PassiveMovementExecutionMode.ReferenceManaged;
     private const PassiveMovementExecutionMode Parallel = PassiveMovementExecutionMode.BurstParallel;
+    internal const string HudRepeatabilityOrder = "BAAB ABBA";
+    internal const int HudRequestInterval = 16;
+    internal const int HudRequestsPerBlock = 15;
+
+    internal static int HudRequestOffset(int block, int request) => (request + 1) * HudRequestInterval + block % 2;
+
     private BenchmarkCampaign campaign;
 
     [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
@@ -127,6 +133,11 @@ public sealed class GeodesicPerformanceBenchmarkTests
         new[] { GeodesicBenchmarkWorkload.D2Stress }, axis: GeodesicBenchmarkAxis.VisibilityProfile,
         requiredEnvironment: GeodesicBenchmarkEnvironment.Rendered);
 
+    [UnityTest, Explicit(OptIn), Timeout(FrameworkTimeoutMs)]
+    public IEnumerator RunP4a_Hud() => Run(nameof(RunP4a_Hud),
+        new[] { GeodesicBenchmarkWorkload.D2Stress }, axis: GeodesicBenchmarkAxis.HudFeasibility,
+        requiredEnvironment: GeodesicBenchmarkEnvironment.Rendered);
+
     internal static PassiveMovementExecutionMode[] CaptureOrder(bool includeSequential, int repetition)
     {
         var order = includeSequential ? new[] { Reference, Parallel, PassiveMovementExecutionMode.BurstSequential } : new[] { Reference, Parallel };
@@ -163,7 +174,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
         {
             yield return CaptureExperiments(detailed, Parallel, PassiveRadialPoseExecutionMode.OptimizedManaged);
         }
-        else if (axis == GeodesicBenchmarkAxis.VisibilityProfile)
+        else if (axis == GeodesicBenchmarkAxis.VisibilityProfile || axis == GeodesicBenchmarkAxis.HudFeasibility)
         {
             yield return CaptureExperiments(false, Parallel, PassiveRadialPoseExecutionMode.OptimizedManaged,
                 visualPreparation: VisualPreparationExecutionMode.OptimizedManaged);
@@ -249,10 +260,11 @@ public sealed class GeodesicPerformanceBenchmarkTests
         private bool ComparesActive => axis == GeodesicBenchmarkAxis.ActiveMovement;
         private bool ProfilesLifecycle => axis == GeodesicBenchmarkAxis.LifecycleProfile;
         private bool ProfilesVisibility => axis == GeodesicBenchmarkAxis.VisibilityProfile;
+        private bool ProfilesHud => axis == GeodesicBenchmarkAxis.HudFeasibility;
         private bool ProfilesVisualSync => axis == GeodesicBenchmarkAxis.VisualProfile;
         private bool ComparesPreparation => axis == GeodesicBenchmarkAxis.VisualPreparation;
         private bool GuardsTail => axis == GeodesicBenchmarkAxis.VisualTailGuard;
-        private bool RequiresVisualWork => ProfilesVisualSync || ComparesPreparation || GuardsTail || ProfilesVisibility;
+        private bool RequiresVisualWork => ProfilesVisualSync || ComparesPreparation || GuardsTail || ProfilesVisibility || ProfilesHud;
         private bool IsP3 => ComparesActive || ProfilesLifecycle;
         private bool RequiresCameraEvidence => !headless && (commandLine || RequiresVisualWork || IsP3);
         private Workload[] workloads;
@@ -318,10 +330,10 @@ public sealed class GeodesicPerformanceBenchmarkTests
                 ? "A headless benchmark requires the Null graphics device. Launch with -batchmode -nographics."
                 : "A rendered benchmark requires an active graphics device.");
             Require(BurstCompiler.IsEnabled, "Burst compilation is disabled. Enable Burst before running this benchmark.");
-            if (ProfilesVisibility && !Application.isEditor)
+            if ((ProfilesVisibility || ProfilesHud) && !Application.isEditor)
             {
                 Require(SystemInfo.graphicsDeviceType == GraphicsDeviceType.Direct3D11,
-                    "The visibility capture requires Direct3D 11 in the Windows test Player.");
+                    "This diagnostic capture requires Direct3D 11 in the Windows test Player.");
                 if (Screen.width != 1024 || Screen.height != 768 || Screen.fullScreenMode != FullScreenMode.Windowed)
                 {
                     previousScreen = (Screen.width, Screen.height, Screen.fullScreenMode);
@@ -343,7 +355,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
                         foreach (object frame in RunCapture(index, repetition, experiments)) yield return frame;
                         results.Add(lastResult);
                     }
-                    if (ProfilesLifecycle || GuardsTail || ProfilesVisibility) continue;
+                    if (ProfilesLifecycle || GuardsTail || ProfilesVisibility || ProfilesHud) continue;
                     Result reference = results.Single(result => axis switch
                     {
                         GeodesicBenchmarkAxis.ActiveMovement => result.capture.experiments.ActiveMovement == ActiveMovementExecutionMode.ReferenceManaged,
@@ -471,7 +483,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
                 capture.organismMeshIndices = (int)mesh.GetIndexCount(0);
                 capture.organismShader = material.shader.name;
             }
-            if (!Application.isEditor && (ComparesPreparation || GuardsTail || ProfilesVisibility))
+            if (!Application.isEditor && (ComparesPreparation || GuardsTail || ProfilesVisibility || ProfilesHud))
                 Require(SystemInfo.graphicsDeviceType == GraphicsDeviceType.Direct3D11 &&
                     capture.environment.gameViewWidth == 1024 && capture.environment.gameViewHeight == 768 &&
                     capture.environment.screenWidth == 1024 && capture.environment.screenHeight == 768,
@@ -495,7 +507,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
             int measuredRenderStart = 0, measuredFrameStart = 0;
             bool minimaMet = false;
             GeodesicVisibilityCapture visibility = ProfilesVisibility ? new GeodesicVisibilityCapture(manager, planet, camera) : null;
-            while (!GuardsTail)
+            while (!GuardsTail && !ProfilesHud)
             {
                 CheckDeadline("warming up or collecting complete measurement windows");
                 var window = analyzer.LatestCompletedWindow;
@@ -540,6 +552,12 @@ public sealed class GeodesicPerformanceBenchmarkTests
                 measuredRenderStart = latestTailRenderStart;
                 measuredFrameStart = latestTailFrameStart;
             }
+            if (ProfilesHud)
+            {
+                foreach (var frame in RunHudBlocks(camera, capture)) yield return frame;
+                measuredRenderStart = latestTailRenderStart;
+                measuredFrameStart = latestTailFrameStart;
+            }
             // Stop the recorder before result parsing or Unity scene teardown enters the frame samples.
             if (visibility != null) manager.SetVisibilityBatchObserver(null);
             StopRecorder();
@@ -551,8 +569,15 @@ public sealed class GeodesicPerformanceBenchmarkTests
                 workload.settings, workload.profileName, capture.experiments, measurementEnvironment, timestepPolicy);
             var rows = ReadCapture();
             GeodesicBenchmarkMeasurements.CheckBackend(rows, backend, speed, detailed, radialPose, active);
-            if (IsP3 || ProfilesVisibility)
+            if (IsP3 || ProfilesVisibility || ProfilesHud)
                 GeodesicBenchmarkMeasurements.CheckRecordingContext(rows, measurementEnvironment, timestepPolicy, capture.environment.context, level);
+            if (ProfilesHud)
+            {
+                var ready = rows.Where(row => row.Start >= capture.warmupSimulatedAge).ToArray();
+                Require(ready.Length >= 3, "HUD warmup did not record enough populated context windows.");
+                capture.firstMeasuredWindow = ready[0].Number;
+                capture.lastMeasuredWindow = ready[^1].Number;
+            }
             var measured = GuardsTail ? rows.ToArray() : MeasuredRows(rows);
             if (headless) GeodesicBenchmarkMeasurements.CheckHeadlessWindows(measured, FramesPerWindow, speed);
             var stats = new GeodesicBenchmarkMeasurements.Statistics(measured);
@@ -585,6 +610,11 @@ public sealed class GeodesicPerformanceBenchmarkTests
             if (IsP3 && !headless)
             {
                 foreach (var row in measured) GeodesicBenchmarkMeasurements.ValidatePreparationCounters(row, preparation);
+                capture.visualPreparationActualMode = preparation.ToString();
+            }
+            if (ProfilesHud)
+            {
+                GeodesicBenchmarkMeasurements.CheckPreparation(stats, preparation);
                 capture.visualPreparationActualMode = preparation.ToString();
             }
             if (ComparesPreparation)
@@ -653,6 +683,122 @@ public sealed class GeodesicPerformanceBenchmarkTests
             File.WriteAllText(Path.Combine(report.DirectoryPath, capture.frameTraceFile), JsonUtility.ToJson(new TailExport
             {
                 frames = trace.Frames, blockSize = TailBlockSize, transitionFrames = 8, order = order, context = capture.environment.context
+            }));
+        }
+
+        [Serializable]
+        private sealed class HudAllocationProbe
+        {
+            public int frame, payloadBytes;
+            public bool frameCounterValid;
+            public long threadDelta, unityImmediateDelta, unityBaselineFrame, unityControlFrame;
+            public string eventSource;
+        }
+
+        [Serializable]
+        private sealed class HudExport
+        {
+            public SimulationPerformanceAnalyzer.TraceFrame[] frames;
+            public ReplicatorHudMeasurement.Frame[] hud;
+            public ReplicatorHudMeasurement.EventTotals[] events;
+            public ReplicatorHudMeasurement.Request[] requests;
+            public string order, context;
+            public HudAllocationProbe allocationProbe;
+            public int requestsPerBlock, requestInterval;
+            public int firstHudFrame, blockSize, transitionFrames, eventTypeCapacity;
+            public long stopwatchFrequency, managedUsedBefore, managedUsedAfter, managedHeapBefore, managedHeapAfter;
+            public double blockWallSeconds;
+        }
+
+        private IEnumerable<object> RunHudBlocks(Camera camera, GeodesicBenchmarkReport.Capture capture)
+        {
+            const string order = HudRepeatabilityOrder;
+            const int transitionFrames = 8, blockSize = TailBlockSize;
+            string modes = order.Replace(" ", "");
+            double deadline = captureStarted + 900;
+
+            using var allocationCounter = Unity.Profiling.ProfilerRecorder.StartNew(
+                Unity.Profiling.ProfilerCategory.Memory, "GC Allocated In Frame", 1);
+            // Measure the recorder on this runtime well before any retained frame.
+            yield return null;
+            yield return null;
+            var probe = new HudAllocationProbe
+            {
+                frame = Time.frameCount,
+                payloadBytes = 1024 * 1024,
+                frameCounterValid = allocationCounter.Valid,
+                unityBaselineFrame = allocationCounter.Valid ? allocationCounter.LastValue : -1
+            };
+            long immediateBefore = allocationCounter.Valid ? allocationCounter.CurrentValue : -1;
+            long threadBefore = GC.GetAllocatedBytesForCurrentThread();
+            var payload = new byte[probe.payloadBytes];
+            probe.threadDelta = GC.GetAllocatedBytesForCurrentThread() - threadBefore;
+            probe.unityImmediateDelta = allocationCounter.Valid ? allocationCounter.CurrentValue - immediateBefore : -1;
+            yield return null;
+            GC.KeepAlive(payload);
+            payload = null;
+            probe.unityControlFrame = allocationCounter.Valid ? allocationCounter.LastValue : -1;
+            bool Detected(long delta) => delta >= probe.payloadBytes && delta <= probe.payloadBytes + 4096;
+            var allocationSource = Detected(probe.threadDelta) ? ReplicatorHudMeasurement.AllocationSource.ManagedThread
+                : Detected(probe.unityImmediateDelta) ? ReplicatorHudMeasurement.AllocationSource.UnityFrameCounter
+                : ReplicatorHudMeasurement.AllocationSource.Unavailable;
+            probe.eventSource = allocationSource.ToString();
+            if (allocationCounter.Valid && allocationSource != ReplicatorHudMeasurement.AllocationSource.UnityFrameCounter)
+                allocationCounter.Stop();
+            while (manager.SimulationTimeSeconds < 315 ||
+                (manager.SimulationTimeSeconds < 350 && analyzer.LastFlagellarPerStep < 4800))
+            {
+                Require(Time.realtimeSinceStartupAsDouble < deadline && capture.environment.MatchesWindow(camera, manager, 1),
+                    "HUD warmup exceeded its deadline or changed its environment.");
+                Require(analyzer.LatestCompletedWindow.Number == 0 || renderedCameraFrames > 0,
+                    "The benchmark camera did not render during HUD warmup.");
+                yield return null;
+            }
+
+            var trace = new SimulationPerformanceAnalyzer.FrameTrace(blockSize * modes.Length);
+            var hud = new ReplicatorHudMeasurement(Time.frameCount, trace.Frames.Length, blockSize, transitionFrames,
+                modes.Length * HudRequestsPerBlock, allocationSource, allocationCounter);
+            latestTailRenderStart = renderedCameraFrames;
+            latestTailFrameStart = Time.frameCount;
+            analyzer.BenchmarkTrace = trace;
+            long usedBefore = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
+            long heapBefore = UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong();
+            double started = Time.realtimeSinceStartupAsDouble;
+            int collections = GC.CollectionCount(0);
+            for (int block = 0; block < modes.Length; block++)
+            {
+                manager.ConfigureHudMeasurement(hud, modes[block] == 'B');
+                int end = (block + 1) * blockSize;
+                int request = 0;
+                while (trace.Count < end)
+                {
+                    Require(Time.realtimeSinceStartupAsDouble < deadline && capture.environment.MatchesWindow(camera, manager, 1),
+                        "HUD measurement exceeded its deadline or changed its environment.");
+                    if (request < HudRequestsPerBlock && trace.Count >= block * blockSize + HudRequestOffset(block, request))
+                    {
+                        Require(hud.TryRequest(Time.frameCount, block), "A queued HUD response did not repaint before the next request.");
+                        request++;
+                    }
+                    yield return null;
+                    int completedCollections = GC.CollectionCount(0);
+                    hud.RecordCompletedCollections(Time.frameCount - 1, completedCollections - collections);
+                    collections = completedCollections;
+                }
+            }
+
+            double wallSeconds = Time.realtimeSinceStartupAsDouble - started;
+            long usedAfter = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
+            long heapAfter = UnityEngine.Profiling.Profiler.GetMonoHeapSizeLong();
+            manager.ConfigureHudMeasurement(null, false);
+            capture.hudFile = "hud-feasibility.json";
+            File.WriteAllText(Path.Combine(report.DirectoryPath, capture.hudFile), JsonUtility.ToJson(new HudExport
+            {
+                frames = trace.Frames, hud = hud.Frames, events = hud.Events, requests = hud.Requests,
+                order = order, context = capture.environment.context, firstHudFrame = hud.FirstFrame,
+                blockSize = blockSize, transitionFrames = transitionFrames, eventTypeCapacity = ReplicatorHudMeasurement.EventTypeCapacity,
+                requestsPerBlock = HudRequestsPerBlock, requestInterval = HudRequestInterval, allocationProbe = probe,
+                stopwatchFrequency = System.Diagnostics.Stopwatch.Frequency, blockWallSeconds = wallSeconds,
+                managedUsedBefore = usedBefore, managedUsedAfter = usedAfter, managedHeapBefore = heapBefore, managedHeapAfter = heapAfter
             }));
         }
 
@@ -800,6 +946,7 @@ public sealed class GeodesicPerformanceBenchmarkTests
         {
             if (startup == null || menuCleared) return;
             if (ProfilesVisibility && manager != null) manager.SetVisibilityBatchObserver(null);
+            if (ProfilesHud && manager != null) manager.ConfigureHudMeasurement(null, false);
             startup.ExitToMainMenu();
             menuCleared = true;
             Require((manager == null || (!manager.IsInitializedForSimulation && manager.GeodesicPassiveMovementCapture == null)) &&

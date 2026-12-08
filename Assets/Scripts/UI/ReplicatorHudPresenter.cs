@@ -19,6 +19,18 @@ public class ReplicatorHudPresenter
     private readonly int[] methanogenByLocomotion = new int[4];
     private readonly int[] methanotrophByLocomotion = new int[4];
 
+    private List<Replicator> statisticsPopulation;
+    private int statisticsFrame = -1;
+    private int statisticsCount;
+    internal bool ReuseFrameStatistics { get; set; }
+    internal ReplicatorHudMeasurement Measurement { get; set; }
+
+    internal void InvalidatePopulationStatistics()
+    {
+        statisticsFrame = -1;
+        statisticsPopulation = null;
+    }
+
     private GUIStyle hudStyle;
     private GUIStyle hudBackgroundStyle;
     private GUIStyle buttonStyle;
@@ -81,54 +93,12 @@ public class ReplicatorHudPresenter
 
         int totalAgents = agents.Count;
 
-        Array.Clear(totalByLocomotion, 0, totalByLocomotion.Length);
-        Array.Clear(chemosynthByLocomotion, 0, chemosynthByLocomotion.Length);
-        Array.Clear(hydrogenByLocomotion, 0, hydrogenByLocomotion.Length);
-        Array.Clear(photosynthByLocomotion, 0, photosynthByLocomotion.Length);
-        Array.Clear(saprotrophByLocomotion, 0, saprotrophByLocomotion.Length);
-        Array.Clear(predatorByLocomotion, 0, predatorByLocomotion.Length);
-        Array.Clear(fermentByLocomotion, 0, fermentByLocomotion.Length);
-        Array.Clear(methanogenByLocomotion, 0, methanogenByLocomotion.Length);
-        Array.Clear(methanotrophByLocomotion, 0, methanotrophByLocomotion.Length);
-
-        for (int i = 0; i < agents.Count; i++)
-        {
-            int locomotionIndex = Mathf.Clamp((int)agents[i].locomotion, 0, totalByLocomotion.Length - 1);
-            totalByLocomotion[locomotionIndex]++;
-
-            if (agents[i].metabolism == MetabolismType.Hydrogenotrophy)
-            {
-                hydrogenByLocomotion[locomotionIndex]++;
-            }
-            else if (agents[i].metabolism == MetabolismType.Photosynthesis)
-            {
-                photosynthByLocomotion[locomotionIndex]++;
-            }
-            else if (agents[i].metabolism == MetabolismType.Saprotrophy)
-            {
-                saprotrophByLocomotion[locomotionIndex]++;
-            }
-            else if (agents[i].metabolism == MetabolismType.Predation)
-            {
-                predatorByLocomotion[locomotionIndex]++;
-            }
-            else if (agents[i].metabolism == MetabolismType.Fermentation)
-            {
-                fermentByLocomotion[locomotionIndex]++;
-            }
-            else if (agents[i].metabolism == MetabolismType.Methanogenesis)
-            {
-                methanogenByLocomotion[locomotionIndex]++;
-            }
-            else if (agents[i].metabolism == MetabolismType.Methanotrophy)
-            {
-                methanotrophByLocomotion[locomotionIndex]++;
-            }
-            else
-            {
-                chemosynthByLocomotion[locomotionIndex]++;
-            }
-        }
+        var measurement = Measurement;
+        long statisticsStart = measurement != null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        bool recounted = PreparePopulationStatistics(agents, Time.frameCount);
+        measurement?.RecordStatistics(statisticsStart, recounted, totalAgents);
+        long formattingStart = measurement != null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        long formattingBytes = measurement?.ReadAllocatedBytes() ?? 0;
 
         PlanetGenerator hudGenerator = ResolveHudPlanetGenerator(planetResourceMap);
         bool geodesicWorld = hudGenerator != null && hudGenerator.CurrentGridType == PlanetGridType.GeodesicIcosphere;
@@ -196,6 +166,8 @@ public class ReplicatorHudPresenter
                 $"\n<color={m.color}>{m.label}:</color> {m.locomotion} ({percent:0.0}%)";
         }
 
+        measurement?.RecordFormatting(formattingStart, formattingBytes);
+        long layoutStart = measurement != null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         Matrix4x4 oldMatrix = GUI.matrix;
         GUI.matrix = Matrix4x4.Scale(new Vector3(guiScale, guiScale, 1f));
 
@@ -220,6 +192,8 @@ public class ReplicatorHudPresenter
         float atmosphereHeight = atmosphereTextHeight + (padding * 2f);
         float replicatorHeight = replicatorTextHeight + (padding * 2f);
 
+        measurement?.RecordLayout(layoutStart);
+        long controlsStart = measurement != null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         if (isPortrait)
         {
             DrawPortraitHud(
@@ -275,6 +249,88 @@ public class ReplicatorHudPresenter
         DrawMenu(scaledScreenWidth, scaledScreenHeight);
 
         GUI.matrix = oldMatrix;
+        measurement?.RecordControls(controlsStart);
+    }
+
+    internal bool PreparePopulationStatistics(List<Replicator> agents, int frame)
+    {
+        if (ReuseFrameStatistics && statisticsFrame == frame && ReferenceEquals(statisticsPopulation, agents)
+            && statisticsCount == agents.Count)
+            return false;
+
+        Array.Clear(totalByLocomotion, 0, totalByLocomotion.Length);
+        Array.Clear(chemosynthByLocomotion, 0, chemosynthByLocomotion.Length);
+        Array.Clear(hydrogenByLocomotion, 0, hydrogenByLocomotion.Length);
+        Array.Clear(photosynthByLocomotion, 0, photosynthByLocomotion.Length);
+        Array.Clear(saprotrophByLocomotion, 0, saprotrophByLocomotion.Length);
+        Array.Clear(predatorByLocomotion, 0, predatorByLocomotion.Length);
+        Array.Clear(fermentByLocomotion, 0, fermentByLocomotion.Length);
+        Array.Clear(methanogenByLocomotion, 0, methanogenByLocomotion.Length);
+        Array.Clear(methanotrophByLocomotion, 0, methanotrophByLocomotion.Length);
+
+        for (int i = 0; i < agents.Count; i++)
+        {
+            int locomotionIndex = Mathf.Clamp((int)agents[i].locomotion, 0, totalByLocomotion.Length - 1);
+            totalByLocomotion[locomotionIndex]++;
+
+            if (agents[i].metabolism == MetabolismType.Hydrogenotrophy)
+            {
+                hydrogenByLocomotion[locomotionIndex]++;
+            }
+            else if (agents[i].metabolism == MetabolismType.Photosynthesis)
+            {
+                photosynthByLocomotion[locomotionIndex]++;
+            }
+            else if (agents[i].metabolism == MetabolismType.Saprotrophy)
+            {
+                saprotrophByLocomotion[locomotionIndex]++;
+            }
+            else if (agents[i].metabolism == MetabolismType.Predation)
+            {
+                predatorByLocomotion[locomotionIndex]++;
+            }
+            else if (agents[i].metabolism == MetabolismType.Fermentation)
+            {
+                fermentByLocomotion[locomotionIndex]++;
+            }
+            else if (agents[i].metabolism == MetabolismType.Methanogenesis)
+            {
+                methanogenByLocomotion[locomotionIndex]++;
+            }
+            else if (agents[i].metabolism == MetabolismType.Methanotrophy)
+            {
+                methanotrophByLocomotion[locomotionIndex]++;
+            }
+            else
+            {
+                chemosynthByLocomotion[locomotionIndex]++;
+            }
+        }
+
+        if (ReuseFrameStatistics)
+        {
+            statisticsPopulation = agents;
+            statisticsFrame = frame;
+            statisticsCount = agents.Count;
+        }
+        return true;
+    }
+
+    internal int PopulationStatistic(LocomotionType locomotion, MetabolismType? metabolism = null)
+    {
+        int[] counts = metabolism switch
+        {
+            null => totalByLocomotion,
+            MetabolismType.Hydrogenotrophy => hydrogenByLocomotion,
+            MetabolismType.Photosynthesis => photosynthByLocomotion,
+            MetabolismType.Saprotrophy => saprotrophByLocomotion,
+            MetabolismType.Predation => predatorByLocomotion,
+            MetabolismType.Fermentation => fermentByLocomotion,
+            MetabolismType.Methanogenesis => methanogenByLocomotion,
+            MetabolismType.Methanotrophy => methanotrophByLocomotion,
+            _ => chemosynthByLocomotion
+        };
+        return counts[(int)locomotion];
     }
 
     private void EnsureInitialized()

@@ -871,6 +871,25 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         Assert.That(optimized.ThermalWork.Evaluated, Is.EqualTo(reference.ThermalWork.Evaluated));
     }
 
+    [Test]
+    public void HudCensusLeavesSelectedOrganismAndLifecycleRandomStreamsUnchanged()
+    {
+        using var control = new Fixture(.1d, .1d, withVents: true);
+        using var trial = new Fixture(.1d, .1d, withVents: true);
+        control.AddVentAgent(control.WorldCellPosition(0, 1));
+        trial.AddVentAgent(trial.WorldCellPosition(0, 1));
+        var selectedBefore = trial.ReadSelectedGrowth();
+        var reference = new ReplicatorHudPresenter();
+        var candidate = new ReplicatorHudPresenter { ReuseFrameStatistics = true };
+
+        Assert.That(trial.PrepareHudCensus(reference, 42), Is.True);
+        Assert.That(trial.PrepareHudCensus(reference, 42), Is.True);
+        Assert.That(trial.PrepareHudCensus(candidate, 42), Is.True);
+        Assert.That(trial.PrepareHudCensus(candidate, 42), Is.False);
+        Assert.That(trial.ReadSelectedGrowth(), Is.EqualTo(selectedBefore));
+        Assert.That(trial.NextLifecycleRandomValues(), Is.EqualTo(control.NextLifecycleRandomValues()));
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly GameObject root;
@@ -906,6 +925,16 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         public GeodesicBiologyRuntime.MovementWork ActiveWork => runtime.MovementPerformance;
         public long ActiveCounter(string name) => (long)Get(runtime, name);
         public void Move(float dt) => Invoke(runtime, "RunGeodesicMovement", dt, agents, State);
+
+        public bool PrepareHudCensus(ReplicatorHudPresenter presenter, int frame) =>
+            presenter.PreparePopulationStatistics(agents, frame);
+
+        public GeodesicGrowthSnapshot ReadSelectedGrowth()
+        {
+            Assert.That(runtime.TryGetGrowthSnapshot(0, agents, State, true, .1f, .1f, 2f, 5, 1f, 1f / 30f,
+                out var snapshot), Is.True);
+            return snapshot;
+        }
 
         public void SetDefaultVisualGrowth() => runtime.SetVisualGrowthSettings(ReplicatorVisualGrowthSettings.Default);
 

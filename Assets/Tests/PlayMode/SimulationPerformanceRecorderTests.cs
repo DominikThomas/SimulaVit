@@ -183,17 +183,19 @@ public sealed class SimulationPerformanceRecorderTests
     public void OtherBenchmarkAxesPinReferenceVisualPreparation()
     {
         foreach (var axis in System.Enum.GetValues(typeof(GeodesicBenchmarkAxis)).Cast<GeodesicBenchmarkAxis>()
-            .Where(axis => axis != GeodesicBenchmarkAxis.VisualPreparation && axis != GeodesicBenchmarkAxis.VisibilityProfile))
+            .Where(axis => axis != GeodesicBenchmarkAxis.VisualPreparation && axis != GeodesicBenchmarkAxis.VisibilityProfile
+                && axis != GeodesicBenchmarkAxis.HudFeasibility))
         {
             var variants = GeodesicPerformanceBenchmarkTests.CaptureVariants(axis, detailed: false, includeSequential: true, repetition: 1);
             Assert.That(variants.Select(v => v.VisualPreparation), Is.All.EqualTo(VisualPreparationExecutionMode.ReferenceManaged), axis.ToString());
         }
     }
 
-    [Test]
-    public void VisibilityBenchmarkPinsOneBasicProductionVariant()
+    [TestCase((int)GeodesicBenchmarkAxis.VisibilityProfile)]
+    [TestCase((int)GeodesicBenchmarkAxis.HudFeasibility)]
+    public void RenderedDiagnosticsPinOneBasicProductionVariant(int axis)
     {
-        var variant = GeodesicPerformanceBenchmarkTests.CaptureVariants(GeodesicBenchmarkAxis.VisibilityProfile,
+        var variant = GeodesicPerformanceBenchmarkTests.CaptureVariants((GeodesicBenchmarkAxis)axis,
             detailed: true, includeSequential: true, repetition: 1).Single();
         Assert.That(variant.VisualPreparation, Is.EqualTo(VisualPreparationExecutionMode.OptimizedManaged));
         Assert.That(variant.PassiveMovement.Mode, Is.EqualTo(PassiveMovementExecutionMode.BurstParallel));
@@ -598,6 +600,53 @@ public sealed class SimulationPerformanceRecorderTests
             Assert.That(Time.maximumDeltaTime, Is.EqualTo(maximumDelta));
         }
         finally { Object.DestroyImmediate(go); }
+    }
+
+    [Test]
+    public void HudRequestScheduleBalancesCadenceAndParityAcrossReversedBlocks()
+    {
+        const int movementAndReactionCycle = 15;
+        string order = GeodesicPerformanceBenchmarkTests.HudRepeatabilityOrder.Replace(" ", "");
+        Assert.That(order, Is.EqualTo("BAABABBA"));
+        var parity = new int[2, 2];
+        for (int block = 0; block < order.Length; block++)
+        {
+            var offsets = Enumerable.Range(0, GeodesicPerformanceBenchmarkTests.HudRequestsPerBlock)
+                .Select(request => GeodesicPerformanceBenchmarkTests.HudRequestOffset(block, request)).ToArray();
+            Assert.That(offsets, Is.All.InRange(8, 257));
+            Assert.That(offsets.Select(offset => offset % movementAndReactionCycle).Distinct().Count(),
+                Is.EqualTo(movementAndReactionCycle));
+            parity[order[block] == 'A' ? 0 : 1, offsets[0] % 2]++;
+        }
+        Assert.That(parity.Cast<int>(), Is.All.EqualTo(2));
+    }
+
+    [Test]
+    public void HudMeasurementKeepsGuiEventOrderAndCompletesOnlyAtMatchingRepaint()
+    {
+        var sample = new ReplicatorHudMeasurement(10, 4, 2, 1, 1);
+        Assert.That(sample.TryRequest(11, 0), Is.True);
+        Assert.That(sample.BeginEvent(11, EventType.Layout, true), Is.True);
+        sample.RecordStateChange(TemperatureDisplayUnit.Kelvin);
+        sample.RecordStatistics(System.Diagnostics.Stopwatch.GetTimestamp(), true, 12);
+        sample.EndEvent(TemperatureDisplayUnit.Kelvin);
+        Assert.That(sample.Requests[0].repaintAt, Is.Zero);
+        Assert.That(sample.BeginEvent(11, EventType.MouseDown, true), Is.False);
+        sample.EndEvent(TemperatureDisplayUnit.Kelvin);
+        Assert.That(sample.BeginEvent(11, EventType.Repaint, true), Is.False);
+        sample.RecordStatistics(System.Diagnostics.Stopwatch.GetTimestamp(), false, 12);
+        sample.EndEvent(TemperatureDisplayUnit.Kelvin);
+        Assert.That(sample.Requests[0].processedFrame, Is.EqualTo(11));
+        Assert.That(sample.Requests[0].repaintFrame, Is.EqualTo(11));
+        Assert.That(sample.Requests[0].repaintAt, Is.GreaterThanOrEqualTo(sample.Requests[0].changedAt));
+        Assert.That(sample.Frames[1].candidateEvents, Is.EqualTo(3));
+        Assert.That(sample.Frames[1].recounts, Is.EqualTo(1));
+        Assert.That(sample.Frames[1].visits, Is.EqualTo(12));
+        sample.RecordCompletedCollections(11, 1);
+        sample.RecordCompletedCollections(9, 1);
+        Assert.That(sample.Frames[1].managedCollections, Is.EqualTo(1));
+        Assert.That(sample.Frames[0].managedCollections, Is.Zero);
+        Assert.That(sample.Events[ReplicatorHudMeasurement.EventTypeCapacity + (int)EventType.Repaint].count, Is.EqualTo(1));
     }
 
     [Test]

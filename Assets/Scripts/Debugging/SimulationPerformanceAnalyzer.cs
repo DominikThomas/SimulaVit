@@ -124,7 +124,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
     {
         public int frame, steps, mode;
         public bool mainAvailable, gcAvailable;
-        public double wallMs, mainMs, visualMs, rendererMs, simulationMs, activeMs, lifecycleMs, reactionMs, environmentMs;
+        public double wallMs, mainMs, visualMs, rendererMs, simulationMs, activeMs, lifecycleMs, reactionMs, environmentMs, hudMs;
         public double age, simulatedSeconds, thermalSeconds;
         public long gcBytes, passive, amoeboid, flagellar, anchored, integrations, births, deaths, searches, captures;
         public long chemistry, transport, optimized, considered, records, batches, horizontalDue, horizontalProcessed, burstBatches, horizontalFallbacks;
@@ -313,7 +313,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
             gcAvailable = gc, gcBytes = gc ? gcRecorder.LastValue : 0L,
             visualMs = frameMarkers[1], rendererMs = frameMarkers[45], activeMs = frameMarkers[9],
             simulationMs = frameMarkers[0] + frameMarkers[3] + frameMarkers[4],
-            lifecycleMs = frameMarkers[7], reactionMs = frameMarkers[5], environmentMs = frameMarkers[3] + frameMarkers[4],
+            lifecycleMs = frameMarkers[7], reactionMs = frameMarkers[5], environmentMs = frameMarkers[3] + frameMarkers[4], hudMs = frameMarkers[23],
             age = pending.AbsoluteSimulatedSeconds, simulatedSeconds = pending.SimulatedSeconds,
             thermalSeconds = pending.ThermalSeconds, chemistry = pending.ChemistryTicks, transport = pending.TransportTicks,
             passive = m.PassiveSteps, amoeboid = m.AmoeboidSteps, flagellar = m.FlagellarSteps, anchored = m.AnchoredSteps,

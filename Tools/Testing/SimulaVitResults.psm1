@@ -81,18 +81,21 @@ function Read-SimulaVitCampaign([string]$Directory) {
         $profile = $result.axis -ceq 'LifecycleProfile'
         $visibility = $result.axis -ceq 'VisibilityProfile'
         $tail = $result.axis -ceq 'VisualTailGuard'
+        $hud = $result.axis -ceq 'HudFeasibility'
         $result.expectedCaptures = $manifest['expectedCaptures']
         $result.completedCaptures = @($manifest.captures | Where-Object { $_.status -eq 'completed' -and $_.cleanup -eq 'completed' }).Count
         $result.issue = $manifest['failure']
         $missing = @($manifest.captures | Where-Object { $_.status -eq 'completed' } | ForEach-Object {
-            foreach ($file in $_.csvFile, $_.configFile) {
+            $required = @($_.csvFile, $_.configFile)
+            if ($hud) { $required += $_['hudFile'] }
+            foreach ($file in $required) {
                 if (!$file -or !(Test-Path -LiteralPath (Join-Path $Directory $file) -PathType Leaf)) { $file }
             }
         })
         $result.captures = @($manifest.captures | ForEach-Object { [pscustomobject]$_ } | Select-Object workload, recordingLevel, backend, radialPose, activeMovement, visualPreparation, visualPreparationActualMode, status, failure, cleanup, completeWindows,
             firstMeasuredWindow, lastMeasuredWindow, firstQualifiedWindow, lastQualifiedWindow, elapsedRealSeconds,
-            csvFile, configFile, frameTraceFile, visibilityFile, environment, renderedCameraFrames, startupFilesPreserved)
-        $pairs = @(if ((!$profile -and !$tail -and !$visibility) -or (Test-Path -LiteralPath $pairPath)) {
+            csvFile, configFile, frameTraceFile, visibilityFile, hudFile, environment, renderedCameraFrames, startupFilesPreserved)
+        $pairs = @(if ((!$profile -and !$tail -and !$visibility -and !$hud) -or (Test-Path -LiteralPath $pairPath)) {
             $rows = @(Import-Csv -LiteralPath $pairPath)
             if ($result.context -and @($rows | Where-Object { $_.benchmark_context -cne $result.context }).Count) {
                 throw 'Paired comparison rows do not match the campaign execution context.'
@@ -183,6 +186,15 @@ function Read-SimulaVitCampaign([string]$Directory) {
                 $capture['lastQualifiedWindow'] -ge ($capture['firstQualifiedWindow'] + 2) -and
                 $capture['lastQualifiedWindow'] -le $capture['lastMeasuredWindow'] -and
                 ($result.profileMetrics['lifecycle_thermal_evaluated'] -gt 0 -or $result.profileMetrics['lifecycle_benchmark_evaluated'] -gt 0)
+        } elseif ($hud) {
+            $capture = $manifest.captures | Select-Object -First 1
+            $result.pairedCsv = $null
+            $capture -and $manifest['expectedPairs'] -eq 0 -and $pairs.Count -eq 0 -and $result.expectedCaptures -eq 1 -and
+                $result.entry -ceq 'RunP4a_Hud' -and $result.environment -ceq 'Rendered' -and
+                $result.timestepPolicy -ceq 'RenderedFrameCapped' -and $result.context -cin 'Editor PlayMode', 'Windows test Player' -and
+                $capture['environment']['context'] -ceq $result.context -and $capture['renderedCameraFrames'] -ge 2000 -and
+                $capture['startupFilesPreserved'] -eq $true -and $capture['visualPreparationActualMode'] -ceq 'OptimizedManaged' -and
+                $capture['hudFile']
         } elseif ($tail) {
             $capture = $manifest.captures | Select-Object -First 1
             $result.pairedCsv = $null
