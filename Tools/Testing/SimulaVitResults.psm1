@@ -78,7 +78,8 @@ function Read-SimulaVitCampaign([string]$Directory) {
         $result.context = $manifest['context']
         $result.timestepPolicy = $manifest['timestepPolicy'] ?? 'RenderedFrameCapped'
         $result.axis = $manifest['optimizationAxis']
-        $profile = $result.axis -ceq 'LifecycleProfile'
+        $production = $result.axis -ceq 'ProductionBaseline'
+        $profile = $result.axis -ceq 'LifecycleProfile' -or $production
         $visibility = $result.axis -ceq 'VisibilityProfile'
         $tail = $result.axis -ceq 'VisualTailGuard'
         $hud = $result.axis -ceq 'HudFeasibility'
@@ -90,6 +91,7 @@ function Read-SimulaVitCampaign([string]$Directory) {
             $required = @($_.csvFile, $_.configFile)
             if ($hud) { $required += $_['hudFile'] }
             if ($suspendedMixing) { $required += $_['suspendedCheckpointFile'] }
+            if ($production -and $result.environment -ceq 'Headless') { $required += $_['suspendedCheckpointFile'] }
             foreach ($file in $required) {
                 if (!$file -or !(Test-Path -LiteralPath (Join-Path $Directory $file) -PathType Leaf)) { $file }
             }
@@ -97,7 +99,8 @@ function Read-SimulaVitCampaign([string]$Directory) {
         $result.captures = @($manifest.captures | ForEach-Object { [pscustomobject]$_ } | Select-Object workload, recordingLevel, backend, radialPose, activeMovement, visualPreparation, visualPreparationActualMode, status, failure, cleanup, completeWindows,
             firstMeasuredWindow, lastMeasuredWindow, firstQualifiedWindow, lastQualifiedWindow, elapsedRealSeconds,
             csvFile, configFile, frameTraceFile, visibilityFile, hudFile, suspendedMixing, suspendedCheckpointFile,
-            environment, renderedCameraFrames, startupFilesPreserved)
+            environment, renderedCameraFrames, startupFilesPreserved, hudPopulationStatistics,
+            managedUsedBeforeWarmup, managedUsedAfterMeasurement, managedUsedAfterCleanup, resourceRuntimeBytes, transportCacheBytes)
         $pairs = @(if ((!$profile -and !$tail -and !$visibility -and !$hud) -or (Test-Path -LiteralPath $pairPath)) {
             $rows = @(Import-Csv -LiteralPath $pairPath)
             if ($result.context -and @($rows | Where-Object { $_.benchmark_context -cne $result.context }).Count) {
@@ -116,7 +119,7 @@ function Read-SimulaVitCampaign([string]$Directory) {
             $capture = $manifest.captures | Select-Object -First 1
             $result.profileMetrics = [ordered]@{}
             foreach ($metric in $(if ($capture) { $capture['qualifiedMetrics'] })) {
-                if ($metric.name -match '^(GeodesicBiology\.Lifecycle\.|lifecycle_|population_|simulation_ms_|simulated_seconds$|steps$|.*_avg$|active_(reference_slots|optimized_slots)$|predation_|chemistry_ticks$|end_(thermal|transport)|passive_horizontal_.*batches$)' -or
+                if ($production -or $metric.name -match '^(GeodesicBiology\.Lifecycle\.|lifecycle_|population_|simulation_ms_|simulated_seconds$|steps$|.*_avg$|active_(reference_slots|optimized_slots)$|predation_|chemistry_ticks$|end_(thermal|transport)|passive_horizontal_.*batches$)' -or
                     ($visibility -and $metric.name -match '^(Replicator|replicator_|fps$|actual_speed$|frame_|frames$|real_seconds$)')) {
                     $result.profileMetrics[$metric.name] = $metric.value
                 }
@@ -166,10 +169,13 @@ function Read-SimulaVitCampaign([string]$Directory) {
         }
         $expectedPairs = if ($profile -or $visibility) {
             $headlessProfile = $result.environment -ceq 'Headless' -and $result.timestepPolicy -ceq 'FixedStep1Over30' -and
-                $result.entry -clike 'RunP3b_Profile_*'
+                ($result.entry -clike 'RunP3b_Profile_*' -or ($production -and $result.entry -ceq 'RunFinalFast' -and
+                    $manifest['framesPerWindow'] -eq 60 -and $capture['framesPerWindow'] -eq 60))
             $renderedProfile = $capture -and $capture['environment'] -and
                 $result.environment -ceq 'Rendered' -and $result.timestepPolicy -ceq 'RenderedFrameCapped' -and
-                ($result.entry -clike 'RunP3b_Rendered_*' -or ($visibility -and $result.entry -ceq 'RunP6b_Visibility')) -and
+                ($result.entry -clike 'RunP3b_Rendered_*' -or ($visibility -and $result.entry -ceq 'RunP6b_Visibility') -or
+                    ($production -and $result.entry -ceq 'RunFinalD2' -and $capture['hudPopulationStatistics'] -ceq 'SameFrameSnapshot' -and
+                        $capture['visualPreparationActualMode'] -ceq 'OptimizedManaged')) -and
                 $result.context -cin 'Editor PlayMode', 'Windows test Player' -and
                 $capture['measurementEnvironment'] -ceq $result.environment -and $capture['timestepPolicy'] -ceq $result.timestepPolicy -and
                 $capture['environment']['context'] -ceq $result.context -and $capture['renderedCameraFrames'] -gt 0 -and
@@ -188,6 +194,7 @@ function Read-SimulaVitCampaign([string]$Directory) {
             }
             $capture -and $visibilityValid -and $manifest['expectedPairs'] -eq 0 -and $pairs.Count -eq 0 -and $result.expectedCaptures -eq 1 -and
                 ($headlessProfile -or $renderedProfile) -and
+                (!$production -or ($capture['recordingLevel'] -ceq 'Basic' -and $capture['suspendedMixing'] -ceq 'ReferenceManaged')) -and
                 $capture['startupFilesPreserved'] -eq $true -and $capture['firstMeasuredWindow'] -gt 0 -and
                 $capture['firstQualifiedWindow'] -ge $capture['firstMeasuredWindow'] -and
                 $capture['lastQualifiedWindow'] -ge ($capture['firstQualifiedWindow'] + 2) -and

@@ -17,7 +17,8 @@ internal enum GeodesicBenchmarkAxis
     VisualTailGuard,
     VisibilityProfile,
     HudFeasibility,
-    SuspendedMixing
+    SuspendedMixing,
+    ProductionBaseline
 }
 
 internal sealed class GeodesicBenchmarkReport
@@ -30,6 +31,9 @@ internal sealed class GeodesicBenchmarkReport
         public string visualPreparation, visualPreparationActualMode;
         public string frameTraceFile, visibilityFile, hudFile;
         public string suspendedMixing, suspendedCheckpointFile;
+        public string hudPopulationStatistics;
+        public long managedUsedBeforeWarmup, managedUsedAfterMeasurement, managedUsedAfterCleanup;
+        public long resourceRuntimeBytes, transportCacheBytes;
         public string measurementEnvironment, timestepPolicy;
         public int framesPerWindow, renderedCameraFrames;
         public int organismMeshVertices, organismMeshIndices;
@@ -71,7 +75,7 @@ internal sealed class GeodesicBenchmarkReport
     private readonly GeodesicBenchmarkAxis axis;
     private bool ComparesRadialPose => axis == GeodesicBenchmarkAxis.PassiveRadialPose;
     private bool ComparesActive => axis == GeodesicBenchmarkAxis.ActiveMovement;
-    private bool ProfilesLifecycle => axis == GeodesicBenchmarkAxis.LifecycleProfile;
+    private bool ProfilesLifecycle => axis is GeodesicBenchmarkAxis.LifecycleProfile or GeodesicBenchmarkAxis.ProductionBaseline;
     private bool GuardsTail => axis == GeodesicBenchmarkAxis.VisualTailGuard;
     private bool ProfilesVisibility => axis == GeodesicBenchmarkAxis.VisibilityProfile;
     private bool ProfilesVisualSync => axis == GeodesicBenchmarkAxis.VisualProfile;

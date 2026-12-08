@@ -6,6 +6,14 @@ The [local launcher](AUTOMATED_LOCAL_TESTING.md) selects the same explicit metho
 
 The December 4 local A10000 Basic screen qualified in both the headless Editor and the graphical Windows test Player. Radial/pose CPU fell 46.06% and 46.11%, respectively. Whole-step CPU fell 8.97% and 7.27%. The headless pair matched exact step and recorded work counts. The Player pair qualified under the rendered age and ecology rules. [Local validation evidence](AUTOMATED_LOCAL_TESTING.md#local-validation--2026-12-04)
 
+## Final production baselines
+
+`RunFinalD2` captures one early D2 33000 Basic world at 1×, seed 283, with the ordinary adaptive capped scheduler and fixed benchmark camera. It explicitly applies the production execution modes, including Optimized Managed visual preparation and the same-frame HUD snapshot throughout warmup and measurement. It retains the early D2 qualification counters and records the existing camera callbacks and batch submission counts. Basic exports individual-window P95 values. Their largest value is the highest window P95. A pooled P95 requires raw frame samples.
+
+`RunFinalFast` captures one Basic D2 1100 world with the archived P5 reference workload. It uses seed 283, fixed 1/30 s steps, ten steps per Unity frame, 60-frame windows and the original warmup, measurement and alignment rules. Its Reference Managed suspended mixing runs over the same D2 environmental geometry. The existing mineral checkpoints check conservation and are also part of the archived reference's wall time. Report its throughput as simulated seconds per headless wall second.
+
+Use the qualified windows for baseline metrics. Frame-weight window marker averages before dividing by authoritative steps, simulated seconds or due ticks. Derive thermal tick counts from the change in integrated thermal time over a window span and its 2 s cadence. Transport publishes on its separate 5 s cadence. The final report carries full qualified results and common-age historical comparisons. [Final verification](GEODESIC_PERFORMANCE_INTEGRATION_READINESS.md) · [Launcher and interactive Editor instructions](AUTOMATED_LOCAL_TESTING.md#final-production-baselines)
+
 ## P3b headless lifecycle baselines
 
 The December 4 A10000 and D2 33000 single-capture entries qualified in Null-device Editor PlayMode at the fixed 1/30-second step. The archived C10000 Detailed ReferenceManaged capture supplies the active-heavy comparison. All three use seed 283 and the accepted production optimization stack.

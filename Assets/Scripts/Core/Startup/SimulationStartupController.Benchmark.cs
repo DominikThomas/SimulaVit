@@ -9,12 +9,19 @@ public partial class SimulationStartupController
     private string benchmarkEnvironment, benchmarkTimestepPolicy;
     private int benchmarkFramesPerWindow;
     private bool benchmarkVisualProfile, benchmarkIncludeWork;
+    private SimulationStartupConfig previousConfig;
+    private SimulationStartupProfiles.ExperimentSettings previousExperiments;
+    private string previousProfileName, previousProfileBaseline;
+    private bool previousProfileModified;
 
     internal bool HasEnteredStartupMenu => hasEnteredStartupMenu;
     internal bool GenerationFailed => generationFailed;
     internal SimulationPerformanceAnalyzer PerformanceAnalyzer => performanceAnalyzer;
     internal SimulationStartupConfig SceneStartupDefaults => defaults.Clone();
     internal string BenchmarkStartupSavePath => SavedStartupConfigPath;
+    internal SimulationStartupProfiles.ExperimentSettings StartupExperiments =>
+        new(detailedGeodesicProfiling, lifecycleThermalSampling, lifecycleThermalExecution, passiveMovement,
+            passiveRadialPose, activeMovement, visualPreparation);
 
     internal SimulationStartupConfig ResolveBenchmarkConfiguration(SimulationStartupConfig configuration)
     {
@@ -31,6 +38,11 @@ public partial class SimulationStartupController
             throw new InvalidOperationException("Benchmark startup requires a fresh startup menu.");
 
         benchmarkActive = true;
+        previousConfig = currentConfig;
+        previousExperiments = StartupExperiments;
+        previousProfileName = sourceProfileName;
+        previousProfileBaseline = profileBaseline;
+        previousProfileModified = profileModified;
         previousAutoSave = saveStartupConfigOnStart;
         previousAgentRendering = replicatorManager.enableRendering;
         previousSimulationHud = replicatorManager.showSimulationHud;
@@ -48,6 +60,14 @@ public partial class SimulationStartupController
         }
         SetProfileBaseline(profileName, profile);
         ApplyLoadedStartupConfig(configuration.Clone());
+        ApplyBenchmarkExperiments(experiments);
+        captureOutputDirectory = outputDirectory;
+        captureOutputStem = outputStem;
+        StartSimulation();
+    }
+
+    private void ApplyBenchmarkExperiments(SimulationStartupProfiles.ExperimentSettings experiments)
+    {
         detailedGeodesicProfiling = experiments.detailedGeodesicProfiling;
         lifecycleThermalSampling = experiments.ThermalMode;
         lifecycleThermalExecution = experiments.ThermalExecutionMode;
@@ -55,9 +75,6 @@ public partial class SimulationStartupController
         passiveRadialPose = experiments.PassiveRadialPose;
         activeMovement = experiments.ActiveMovement;
         visualPreparation = experiments.VisualPreparation;
-        captureOutputDirectory = outputDirectory;
-        captureOutputStem = outputStem;
-        StartSimulation();
     }
 
     private void RestoreBenchmarkSettings()
@@ -71,6 +88,14 @@ public partial class SimulationStartupController
             replicatorManager.showSimulationHud = previousSimulationHud;
         }
         if (simulationPipeline != null) simulationPipeline.UseBenchmarkFixedStep = false;
+        currentConfig = previousConfig;
+        if (currentConfig != null) ventVisualizer?.ApplyStartupVisualSettings(currentConfig);
+        ApplyBenchmarkExperiments(previousExperiments);
+        sourceProfileName = previousProfileName;
+        profileBaseline = previousProfileBaseline;
+        profileModified = previousProfileModified;
+        previousConfig = null;
+        previousProfileName = previousProfileBaseline = null;
         benchmarkEnvironment = benchmarkTimestepPolicy = captureOutputDirectory = captureOutputStem = null;
         benchmarkFramesPerWindow = 0;
         benchmarkVisualProfile = benchmarkIncludeWork = false;

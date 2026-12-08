@@ -448,7 +448,11 @@ public sealed class GeodesicOceanResourceField : MonoBehaviour
             && organicC == 0f;
     }
 
-    public void ClearField() => ClearField(true);
+    public void ClearField()
+    {
+        CacheSuspendedNodeValues = false;
+        ClearField(true);
+    }
     private void ClearField(bool countClear)
     {
         suspendedLinkTransfers = suspendedNodeScratch = null;

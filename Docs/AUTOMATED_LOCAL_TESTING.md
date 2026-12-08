@@ -36,6 +36,17 @@ The scene, camera pose, presentation and frame-dependent validity checks continu
 
 Headless mode requires Unity's `Null` graphics device. It disables the camera, orbit controls, agent draw submissions, music and simulation HUD. It also disables the scene's ocean tint presenters, vent VFX visibility updates, underwater camera effects, speed display and cell inspection after world initialization. Terrain, collider and river generation share data with physical geometry and caches. The runner retains their normal initialization, as well as ocean-layer construction, vent sources, thermal fields, sun motion and the usual generation and cleanup paths. Some presentation objects and CPU meshes are still composed during startup. The scene's GPU camera pipeline and agent draw calls are bypassed. The benchmark does not change Geodesic RNG streams, biology or the accepted execution modes.
 
+## Final production baselines
+
+```powershell
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Benchmark RunFinalD2 -Environment Rendered -UseWindowsPlayer -TimeoutSeconds 1600
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Benchmark RunFinalFast -Environment Headless -TimeoutSeconds 600
+```
+
+Both entries remain explicit and produce one capture with zero pairs. For interactive graphical **Editor PlayMode**, select `GeodesicPerformanceBenchmarkTests.RunFinalD2` and click **Run Selected**. Keep the Game View visible at a fixed size, the application focused and Deep Profiling off. The test checks the graphics device, instancing, camera rendering, submission and stable environment. The graphical Windows test Player uses Direct3D 11 and 1024×768. The Editor records its actual device and Game View size. Keep Editor and Player results in separate contexts. [Workload and aggregation rules](GEODESIC_PERFORMANCE_BENCHMARKS.md#final-production-baselines)
+
+Use the unfiltered `EditMode` and `PlayMode` commands for ordinary regression. Explicit cases remain listed in NUnit XML as unselected. The [final verification report](GEODESIC_PERFORMANCE_INTEGRATION_READINESS.md) records the current full-suite results and expected river failure signature.
+
 ## Comparable work
 
 The normal scheduler changes both authoritative delta and the simulated time separating environmental updates when frame timing changes. Headless mode selects the ordinary step cap as an explicit timestep. `ReplicatorManager.Update` invokes the production pipeline once each Unity frame, with the selected multiplier's steps in the same order. Unity continues running its regular component updates. Resource transport and surface temperature use their usual absolute-clock cursors, tick intervals and backlog rules. The production pipeline owns founder scheduling, movement accumulators and biology ordering. The recorder measures elapsed wall time independently of these steps.

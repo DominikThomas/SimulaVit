@@ -184,6 +184,7 @@ public sealed class GeodesicEnvironmentalCpuParityTests
             TestContext.WriteLine(FormattableString.Invariant(
                 $"After 8 ticks: iron residual={candidate.IronTotal - iron:R}, sulfur residual={candidate.SulfurTotal - sulfur:R}"));
             candidate.Resources.ClearField();
+            Assert.That(candidate.Resources.CacheSuspendedNodeValues, Is.False);
             Assert.That(Get(candidate.Resources, "suspendedNodeScratch"), Is.Null);
             Assert.That(Get(candidate.Resources, "suspendedLinkTransfers"), Is.Null);
             Assert.That(candidate.Resources.TransportCacheMemoryBytes, Is.Zero);

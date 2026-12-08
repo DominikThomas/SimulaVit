@@ -359,7 +359,7 @@ internal static class GeodesicBenchmarkMeasurements
             Metrics["simulation_ms_per_step"] = Ratio(Total("simulation_cpu_ms_per_step", row => row.Steps), Steps);
             Metrics["simulation_ms_per_simulated_second"] = Ratio(Total("simulation_cpu_ms_per_step", row => row.Steps), Simulated);
             foreach (string column in new[] { "ReplicatorManager.VisualSync_avg_ms", "ReplicatorRenderSystem.RenderAgents_avg_ms",
-                "rendering_visual_sync_avg_ms", "ReplicatorManager.Telemetry_avg_ms", "SimulationPerformanceAnalyzer.Sample_avg_ms",
+                "rendering_visual_sync_avg_ms", "ReplicatorManager.Telemetry_avg_ms", "ReplicatorManager.Hud_avg_ms", "SimulationPerformanceAnalyzer.Sample_avg_ms",
                 "GeodesicOceanFe2Visual.Update_avg_ms", "GeodesicOceanSedimentVisual.Update_avg_ms", "VentVisualizer.LateUpdate_avg_ms" })
                 Metrics[column] = Mean(column, row => row.Frames);
             foreach (string column in rows[0].Columns.Where(column => column.StartsWith("replicator_", StringComparison.Ordinal)))
