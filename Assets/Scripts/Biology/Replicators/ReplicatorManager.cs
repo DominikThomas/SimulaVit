@@ -916,6 +916,7 @@ public class ReplicatorManager : MonoBehaviour
         PassiveRadialPoseExecutionMode passiveRadialPose = GeodesicBiologyRuntime.DefaultPassiveRadialPoseMode,
         ActiveMovementExecutionMode activeMovement = ActiveMovementExecutionMode.ReferenceManaged)
     {
+        ResetHudMeasurement();
         ResolvePlanetResourceMapReference();
         geodesicBiology?.ReleasePassiveMovementStorage();
         geodesicBiology = null;
@@ -1066,6 +1067,7 @@ public class ReplicatorManager : MonoBehaviour
 
     public void DeinitializeForStartupMenu()
     {
+        ResetHudMeasurement();
         isInitialized = false;
         geodesicBiology?.Clear();
         geodesicBiology = null;
@@ -1307,6 +1309,9 @@ public class ReplicatorManager : MonoBehaviour
         hudPresenter.ReuseFrameStatistics = reuseStatistics;
         hudPresenter.InvalidatePopulationStatistics();
     }
+
+    internal void ResetHudMeasurement() =>
+        ConfigureHudMeasurement(null, ReplicatorHudPresenter.DefaultReuseFrameStatistics);
 
     void OnGUI()
     {

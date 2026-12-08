@@ -126,7 +126,7 @@ Run **RunP4a_Hud** with **Run Selected** in interactive graphical Editor PlayMod
 .\Tools\Testing\Run-SimulaVitTests.ps1 -Benchmark RunP4a_Hud -Environment Rendered -UseWindowsPlayer -TimeoutSeconds 1250
 ```
 
-The compact summary verifies capture and cleanup. The current entry runs the Phase B reverse-order blocks and uses 15 temperature-unit requests per block. A premeasurement 1 MiB allocation probes the available counters. The single-world blocks, diagnostic hooks and synthetic requests are session-only. The raw `hud-feasibility.json` carries individual-frame evidence and the application-side response timestamps. See the [P4a feasibility protocol](GeodesicHudResponsivenessFeasibility.md) for qualification and metric definitions.
+The compact summary verifies capture and cleanup. The current entry waits for the Phase C workload gate, then runs the reverse-order blocks with 15 temperature-unit requests per block. After age 315, the start requires 90 consecutive frames with 4,800–7,000 flagellars. Warmup ends unqualified beyond age 470 or at 900 wall seconds, and timed blocks have a separate 180-second ceiling. A premeasurement 1 MiB allocation probes the available counters. The single-world blocks, diagnostic hooks and synthetic requests are session-only. Reference is pinned for warmup and each A block, and snapshot for each B block. Cleanup restores the ordinary snapshot default and detaches HUD measurement. The raw `hud-feasibility.json` carries individual-frame evidence and the application-side response timestamps. See the [P4a feasibility protocol](GeodesicHudResponsivenessFeasibility.md) for qualification and metric definitions.
 
 ## P6b single rendered visibility diagnostic
 

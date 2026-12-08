@@ -602,6 +602,18 @@ public sealed class SimulationPerformanceRecorderTests
         finally { Object.DestroyImmediate(go); }
     }
 
+    [TestCase(314.99, 5000, 0)]
+    [TestCase(315, 4800, 90)]
+    [TestCase(350, 4799, 0)]
+    [TestCase(410, 4500, 0)]
+    [TestCase(430, 7000, 90)]
+    [TestCase(430, 7001, 0)]
+    [TestCase(470.01, 5000, 0)]
+    public void HudWarmupStreakRequiresTheActiveBandAtEveryFrame(double age, double flagellars, int expected)
+    {
+        Assert.That(GeodesicPerformanceBenchmarkTests.AdvanceHudWarmupStreak(89, age, flagellars), Is.EqualTo(expected));
+    }
+
     [Test]
     public void HudRequestScheduleBalancesCadenceAndParityAcrossReversedBlocks()
     {

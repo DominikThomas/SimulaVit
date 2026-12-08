@@ -22,7 +22,8 @@ public class ReplicatorHudPresenter
     private List<Replicator> statisticsPopulation;
     private int statisticsFrame = -1;
     private int statisticsCount;
-    internal bool ReuseFrameStatistics { get; set; }
+    internal const bool DefaultReuseFrameStatistics = true;
+    internal bool ReuseFrameStatistics { get; set; } = DefaultReuseFrameStatistics;
     internal ReplicatorHudMeasurement Measurement { get; set; }
 
     internal void InvalidatePopulationStatistics()

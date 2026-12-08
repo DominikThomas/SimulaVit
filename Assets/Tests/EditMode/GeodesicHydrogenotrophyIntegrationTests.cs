@@ -879,7 +879,7 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         control.AddVentAgent(control.WorldCellPosition(0, 1));
         trial.AddVentAgent(trial.WorldCellPosition(0, 1));
         var selectedBefore = trial.ReadSelectedGrowth();
-        var reference = new ReplicatorHudPresenter();
+        var reference = new ReplicatorHudPresenter { ReuseFrameStatistics = false };
         var candidate = new ReplicatorHudPresenter { ReuseFrameStatistics = true };
 
         Assert.That(trial.PrepareHudCensus(reference, 42), Is.True);

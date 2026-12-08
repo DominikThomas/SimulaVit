@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 public sealed class ReplicatorHudPreparationTests
 {
@@ -17,8 +18,8 @@ public sealed class ReplicatorHudPreparationTests
             for (int copy = 0; copy <= (int)metabolism + (int)locomotion; copy++)
                 agents.Add(Agent(metabolism, locomotion));
 
-        var reference = new ReplicatorHudPresenter();
-        var candidate = new ReplicatorHudPresenter { ReuseFrameStatistics = true };
+        var reference = new ReplicatorHudPresenter { ReuseFrameStatistics = false };
+        var candidate = new ReplicatorHudPresenter();
         var rng = UnityEngine.Random.state;
         foreach (var guiEvent in new[] { EventType.Layout, EventType.MouseDown, EventType.Repaint })
         {
@@ -94,7 +95,6 @@ public sealed class ReplicatorHudPreparationTests
         {
             var manager = root.AddComponent<ReplicatorManager>();
             manager.enableRendering = false;
-            manager.ConfigureHudMeasurement(null, true);
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
             var agents = (List<Replicator>)typeof(ReplicatorManager).GetField("agents", flags).GetValue(manager);
             var presenter = (ReplicatorHudPresenter)typeof(ReplicatorManager).GetField("hudPresenter", flags).GetValue(manager);
@@ -116,6 +116,58 @@ public sealed class ReplicatorHudPreparationTests
             Assert.That(presenter.PreparePopulationStatistics(agents, 10), Is.True);
             Assert.That(presenter.PopulationStatistic(LocomotionType.PassiveDrift), Is.Zero);
             Assert.That(presenter.PopulationStatistic(LocomotionType.Flagellum, MetabolismType.Fermentation), Is.EqualTo(1));
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(root);
+        }
+    }
+
+    [Test]
+    public void WorldInitializationAndMenuResetRestoreProductionHudMode()
+    {
+        var root = new GameObject("HUD mode lifecycle fixture");
+        root.SetActive(false);
+        try
+        {
+            var manager = root.AddComponent<ReplicatorManager>();
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var presenter = (ReplicatorHudPresenter)typeof(ReplicatorManager).GetField("hudPresenter", flags).GetValue(manager);
+            var agents = new List<Replicator>();
+            var measurement = new ReplicatorHudMeasurement(10, 4, 2, 1, 1);
+
+            Assert.That(presenter.ReuseFrameStatistics, Is.True);
+            Assert.That(presenter.Measurement, Is.Null);
+            Assert.That(presenter.PreparePopulationStatistics(agents, 10), Is.True);
+            Assert.That(presenter.PreparePopulationStatistics(agents, 10), Is.False);
+
+            manager.ConfigureHudMeasurement(measurement, reuseStatistics: false);
+            Assert.That(presenter.Measurement, Is.SameAs(measurement));
+            Assert.That(presenter.PreparePopulationStatistics(agents, 10), Is.True);
+            Assert.That(presenter.PreparePopulationStatistics(agents, 10), Is.True);
+
+            manager.ConfigureHudMeasurement(measurement, reuseStatistics: true);
+            Assert.That(presenter.Measurement, Is.SameAs(measurement));
+            Assert.That(presenter.PreparePopulationStatistics(agents, 10), Is.True);
+            Assert.That(presenter.PreparePopulationStatistics(agents, 10), Is.False);
+
+            manager.ResetHudMeasurement();
+            Assert.That(presenter.Measurement, Is.Null);
+            Assert.That(presenter.ReuseFrameStatistics, Is.True);
+            Assert.That(presenter.PreparePopulationStatistics(agents, 10), Is.True);
+
+            manager.ConfigureHudMeasurement(measurement, reuseStatistics: false);
+            manager.DeinitializeForStartupMenu();
+            Assert.That(presenter.Measurement, Is.Null);
+            Assert.That(presenter.ReuseFrameStatistics, Is.True);
+            Assert.That(presenter.PreparePopulationStatistics(agents, 10), Is.True);
+
+            manager.ConfigureHudMeasurement(measurement, reuseStatistics: false);
+            // HUD reset takes place at entry, even if the new world's dependencies are missing.
+            LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("ReplicatorManager is missing required references"));
+            Assert.That(manager.InitializeForSimulation(false), Is.False);
+            Assert.That(presenter.Measurement, Is.Null);
+            Assert.That(presenter.ReuseFrameStatistics, Is.True);
         }
         finally
         {
