@@ -521,6 +521,7 @@ public partial class SimulationStartupController : MonoBehaviour
         destination.riverFlowThreshold = source.riverFlowThreshold;
         destination.majorRiverThreshold = source.majorRiverThreshold;
         destination.colourRiversByUltimateDestination = source.colourRiversByUltimateDestination;
+        destination.coastalAudit = source.coastalAudit;
         destination.generateHydrologicalLakes = source.generateHydrologicalLakes;
         destination.minimumLakeBasinAreaFraction = source.minimumLakeBasinAreaFraction;
         destination.minimumLakeDepth = source.minimumLakeDepth;
@@ -775,6 +776,21 @@ public partial class SimulationStartupController : MonoBehaviour
         simulationPipeline?.ResetClockForNewSimulation();
         replicatorManager?.ClearPopulation();
 
+        foreach (var progress in GenerateConfiguredPlanetStages(config, seed, requestedRandomSeed, "New Game startup selection"))
+            yield return progress;
+
+        if (requestedRandomSeed)
+        {
+            config.useRandomSeed = false;
+        }
+
+        yield return new PlanetGenerationProgress(PlanetGenerationStage.PreparingPrimordialWorld);
+        ApplyConfigAfterPlanetGeneration(config);
+    }
+
+    private IEnumerable<PlanetGenerationProgress> GenerateConfiguredPlanetStages(SimulationStartupConfig config,
+        int seed, bool requestedRandomSeed, string reason)
+    {
         if (sunSkyRotator != null)
         {
             sunSkyRotator.ApplyStartupTiming(config.axisTiltDegrees, config.dayLengthSeconds, config.yearLengthInDays);
@@ -810,6 +826,7 @@ public partial class SimulationStartupController : MonoBehaviour
             planetGenerator.hydrologyTerrainMode = config.hydrologyTerrainMode;
             planetGenerator.infillExcludedInlandBasins = config.infillExcludedInlandBasins;
             planetGenerator.basinInfillLimits = config.basinInfillLimits.Normalized();
+            planetGenerator.CoastalAuditSettings = config.coastalAudit.Normalized();
             planetGenerator.inlandElevationMagnitude = GeodesicInlandUplift.NormalizeMagnitude(config.inlandElevationMagnitude);
             planetGenerator.enableTerminationValleyCarving = config.enableTerminationValleyCarving;
             planetGenerator.valleyCarvingPasses = Mathf.Clamp(config.valleyCarvingPasses, 1, 5);
@@ -832,19 +849,16 @@ public partial class SimulationStartupController : MonoBehaviour
                 riverDebug.showRiverTerminationReasons = config.showRiverTerminationReasons;
                 riverDebug.SetRiverDestinationColours(config.colourRiversByUltimateDestination);
             }
-            foreach (var progress in planetGenerator.InitializeAuthoritativePlanetStages("New Game startup selection", deferSnapshot: true))
+            foreach (var progress in planetGenerator.InitializeAuthoritativePlanetStages(reason, deferSnapshot: true))
                 yield return progress;
         }
 
         if (planetGenerator == null || !planetGenerator.IsPlanetInitialized)
             throw new InvalidOperationException("Planet initialization did not complete.");
+    }
 
-        if (requestedRandomSeed)
-        {
-            config.useRandomSeed = false;
-        }
-
-        yield return new PlanetGenerationProgress(PlanetGenerationStage.PreparingPrimordialWorld);
+    private void ApplyConfigAfterPlanetGeneration(SimulationStartupConfig config)
+    {
         if (config.gridType == PlanetGridType.LegacyCubeSphere && planetResourceMap != null)
         {
             planetResourceMap.baseTempKelvin = config.baseTempKelvin;
@@ -1250,6 +1264,7 @@ public partial class SimulationStartupController : MonoBehaviour
         saved.colourRiversByUltimateDestination = false;
         saved.infillExcludedInlandBasins = false;
         saved.basinInfillLimits = GeodesicBasinInfillLimits.Defaults;
+        saved.coastalAudit = default;
         saved.inlandElevationMagnitude = 0f;
         saved.enableTerminationValleyCarving = false;
         saved.valleyCarvingPasses = 1;
@@ -1276,6 +1291,7 @@ public partial class SimulationStartupController : MonoBehaviour
         public float minimumOceanComponentAreaFraction;
         public bool showRejectedUphillRiverSegments;
         public bool colourRenderedRiversByVisibleTerrainGrade, showRiverTerminationReasons;
+        public GeodesicCoastalAuditSettings coastalAudit;
         public bool useLowFrequencyTerrainForHydrology; // Schema 13 migration only.
         public HydrologyTerrainMode hydrologyTerrainMode;
         public bool infillExcludedInlandBasins;
@@ -1358,6 +1374,7 @@ public partial class SimulationStartupController : MonoBehaviour
                 showRejectedUphillRiverSegments = config.showRejectedUphillRiverSegments,
                 colourRenderedRiversByVisibleTerrainGrade = config.colourRenderedRiversByVisibleTerrainGrade,
                 showRiverTerminationReasons = config.showRiverTerminationReasons,
+                coastalAudit = config.coastalAudit.Normalized(),
                 useLowFrequencyTerrainForHydrology = config.useLowFrequencyTerrainForHydrology,
                 hydrologyTerrainMode = config.hydrologyTerrainMode,
                 infillExcludedInlandBasins = config.infillExcludedInlandBasins,
@@ -1452,6 +1469,7 @@ public partial class SimulationStartupController : MonoBehaviour
             config.showRejectedUphillRiverSegments = version >= 11 && showRejectedUphillRiverSegments;
             config.colourRenderedRiversByVisibleTerrainGrade = version >= 12 && colourRenderedRiversByVisibleTerrainGrade;
             config.showRiverTerminationReasons = version >= 12 && showRiverTerminationReasons;
+            config.coastalAudit = coastalAudit.Normalized();
             config.colourRiversByUltimateDestination = version >= 22 && colourRiversByUltimateDestination;
             config.hydrologyTerrainMode = version >= 14 && System.Enum.IsDefined(typeof(HydrologyTerrainMode), hydrologyTerrainMode)
                 ? hydrologyTerrainMode : version == 13 && useLowFrequencyTerrainForHydrology

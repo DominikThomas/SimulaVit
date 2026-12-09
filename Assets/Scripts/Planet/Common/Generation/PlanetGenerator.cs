@@ -103,6 +103,9 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
     private GeodesicRiverTerrain geodesicInfilledSurface;
     private bool[] geodesicInfilledFacets;
     internal bool[] GeodesicInfillOceanMask { get; private set; }
+    internal GeodesicCoastalAuditSettings CoastalAuditSettings { get; set; }
+    internal System.Action<GeodesicCoastalAuditResult> CaptureCoastalAuditResult { get; set; }
+    private GeodesicCoastalOverlayView coastalAuditView;
     internal bool[] GeodesicInfilledRenderVertices { get; private set; }
     internal float[] GeodesicPreInfillRenderRadii { get; private set; }
     internal int[] GeodesicInfillComponentByVertex { get; private set; }
@@ -604,6 +607,38 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
         ClearGeneratedPlanetRuntime();
     }
 
+#if UNITY_EDITOR
+    private bool coastalCampaignPreview;
+    private Mesh coastalCampaignCollider;
+
+    internal void InitializeCoastalCampaignPreview()
+    {
+        coastalCampaignPreview = true;
+        Awake();
+    }
+
+    internal void ReleaseCoastalCampaignPreview()
+    {
+        if (!coastalCampaignPreview) return;
+        coastalCampaignPreview = false;
+        ClearGeneratedPlanetRuntime();
+        if (meshFilter != null) meshFilter.sharedMesh = null;
+        if (oceanMeshFilter != null) oceanMeshFilter.sharedMesh = null;
+        if (atmosphereMeshFilter != null) atmosphereMeshFilter.sharedMesh = null;
+        if (meshRenderer != null) meshRenderer.sharedMaterial = null;
+        if (coastalCampaignCollider != mesh) ReleaseGeneratedObject(coastalCampaignCollider);
+        ReleaseGeneratedObject(mesh);
+        ReleaseGeneratedObject(oceanMesh);
+        ReleaseGeneratedObject(geodesicOceanMesh);
+        ReleaseGeneratedObject(atmosphereMesh);
+        if (planetMaterial != null) ReleaseGeneratedObject(runtimePlanetMaterial);
+        ReleaseGeneratedObject(runtimeSurfaceTexture);
+        coastalCampaignCollider = mesh = oceanMesh = geodesicOceanMesh = atmosphereMesh = null;
+        runtimePlanetMaterial = null;
+        runtimeSurfaceTexture = null;
+    }
+#endif
+
     public void ApplyStartupSeed(int seed, bool randomSeedEnabled)
     {
         useRandomSeed = randomSeedEnabled;
@@ -700,6 +735,8 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
 
     private void ClearGeodesicRuntimeVisuals(string reason = null)
     {
+        coastalAuditView?.Dispose();
+        coastalAuditView = null;
         GeodesicGridDebugRenderer debugRenderer = transform.Find("Geodesic Debug Lines")?.GetComponent<GeodesicGridDebugRenderer>();
         if (debugRenderer != null)
         {
@@ -777,7 +814,7 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
         if (geodesicOceanObject != null)
         {
             geodesicOceanObject.SetActive(false);
-            Destroy(geodesicOceanObject);
+            ReleaseGeneratedObject(geodesicOceanObject);
         }
 
         ReleaseGeodesicSurfaceMaterial();
@@ -937,6 +974,9 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
             renderGeometry = IcosphereRenderGeometryCache.GetOrBuild(renderSubdivision);
             renderMapping = GetOrBuildDirectionMapping(renderGeometry);
             geodesicCurrentRenderMapping = renderMapping;
+#if UNITY_EDITOR
+            if (coastalCampaignPreview) ReleaseGeneratedObject(mesh);
+#endif
             mesh = IcosphereRenderMeshBuilder.BuildSurfaceMesh(renderGeometry, BasePlanetRadius, $"Geodesic Terrain Render L{renderSubdivision}");
             LogStage("render icosphere generation", renderWatch);
 
@@ -1058,6 +1098,8 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
 
         // Prepare the same ocean facets for the river outlet queries and the renderer.
         var oceanGeometry = PrepareGeodesicOceanGeometry(out var oceanMapping);
+        float[] coastalAfterInfill = CoastalAuditSettings.enabled ? GeodesicCoastalAudit.Radii(mesh.vertices) : null;
+        var coastalDisplaced = coastalAfterInfill == null ? null : GeodesicPreInfillRenderRadii ?? coastalAfterInfill;
 
         stage = System.Diagnostics.Stopwatch.StartNew();
         if (enableGeodesicRivers || generateHydrologicalLakes || enableTerminationValleyCarving || GeodesicInfillOceanMask != null)
@@ -1094,6 +1136,9 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
         IcosphereRenderGeometry colliderGeometry = IcosphereRenderGeometryCache.GetOrBuild(colliderSubdivision);
         IcosphereDirectionMapping colliderMapping = GetOrBuildDirectionMapping(colliderGeometry);
         Mesh colliderMesh = exactCollider ? Instantiate(mesh) : IcosphereRenderMeshBuilder.BuildSurfaceMesh(colliderGeometry, BasePlanetRadius, $"Geodesic Terrain Collider L{colliderSubdivision}");
+#if UNITY_EDITOR
+        if (coastalCampaignPreview) coastalCampaignCollider = colliderMesh;
+#endif
         GeodesicRenderTerrainData colliderTerrainData = exactCollider ? geodesicCurrentRenderTerrainData : ApplyGeodesicTerrainDisplacement(colliderMesh, colliderGeometry, colliderMapping, true, true, geodesicSeaLevelControlMode == GeodesicSeaLevelControlMode.OceanWorld);
         if (geodesicSeaLevelControlMode == GeodesicSeaLevelControlMode.OceanWorld) ValidateOceanWorldGeometryCoverage(geodesicCurrentRenderTerrainData, colliderTerrainData);
         MeshCollider meshCollider = GetOrAddComponent<MeshCollider>(gameObject);
@@ -1120,6 +1165,18 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
             this, GetComponent<GeodesicOceanSedimentField>(), renderMapping,
             oceanResourceField.SourceGrid.SourceOceanMask, geodesicOceanMeshRenderer);
         LogStage("ocean mesh generation", stage);
+        if (coastalAfterInfill != null)
+        {
+            try
+            {
+                coastalAuditView = GeodesicCoastalAudit.Run(this, renderGeometry, renderMapping, oceanGeometry,
+                    coastalDisplaced, coastalAfterInfill, mesh.vertices, GetComponent<GeodesicRiverSystem>(), physical != null);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[GeodesicCoastalAudit] seed={randomSeed} analysis=unavailable error={ex.GetType().Name} detail={ex.Message}", this);
+            }
+        }
         var picker = GetOrAddComponent<GeodesicCellPicker>(gameObject);
         picker.SetTemperatureDisplayAuthority(replicatorManager);
         picker.enabled = true;
@@ -2901,7 +2958,7 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
             atmosphereGeometry,
             shellRadius,
             $"Geodesic Atmosphere Render L{atmosphereSubdivision}");
-        if (previousAtmosphereMesh != null) Destroy(previousAtmosphereMesh);
+        ReleaseGeneratedObject(previousAtmosphereMesh);
 
         atmosphereMeshFilter.sharedMesh = atmosphereMesh;
         atmosphereMeshRenderer.sharedMaterial = atmosphereMaterial;
@@ -2975,7 +3032,7 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
     {
         if (runtimeOceanMaterial != null)
         {
-            Destroy(runtimeOceanMaterial);
+            ReleaseGeneratedObject(runtimeOceanMaterial);
             runtimeOceanMaterial = null;
         }
     }
@@ -3005,7 +3062,7 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
     {
         if (runtimeGeodesicOceanMaterial != null)
         {
-            Destroy(runtimeGeodesicOceanMaterial);
+            ReleaseGeneratedObject(runtimeGeodesicOceanMaterial);
             runtimeGeodesicOceanMaterial = null;
         }
     }
@@ -3083,7 +3140,7 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
                 meshRenderer.sharedMaterial = runtimePlanetMaterial;
             }
 
-            Destroy(runtimeGeodesicSurfaceMaterial);
+            ReleaseGeneratedObject(runtimeGeodesicSurfaceMaterial);
             runtimeGeodesicSurfaceMaterial = null;
         }
     }
@@ -3831,25 +3888,32 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
         return uvs;
     }
 
+    private static void ReleaseGeneratedObject(UnityEngine.Object value)
+    {
+        if (value == null) return;
+        if (Application.isPlaying) Destroy(value);
+        else DestroyImmediate(value);
+    }
+
     void OnDestroy()
     {
         ClearGeodesicRuntimeVisuals("OnDestroy");
         if (runtimePlanetMaterial != null)
         {
-            Destroy(runtimePlanetMaterial);
+            if (Application.isPlaying || planetMaterial != null) ReleaseGeneratedObject(runtimePlanetMaterial);
             runtimePlanetMaterial = null;
         }
 
         if (runtimeSurfaceTexture != null)
         {
-            Destroy(runtimeSurfaceTexture);
+            ReleaseGeneratedObject(runtimeSurfaceTexture);
             runtimeSurfaceTexture = null;
         }
 
         ReleaseGeodesicSurfaceMaterial();
         ReleaseRuntimeOceanMaterial();
         ReleaseGeodesicOceanMaterial();
-        if (geodesicOceanMesh != null) Destroy(geodesicOceanMesh);
+        ReleaseGeneratedObject(geodesicOceanMesh);
         geodesicOceanMesh = null;
         RiverShoreline = null;
     }

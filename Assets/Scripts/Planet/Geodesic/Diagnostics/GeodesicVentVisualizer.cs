@@ -97,12 +97,19 @@ public sealed class GeodesicVentVisualizer : MonoBehaviour
         if (ventEffects != null) ventEffects.ClearRuntimeVisuals("geodesic outlets cleared");
         ventEffects = null;
         markerCount = 0;
-        if (markerRoot != null) { markerRoot.SetActive(false); Destroy(markerRoot); }
+        if (markerRoot != null) { markerRoot.SetActive(false); ReleaseMarker(markerRoot); }
         markerRoot = null;
-        if (sharedMarkerMaterial != null) Destroy(sharedMarkerMaterial);
+        ReleaseMarker(sharedMarkerMaterial);
         sharedMarkerMaterial = null;
-        if (sharedMarkerMesh != null) Destroy(sharedMarkerMesh);
+        ReleaseMarker(sharedMarkerMesh);
         sharedMarkerMesh = null;
+    }
+
+    private static void ReleaseMarker(Object marker)
+    {
+        if (marker == null) return;
+        if (Application.isPlaying) Destroy(marker);
+        else DestroyImmediate(marker);
     }
 
     private void OnDestroy() => ClearMarkers();

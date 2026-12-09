@@ -164,6 +164,18 @@ public sealed partial class GeodesicRiverSystem : MonoBehaviour
     private bool intermediateTinCarving;
     public GeodesicValleyCarving.Result ValleyCarving { get; private set; }
     public IReadOnlyList<GeodesicValleyCarving.Result> ValleyCarvingResults { get; private set; } = Array.Empty<GeodesicValleyCarving.Result>();
+    internal GeodesicCoastalAudit.Drainage CoastalAuditDrainage { get; private set; }
+    private bool coastalRestoredCarving, coastalRestoredTin, coastalRestoredLakes, coastalRestoredDelivery, coastalRestoredPresentation;
+
+    internal string CoastalAuditCacheState =>
+        $"carving={(coastalRestoredCarving ? "restored" : ValleyCarvingResults.Count > 0 ? "generated" : "not-applied")} " +
+        $"tin={CacheState(TinDrainage != null, coastalRestoredTin)} lakes={CacheState(routingLakeGeometry != null, coastalRestoredLakes)} " +
+        $"corridorDelivery={CacheState(SedimentCorridors != null, coastalRestoredDelivery)} " +
+        $"riverPresentation={CacheState(planet != null && planet.enableGeodesicRivers && TinDrainage != null, coastalRestoredPresentation)}";
+
+    private static string CacheState(bool available, bool restored) => restored ? "restored" : available ? "generated" : "unavailable";
+
+    internal void SampleCoastalLakeSediment(float[] radii) => lakeSediment?.SampleCoastalAuditRadii(radii);
 
     public void Initialize(PlanetGenerator owner, IcosphereRenderGeometry geometry, Mesh surfaceMesh)
     {
@@ -223,6 +235,8 @@ public sealed partial class GeodesicRiverSystem : MonoBehaviour
                 yield return progress;
         }
         finally { collectDelivery = false; }
+        if (owner != null && owner.CoastalAuditSettings.enabled && TinDrainage != null)
+            CaptureCoastalAuditDrainage();
         if (!enabled || DrainageDelivery == null) { TinDrainage?.ReleaseParcelDestinations(); yield break; }
         watch.Restart();
         fingerprint.Add("effective.epsilon", TinDrainage.Epsilon);
@@ -300,10 +314,40 @@ public sealed partial class GeodesicRiverSystem : MonoBehaviour
         return evidence.Count == 0 ? "unknown-no-last-pass-candidate" : "[" + string.Join("|", evidence) + ";finalCause=unproven]";
     }
 
+    private void CaptureCoastalAuditDrainage()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        bool replayed = TinDrainage.ParcelDestinations == null;
+        try
+        {
+            TinDrainage.EnsureParcelDestinations();
+            var capture = new GeodesicCoastalAudit.Drainage(OutletAudit,
+                planet.CaptureCoastalAuditResult != null ? TinDrainage : null);
+            var delivery = GeodesicDrainageDelivery.Analyze(TinDrainage, routingLakeBasins ?? TinLakeBasins,
+                TinLakeRouting?.Lakes, TinLakeRouting?.RiverReaches,
+                TinLakeRouting == null && TinLakeGeometry != null && TinLakeGeometry.Bodies.Count > 0,
+                oceanComponentAt: null, primaryOceanComponent: -1,
+                corridors: SedimentCorridors?.Connections, observeParcel: capture.ObserveParcel);
+            for (int i = 0; i < TinDrainage.Networks.Count; i++)
+                capture.ObserveNetwork(delivery.RiverOutcome("network:" + i), TinDrainage.Networks[i].SourceTriangle);
+            capture.TotalArea = delivery.TotalArea;
+            capture.TotalRunoff = delivery.TotalRunoff;
+            capture.Replayed = replayed;
+            capture.CaptureMilliseconds = watch.Elapsed.TotalMilliseconds;
+            CoastalAuditDrainage = capture;
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[GeodesicCoastalAudit] seed={planet.randomSeed} drainage=unavailable error={ex.GetType().Name} detail={ex.Message}", this);
+        }
+        finally { if (replayed) TinDrainage.ReleaseParcelDestinations(); }
+    }
+
     private IEnumerable<PlanetGenerationProgress> InitializeCoreStages(PlanetGenerator owner, IcosphereRenderGeometry geometry,
         Mesh surfaceMesh, Action<GeodesicCarvingCheckpoint, byte[], int> captureSnapshot)
     {
         Clear();
+        coastalRestoredCarving = coastalRestoredTin = coastalRestoredLakes = coastalRestoredDelivery = coastalRestoredPresentation = false;
         if (owner == null || owner.CurrentGridType != PlanetGridType.GeodesicIcosphere ||
             owner.GeodesicTopology == null || surfaceMesh == null) yield break;
         planet = owner; topology = owner.GeodesicTopology; sourceTerrainMesh = surfaceMesh;
@@ -342,6 +386,7 @@ public sealed partial class GeodesicRiverSystem : MonoBehaviour
                     long managedBefore = GC.GetTotalMemory(false);
                     if (owner.TryRestoreGeodesicCarvingSurface(geometry, surfaceMesh, input, snapshot))
                     {
+                        coastalRestoredCarving = owner.CoastalAuditSettings.enabled;
                         Debug.Log(FormattableString.Invariant($"[GeodesicPlanetCache] restored skippedCarvingPasses={passes} restoreMs={restoreWatch.Elapsed.TotalMilliseconds:F2} restoreManagedHeapDeltaBytes={GC.GetTotalMemory(false) - managedBefore}"), this);
                         foreach (var progress in InitializeRenderHydrologyStages(owner, geometry, snapshot.Positions,
                             System.Diagnostics.Stopwatch.StartNew(), snapshot.Ocean, oceanTopology: inputOceanTopology,
@@ -649,6 +694,7 @@ public sealed partial class GeodesicRiverSystem : MonoBehaviour
         Debug.Log(HydrologyTerrainSummary, this);
         if (restored != null)
         {
+            coastalRestoredTin = owner.CoastalAuditSettings.enabled;
             yield return new PlanetGenerationProgress(PlanetGenerationStage.RestoringSavedHydrology);
             TinDrainage = restored.Tin;
             extractedTinThreshold = ResolvedDrainageAreaThreshold;
@@ -790,6 +836,7 @@ public sealed partial class GeodesicRiverSystem : MonoBehaviour
             restoredLakes = lakeRecord.Load("all-lakes", reader => RestoredLakes.Read(reader, TinDrainage));
             if (restoredLakes != null)
             {
+                coastalRestoredLakes = planet.CoastalAuditSettings.enabled;
                 yield return new PlanetGenerationProgress(PlanetGenerationStage.RestoringSavedHydrology);
                 routingLakeBasins = restoredLakes.Basins;
                 routingLakeGeometry = restoredLakes.Geometry;
@@ -835,6 +882,7 @@ public sealed partial class GeodesicRiverSystem : MonoBehaviour
         GeodesicDrainageDelivery delivery;
         if (restoredDelivery != null)
         {
+            coastalRestoredDelivery = planet.CoastalAuditSettings.enabled;
             yield return new PlanetGenerationProgress(PlanetGenerationStage.RestoringSavedHydrology);
             SedimentCorridors = restoredDelivery.Plan;
             delivery = restoredDelivery.Delivery;
@@ -871,6 +919,7 @@ public sealed partial class GeodesicRiverSystem : MonoBehaviour
         var presentationRecord = RiverPresentationRecord();
         if (TryRestoreRiverPresentation(presentationRecord, delivery))
         {
+            coastalRestoredPresentation = planet.CoastalAuditSettings.enabled;
             var restoredDiagnosticsWatch = System.Diagnostics.Stopwatch.StartNew();
             if (showRiverTerminationReasons) BuildTerminationDebugVisual();
             if (VisibleGradeAudit != null) Debug.Log(VisibleGradeAudit.Summary(), this);
@@ -1660,6 +1709,7 @@ public sealed partial class GeodesicRiverSystem : MonoBehaviour
     private void OnDestroy() => Clear();
     public void Clear()
     {
+        CoastalAuditDrainage = null;
         ClearSedimentSurface();
         SedimentCorridors = null; corridorTopology = shorelineTopology = null;
         sourceTerrainMesh = null;

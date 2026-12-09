@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
@@ -62,7 +63,9 @@ public sealed class TinBasinsLiveWindow : EditorWindow
     private void Try(Action action) { try { action(); } catch (Exception e) { status = e.Message; Debug.LogException(e); } }
     private void Load()
     {
-        planet = Object.FindObjectsByType<PlanetGenerator>(FindObjectsSortMode.None).FirstOrDefault(p => p.IsPlanetInitialized && p.CurrentGridType == PlanetGridType.GeodesicIcosphere);
+        planet = StageUtility.GetCurrentStage() is CoastalAuditReplayStage replay ? replay.planet :
+            Object.FindObjectsByType<PlanetGenerator>(FindObjectsSortMode.None)
+                .FirstOrDefault(p => p.IsPlanetInitialized && p.CurrentGridType == PlanetGridType.GeodesicIcosphere);
         if (planet == null) throw new InvalidOperationException("No live generated Geodesic planet. Start the normal scene with seed 123456 / simulation 6 / render 7 / Visible / river threshold 2, then capture. No defaults were substituted.");
         rivers = planet.GetComponent<GeodesicRiverSystem>();
         if (rivers == null || rivers.TinDrainage == null) throw new InvalidOperationException("The current planet has no active TIN hydrology.");

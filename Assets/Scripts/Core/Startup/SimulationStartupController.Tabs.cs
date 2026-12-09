@@ -655,6 +655,7 @@ public partial class SimulationStartupController
             currentConfig.basinInfillLimits = limits;
             GUI.enabled = enabled;
             SetupHelp("Requires inland-sea exclusion in Planet, and a render subdivision at least as high as the simulation subdivision.");
+            DrawCoastalAuditSettings();
             SetupSection("Environment timing");
             SetupPreset("Temperature update interval (sim s)", ref currentConfig.approximateThermalIntervalSeconds, ApproximateThermalIntervalPresets);
             SetupHelp("ApproximateEcologicalProfiles only. Lower intervals update more often at higher CPU cost. Recommended: 2 s.");
@@ -669,6 +670,27 @@ public partial class SimulationStartupController
         GUILayout.Space(8f);
         if (GUILayout.Button("Reset Advanced to Defaults", buttonStyle, GUILayout.Height(32f))) ResetAdvancedToDefaults();
         SetupHelp("Reset Advanced includes performance recording, vent visuals, base temperature, terrestrial vent fraction, air–sea exchange, prebiotic delay, and the advanced planet settings, even where their controls live in other tabs.");
+    }
+
+    private void DrawCoastalAuditSettings()
+    {
+        SetupSection("Coastal terrain audit");
+        var audit = currentConfig.coastalAudit;
+        SetupBool("Enable coastal terrain audit", ref audit.enabled);
+        bool wasEnabled = GUI.enabled;
+        GUI.enabled = wasEnabled && audit.enabled;
+        SetupFloat("Maximum pocket diameter (% of planet radius, 0 for all)", ref audit.maximumDiameterPercent, 0f, 200f);
+        SetupInt("Maximum render edges to primary ocean (0 for all)", ref audit.maximumPrimaryOceanEdges, 0, int.MaxValue);
+        SetupHelp("These limits screen the report. Leave both at 0 to inspect the distributions before choosing a coastal window.");
+        foreach (var layer in GeodesicCoastalOverlayView.Layers)
+        {
+            bool visible = (audit.overlays & layer.Flag) != 0;
+            SetupBool(layer.Label, ref visible);
+            audit.overlays = visible ? audit.overlays | layer.Flag : audit.overlays & ~layer.Flag;
+        }
+        SetupHelp("Corridors use orange for fill and scarlet for cuts. Search the log for [GeodesicCoastalAudit].");
+        GUI.enabled = wasEnabled;
+        currentConfig.coastalAudit = audit;
     }
 
     private void DrawDebugTab()

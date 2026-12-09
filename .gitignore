@@ -93,6 +93,7 @@ crashlytics-build.properties
 /Artifacts/TinLakes/
 /Artifacts/TinLakeRouting/
 /Artifacts/DrainageDelivery/
+/Artifacts/CoastalAuditCampaign/
 /Artifacts/AtmosphereScattering/
 /Artifacts/AtmosphereRefinement/
 /Artifacts/AtmosphereAfterglow/

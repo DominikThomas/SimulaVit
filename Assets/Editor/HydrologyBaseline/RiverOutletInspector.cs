@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -51,8 +52,9 @@ internal sealed class RiverOutletInspector : EditorWindow
 
     private void Load()
     {
-        planet = Object.FindObjectsByType<PlanetGenerator>(FindObjectsSortMode.None)
-            .FirstOrDefault(p => p.GetComponent<GeodesicRiverSystem>()?.OutletAudit != null);
+        planet = StageUtility.GetCurrentStage() is CoastalAuditReplayStage replay ? replay.planet :
+            Object.FindObjectsByType<PlanetGenerator>(FindObjectsSortMode.None)
+                .FirstOrDefault(p => p.GetComponent<GeodesicRiverSystem>()?.OutletAudit != null);
         rivers = planet == null ? null : planet.GetComponent<GeodesicRiverSystem>();
         audit = rivers == null ? null : rivers.OutletAudit;
         paths = audit?.EmittedRoutes.ToDictionary(r => r, r => audit.Centerlines(r).ToArray());
@@ -89,6 +91,8 @@ internal sealed class RiverOutletInspector : EditorWindow
             }
         }
         string surfaces = result.End.HasValue ? Surface(result.End.Value.normalized) : "No emitted endpoint";
+        string coastal = rivers.CoastalAuditDrainage?.Describe(end, planet.GeodesicSeaLevelRadius);
+        if (coastal != null) details += "Coastal audit " + coastal + "\n";
         return $"{result.Route}   basin {basin}   {kind}\nDestination {destination}   component {end.OceanComponent}\n" +
             $"{result.State}   {result.Reason}\nReceiver {result.Receiver}\n" +
             $"Last emitted {Position(result.End)}   expected {Position(result.Expected)}   gap {result.Distance:G6}\n" +

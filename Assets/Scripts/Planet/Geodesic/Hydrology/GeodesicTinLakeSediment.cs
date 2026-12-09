@@ -44,6 +44,36 @@ public sealed class GeodesicTinLakeSediment
     internal float? Level(int lake, TinPoint point) => Lakes.TryGetValue(lake, out var bed) &&
         bed.Contains(tin.Direction(point)) ? (float?)bed.Level : null;
 
+    // Sample the emitted bed fans at the original TIN vertices for the coastal audit.
+    // The audit uses its own graph and leaves the clipped render mesh intact.
+    internal void SampleCoastalAuditRadii(float[] radii)
+    {
+        foreach (var pair in byFacet)
+        {
+            int facet = pair.Key;
+            var bed = pair.Value;
+            var wet = bed.Facets[facet];
+            for (int corner = 0; corner < 3; corner++)
+            {
+                int vertex = tin.BasinVertex(facet, corner);
+                Vector3 direction = tin.Direction(tin.BasinPoint(facet, vertex));
+                Vector2 point = bed.Project(direction);
+                if (!wet.Clip(point, point, 1e-7f, out _, out _)) continue;
+                for (int i = 1; i + 1 < wet.Points.Length; i++)
+                {
+                    var triangle = new Facet(null, new[] { wet.Polygon[0], wet.Polygon[i], wet.Polygon[i + 1] });
+                    if (!triangle.Clip(point, point, 1e-7f, out _, out _)) continue;
+                    Vector3 a = tin.Direction(wet.Points[0]);
+                    Vector3 normal = Vector3.Cross(tin.Direction(wet.Points[i]) - a, tin.Direction(wet.Points[i + 1]) - a);
+                    float denominator = Vector3.Dot(normal, direction);
+                    if (Mathf.Abs(denominator) > 1e-12f)
+                        radii[vertex] = bed.Level * Vector3.Dot(normal, a) / denominator;
+                    break;
+                }
+            }
+        }
+    }
+
     // Replace only the wet portion of a facet. Keep the dry polygon on the original
     // physical plane, even when the hydrology input height differs from visible terrain.
     // A wall closes the rim wherever the original physical and sediment planes differ.

@@ -194,7 +194,13 @@ public sealed partial class GeodesicDrainageDelivery
     public static GeodesicDrainageDelivery Analyze(GeodesicTinHydrology tin, GeodesicTinBasins basins = null,
         IReadOnlyList<TinLakeFlowNode> lakes = null, IReadOnlyList<TinLakeAdjustedReach> reaches = null, bool renderedLakesWithoutRouting = false,
         Func<TinPoint, int> oceanComponentAt = null, int primaryOceanComponent = -1,
-        IReadOnlyDictionary<int, GeodesicTinSedimentCorridors.Connection> corridors = null)
+        IReadOnlyDictionary<int, GeodesicTinSedimentCorridors.Connection> corridors = null) =>
+        Analyze(tin, basins, lakes, reaches, renderedLakesWithoutRouting, oceanComponentAt, primaryOceanComponent, corridors, null);
+
+    internal static GeodesicDrainageDelivery Analyze(GeodesicTinHydrology tin, GeodesicTinBasins basins,
+        IReadOnlyList<TinLakeFlowNode> lakes, IReadOnlyList<TinLakeAdjustedReach> reaches, bool renderedLakesWithoutRouting,
+        Func<TinPoint, int> oceanComponentAt, int primaryOceanComponent,
+        IReadOnlyDictionary<int, GeodesicTinSedimentCorridors.Connection> corridors, Action<int, Outcome, double, double> observeParcel)
     {
         var watch = Stopwatch.StartNew(); var r = new GeodesicDrainageDelivery(tin, basins);
         r.oceanComponentAt = oceanComponentAt;
@@ -267,6 +273,7 @@ public sealed partial class GeodesicDrainageDelivery
                 default: r.Unresolved += amount; break;
             }
             r.confirmedOceanParcels[t] = end.Destination == Destination.DirectOcean ? (byte)1 : end.Destination == Destination.OceanViaLakes ? (byte)2 : (byte)0;
+            observeParcel?.Invoke(t, end, tin.LocalArea[t], amount);
             r.terminalRunoff.TryGetValue(end.Type, out double previous); r.terminalRunoff[end.Type] = previous + amount;
             if (end.Destination == Destination.DirectOcean || end.Destination == Destination.OceanViaLakes)
             {

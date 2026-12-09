@@ -54,11 +54,14 @@ public sealed partial class GeodesicTinSedimentCorridors
     private double area, volume, runoff;
     public IReadOnlyDictionary<int, Connection> Connections => connections;
     internal IReadOnlyDictionary<int, float> Elevations => elevations;
+    internal int CandidateCount => candidates;
     internal IEnumerable<string> Decisions => decisions;
     internal string Failure { get; private set; }
     internal double PlanningMilliseconds { get; private set; }
     internal string DecisionFor(int basin) => Connections.ContainsKey(basin) ? "accepted" :
         Failure ?? (rejected.TryGetValue(basin, out string reason) ? reason : "below runoff threshold or no extracted inlet");
+    internal string AuditDecision(int basin) => Connections.ContainsKey(basin) ? "accepted" :
+        rejected.TryGetValue(basin, out string reason) ? "rejected:" + reason.Replace(' ', '-') : "no-recorded-attempt";
 
     internal float NearestReceiverDistance(Vector3 terminal, Vector3[] directions, float radius) =>
         receiverApproaches.Count == 0 ? float.NaN : receiverApproaches.Min(r =>

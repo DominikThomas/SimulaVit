@@ -94,6 +94,7 @@ public class SimulationStartupConfig
     public bool colourRenderedRiversByVisibleTerrainGrade;
     [Tooltip("Purple marks declared closed basins; white marks unexpected routing failures. Diagnostic only; no lakes are created.")]
     public bool showRiverTerminationReasons;
+    public GeodesicCoastalAuditSettings coastalAudit;
 
     [Header("Population")]
     [Min(0)] public int initialSpawnCount = 100;
