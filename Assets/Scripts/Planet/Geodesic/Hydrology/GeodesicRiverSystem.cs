@@ -237,6 +237,8 @@ public sealed partial class GeodesicRiverSystem : MonoBehaviour
         finally { collectDelivery = false; }
         if (owner != null && owner.CoastalAuditSettings.enabled && TinDrainage != null)
             CaptureCoastalAuditDrainage();
+        if (owner != null && owner.CoastalCorrectionResult != null)
+            owner.ObserveCoastalCorrectionDrainage(TinDrainage, DrainageDelivery);
         if (!enabled || DrainageDelivery == null) { TinDrainage?.ReleaseParcelDestinations(); yield break; }
         watch.Restart();
         fingerprint.Add("effective.epsilon", TinDrainage.Epsilon);
@@ -367,7 +369,7 @@ public sealed partial class GeodesicRiverSystem : MonoBehaviour
             yield return new PlanetGenerationProgress(PlanetGenerationStage.CheckingSavedPlanet);
             input = surfaceMesh.vertices;
             inputOceanTopology = GeodesicHydrologyTopology.Build(geometry);
-            inputOcean = owner.GeodesicInfillOceanMask ??
+            inputOcean = owner.ConditionedOceanMask ??
                 owner.MapGeodesicRenderOcean(inputOceanTopology, input, owner.GeodesicCurrentRenderMapping);
             double epsilon = RoutingEpsilon(owner.BasePlanetRadius, uphillTolerance);
             checkpointKey = GeodesicCarvingCheckpoint.BuildKey(owner, geometry, input, inputOcean,
@@ -650,7 +652,7 @@ public sealed partial class GeodesicRiverSystem : MonoBehaviour
         // This lightweight vertex adjacency is used ONLY for retained-ocean component mapping.
         // River geometry, gradients, connectivity and runoff all use the render triangles.
         oceanTopology ??= GeodesicHydrologyTopology.Build(geometry);
-        bool[] ocean = frozenOcean ?? owner.GeodesicInfillOceanMask ?? owner.MapGeodesicRenderOcean(oceanTopology, completedSurface, owner.GeodesicCurrentRenderMapping);
+        bool[] ocean = frozenOcean ?? owner.ConditionedOceanMask ?? owner.MapGeodesicRenderOcean(oceanTopology, completedSurface, owner.GeodesicCurrentRenderMapping);
         retainedCarvingOcean = ocean; carvingTopology = oceanTopology;
         if (!intermediateCarving && owner.generateHydrologicalLakes) corridorTopology = oceanTopology;
         if ((collectDelivery || UseSedimentCorridors || owner.RiverShoreline != null) && !intermediateCarving)

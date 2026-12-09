@@ -46,8 +46,12 @@ internal sealed class GeodesicCoastalTerrainAudit
 
     internal GeodesicCoastalTerrainAudit(PlanetGenerator planet, IcosphereRenderGeometry geometry,
         IcosphereDirectionMapping mapping, IcosphereRenderGeometry ocean, params float[][] surfaces)
+        : this(planet, GeodesicHydrologyTopology.Build(geometry), mapping, ocean, surfaces) { }
+
+    internal GeodesicCoastalTerrainAudit(PlanetGenerator planet, GeodesicHydrologyTopology graph,
+        IcosphereDirectionMapping mapping, IcosphereRenderGeometry ocean, params float[][] surfaces)
     {
-        Graph = GeodesicHydrologyTopology.Build(geometry);
+        Graph = graph;
         Radius = planet.BasePlanetRadius;
         Sea = planet.GeodesicSeaLevelRadius;
         Tolerance = Mathf.Max(0.000001f, Radius * 0.0000001f);
@@ -78,6 +82,7 @@ internal sealed class GeodesicCoastalTerrainAudit
     }
 
     private bool Exposed(Stage stage, int vertex) => waterRadii[vertex] > stage.Heights[vertex] + Tolerance;
+    internal bool PrimaryWater(Stage stage, int vertex) => primaryWitness[vertex] && Exposed(stage, vertex);
     internal bool Submerged(float height) => height < Sea - Tolerance;
     internal double Area(int vertex) => Graph.UnitCellAreas[vertex] * (double)Radius * Radius;
 
@@ -148,14 +153,14 @@ internal sealed class GeodesicCoastalTerrainAudit
         }
     }
 
-    internal void MeasureRoutes(Stage final)
+    internal void MeasureRoutes(Stage final, bool primaryOnly = false)
     {
         HasPrimaryWitnesses = final.PrimarySeeds > 0;
         PrimaryHops = new int[Graph.CellCount];
         Array.Fill(PrimaryHops, int.MaxValue);
         var pending = new Queue<int>();
         for (int v = 0; v < Graph.CellCount; v++)
-            if (primaryWitness[v] && Exposed(final, v))
+            if (PrimaryWater(final, v))
             {
                 PrimaryHops[v] = 0;
                 pending.Enqueue(v);
@@ -172,10 +177,13 @@ internal sealed class GeodesicCoastalTerrainAudit
                 pending.Enqueue(next);
             }
         }
-        Distance = Costs(final, primaryOnly: false, minimizeCrest: false);
-        Crest = Costs(final, primaryOnly: false, minimizeCrest: true);
-        PrimaryDistance = final.PrimarySeeds == final.Seeds ? Distance : Costs(final, primaryOnly: true, minimizeCrest: false);
-        PrimaryCrest = final.PrimarySeeds == final.Seeds ? Crest : Costs(final, primaryOnly: true, minimizeCrest: true);
+        if (!primaryOnly)
+        {
+            Distance = Costs(final, primaryOnly: false, minimizeCrest: false);
+            Crest = Costs(final, primaryOnly: false, minimizeCrest: true);
+        }
+        PrimaryDistance = !primaryOnly && final.PrimarySeeds == final.Seeds ? Distance : Costs(final, primaryOnly: true, minimizeCrest: false);
+        PrimaryCrest = !primaryOnly && final.PrimarySeeds == final.Seeds ? Crest : Costs(final, primaryOnly: true, minimizeCrest: true);
     }
 
     private float[] Costs(Stage stage, bool primaryOnly, bool minimizeCrest)
@@ -218,9 +226,9 @@ internal sealed class GeodesicCoastalTerrainAudit
             if (label < 0) continue;
             var region = stage.Regions[label];
             region.PrimaryEdges = Math.Min(region.PrimaryEdges, PrimaryHops[v]);
-            region.Distance = Math.Min(region.Distance, Distance[v]);
+            if (Distance != null) region.Distance = Math.Min(region.Distance, Distance[v]);
             region.PrimaryDistance = Math.Min(region.PrimaryDistance, PrimaryDistance[v]);
-            region.Crest = Math.Min(region.Crest, Crest[v]);
+            if (Crest != null) region.Crest = Math.Min(region.Crest, Crest[v]);
             region.PrimaryCrest = Math.Min(region.PrimaryCrest, PrimaryCrest[v]);
         }
     }

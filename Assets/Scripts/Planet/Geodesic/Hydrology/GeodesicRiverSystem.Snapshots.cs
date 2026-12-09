@@ -77,6 +77,7 @@ public sealed partial class GeodesicRiverSystem
             // This also permits reuse if an earlier record was absent but rebuilt identically.
             w.Write(geometry.SubdivisionLevel);
             w.Write(planet.PhysicalKey(planet.GeodesicTopology.SubdivisionLevel, geometry.SubdivisionLevel));
+            planet.CoastalCorrection.WriteKey(w);
             w.Write((int)planet.hydrologyTerrainMode);
             w.Write(planet.GeodesicSeaLevelRadius);
             w.Write(planet.BasePlanetRadius);

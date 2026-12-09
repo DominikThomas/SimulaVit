@@ -95,6 +95,7 @@ public class SimulationStartupConfig
     [Tooltip("Purple marks declared closed basins; white marks unexpected routing failures. Diagnostic only; no lakes are created.")]
     public bool showRiverTerminationReasons;
     public GeodesicCoastalAuditSettings coastalAudit;
+    public GeodesicCoastalCorrectionSettings coastalCorrection = GeodesicCoastalCorrectionSettings.Defaults;
 
     [Header("Population")]
     [Min(0)] public int initialSpawnCount = 100;

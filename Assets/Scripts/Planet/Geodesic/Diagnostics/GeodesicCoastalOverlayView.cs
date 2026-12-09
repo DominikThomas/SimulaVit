@@ -14,7 +14,9 @@ internal sealed class GeodesicCoastalOverlayView : IDisposable
         (GeodesicCoastalOverlay.MissingContact, "Ocean outlets with missing rendered contact (yellow)", new Color32(255, 226, 35, 255)),
         (GeodesicCoastalOverlay.Infill, "Geological infill (green)", new Color32(95, 220, 100, 255)),
         (GeodesicCoastalOverlay.Carving, "Valley cuts (cyan)", new Color32(30, 230, 230, 255)),
-        (GeodesicCoastalOverlay.Corridors, "Sediment corridor terrain edits (orange / scarlet)", new Color32(255, 143, 30, 255))
+        (GeodesicCoastalOverlay.Corridors, "Sediment corridor terrain edits (orange / scarlet)", new Color32(255, 143, 30, 255)),
+        (GeodesicCoastalOverlay.CoastalFill, "Coastal depression fill (mint)", new Color32(40, 255, 172, 255)),
+        (GeodesicCoastalOverlay.CoastalCut, "Coastal breach cuts (violet)", new Color32(174, 98, 255, 255))
     };
 
     private readonly GameObject root;

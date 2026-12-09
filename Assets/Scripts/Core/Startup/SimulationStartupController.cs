@@ -522,6 +522,7 @@ public partial class SimulationStartupController : MonoBehaviour
         destination.majorRiverThreshold = source.majorRiverThreshold;
         destination.colourRiversByUltimateDestination = source.colourRiversByUltimateDestination;
         destination.coastalAudit = source.coastalAudit;
+        destination.coastalCorrection = source.coastalCorrection;
         destination.generateHydrologicalLakes = source.generateHydrologicalLakes;
         destination.minimumLakeBasinAreaFraction = source.minimumLakeBasinAreaFraction;
         destination.minimumLakeDepth = source.minimumLakeDepth;
@@ -827,6 +828,7 @@ public partial class SimulationStartupController : MonoBehaviour
             planetGenerator.infillExcludedInlandBasins = config.infillExcludedInlandBasins;
             planetGenerator.basinInfillLimits = config.basinInfillLimits.Normalized();
             planetGenerator.CoastalAuditSettings = config.coastalAudit.Normalized();
+            planetGenerator.CoastalCorrection = config.coastalCorrection.Normalized();
             planetGenerator.inlandElevationMagnitude = GeodesicInlandUplift.NormalizeMagnitude(config.inlandElevationMagnitude);
             planetGenerator.enableTerminationValleyCarving = config.enableTerminationValleyCarving;
             planetGenerator.valleyCarvingPasses = Mathf.Clamp(config.valleyCarvingPasses, 1, 5);
@@ -1265,6 +1267,7 @@ public partial class SimulationStartupController : MonoBehaviour
         saved.infillExcludedInlandBasins = false;
         saved.basinInfillLimits = GeodesicBasinInfillLimits.Defaults;
         saved.coastalAudit = default;
+        saved.coastalCorrection = GeodesicCoastalCorrectionSettings.Defaults;
         saved.inlandElevationMagnitude = 0f;
         saved.enableTerminationValleyCarving = false;
         saved.valleyCarvingPasses = 1;
@@ -1292,6 +1295,7 @@ public partial class SimulationStartupController : MonoBehaviour
         public bool showRejectedUphillRiverSegments;
         public bool colourRenderedRiversByVisibleTerrainGrade, showRiverTerminationReasons;
         public GeodesicCoastalAuditSettings coastalAudit;
+        public GeodesicCoastalCorrectionSettings coastalCorrection = GeodesicCoastalCorrectionSettings.Defaults;
         public bool useLowFrequencyTerrainForHydrology; // Schema 13 migration only.
         public HydrologyTerrainMode hydrologyTerrainMode;
         public bool infillExcludedInlandBasins;
@@ -1375,6 +1379,7 @@ public partial class SimulationStartupController : MonoBehaviour
                 colourRenderedRiversByVisibleTerrainGrade = config.colourRenderedRiversByVisibleTerrainGrade,
                 showRiverTerminationReasons = config.showRiverTerminationReasons,
                 coastalAudit = config.coastalAudit.Normalized(),
+                coastalCorrection = config.coastalCorrection.Normalized(),
                 useLowFrequencyTerrainForHydrology = config.useLowFrequencyTerrainForHydrology,
                 hydrologyTerrainMode = config.hydrologyTerrainMode,
                 infillExcludedInlandBasins = config.infillExcludedInlandBasins,
@@ -1470,6 +1475,7 @@ public partial class SimulationStartupController : MonoBehaviour
             config.colourRenderedRiversByVisibleTerrainGrade = version >= 12 && colourRenderedRiversByVisibleTerrainGrade;
             config.showRiverTerminationReasons = version >= 12 && showRiverTerminationReasons;
             config.coastalAudit = coastalAudit.Normalized();
+            config.coastalCorrection = coastalCorrection.Normalized();
             config.colourRiversByUltimateDestination = version >= 22 && colourRiversByUltimateDestination;
             config.hydrologyTerrainMode = version >= 14 && System.Enum.IsDefined(typeof(HydrologyTerrainMode), hydrologyTerrainMode)
                 ? hydrologyTerrainMode : version == 13 && useLowFrequencyTerrainForHydrology

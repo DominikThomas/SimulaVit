@@ -8,9 +8,12 @@ using UnityEngine;
 internal sealed class CoastalAuditCampaignWindow : EditorWindow
 {
     [SerializeField] private string seeds = CoastalAuditCampaign.DefaultSeeds, outputRoot, directory, profile;
-    [SerializeField] private bool runA = true, runB = true, runC = true;
+    [SerializeField] private string variants = CoastalAuditCampaign.DefaultVariants, variantDefinitions;
+    [SerializeField] private bool showDefinitions;
+    [SerializeField] private int replayFloor = -1;
     [SerializeField] private GeodesicCoastalOverlay replayOverlays = GeodesicCoastalOverlay.Isolated |
-        GeodesicCoastalOverlay.Unresolved | GeodesicCoastalOverlay.MissingContact | GeodesicCoastalOverlay.Corridors;
+        GeodesicCoastalOverlay.Unresolved | GeodesicCoastalOverlay.MissingContact | GeodesicCoastalOverlay.Corridors |
+        GeodesicCoastalOverlay.CoastalFill | GeodesicCoastalOverlay.CoastalCut;
     private CoastalAuditCampaign.Manifest manifest;
     private CoastalAuditCampaignReports.Thresholds thresholds;
     private string[] profiles = Array.Empty<string>();
@@ -61,9 +64,21 @@ internal sealed class CoastalAuditCampaignWindow : EditorWindow
             if (GUILayout.Button("Refresh profiles")) Try(RefreshProfiles);
             if (!string.IsNullOrEmpty(profileWarning)) EditorGUILayout.HelpBox(profileWarning, MessageType.Warning);
             seeds = EditorGUILayout.TextField("Fixed seeds", seeds);
-            runA = EditorGUILayout.ToggleLeft("A   Infill off", runA);
-            runB = EditorGUILayout.ToggleLeft("B   Infill on, 20% lift cap", runB);
-            runC = EditorGUILayout.ToggleLeft("C   Infill on, 5% lift cap", runC);
+            if (GUILayout.Button("Use seeds 123456 and 283")) seeds = "123456, 283";
+            variants = EditorGUILayout.TextField("Variants", variants);
+            EditorGUILayout.HelpBox("A is the control, B/C use geological infill, D fills only, and E is the hybrid reference. Sensitivity presets: " +
+                CoastalAuditCampaign.SensitivityNames + ". Hybrid selections include a fresh A control.", MessageType.Info);
+            if (GUILayout.Button("Use first sensitivity selection"))
+            {
+                variants = CoastalAuditCampaign.FirstSensitivityVariants;
+                seeds = "123456, 283";
+            }
+            showDefinitions = EditorGUILayout.Foldout(showDefinitions, "Custom sensitivity definitions");
+            if (showDefinitions)
+            {
+                EditorGUILayout.HelpBox("One definition per line, for example XYZ: grade=12 route=10. Keys are grade, barrier, cut (percent), and route, blend (edges). All inherit E.", MessageType.Info);
+                variantDefinitions = EditorGUILayout.TextArea(variantDefinitions ?? "", GUILayout.MinHeight(55));
+            }
             outputRoot = EditorGUILayout.TextField("Output parent directory", outputRoot);
             if (GUILayout.Button("Choose output parent")) ChooseFolder("Choose output parent", outputRoot, value => outputRoot = value);
             using (new EditorGUI.DisabledScope(profiles.Length == 0))
@@ -81,8 +96,9 @@ internal sealed class CoastalAuditCampaignWindow : EditorWindow
                 selected = EditorGUILayout.Popup("Experiment", selected,
                     manifest.experiments.Select(job => job.Key + " · " + job.status).ToArray());
                 replayOverlays = (GeodesicCoastalOverlay)EditorGUILayout.EnumFlagsField("Replay overlays", replayOverlays);
+                replayFloor = Math.Max(-1, EditorGUILayout.IntField("Replay floor vertex (−1 for automatic)", replayFloor));
                 if (GUILayout.Button("Replay selected experiment"))
-                    Try(() => CoastalAuditCampaign.Replay(directory, manifest.experiments[selected], replayOverlays & GeodesicCoastalOverlay.All));
+                    Try(() => CoastalAuditCampaign.Replay(directory, manifest.experiments[selected], replayOverlays & GeodesicCoastalOverlay.All, replayFloor));
                 if (StageUtility.GetCurrentStage() is CoastalAuditReplayStage && GUILayout.Button("Close replay"))
                     StageUtility.GoToMainStage();
                 if (GUILayout.Button("Show output in Explorer")) EditorUtility.RevealInFinder(directory);
@@ -128,8 +144,8 @@ internal sealed class CoastalAuditCampaignWindow : EditorWindow
 
     private void Start()
     {
-        string variants = (runA ? "A" : "") + (runB ? "B" : "") + (runC ? "C" : "");
-        string created = CoastalAuditCampaign.Create(profile, outputRoot, CoastalAuditCampaign.ParseSeeds(seeds), CoastalAuditCampaign.ParseVariants(variants));
+        string created = CoastalAuditCampaign.Create(profile, outputRoot, CoastalAuditCampaign.ParseSeeds(seeds),
+            CoastalAuditCampaign.ParseVariants(variants), variantDefinitions);
         Load(created);
         CoastalAuditCampaign.Resume(directory);
     }

@@ -655,6 +655,7 @@ public partial class SimulationStartupController
             currentConfig.basinInfillLimits = limits;
             GUI.enabled = enabled;
             SetupHelp("Requires inland-sea exclusion in Planet, and a render subdivision at least as high as the simulation subdivision.");
+            DrawCoastalCorrectionSettings();
             DrawCoastalAuditSettings();
             SetupSection("Environment timing");
             SetupPreset("Temperature update interval (sim s)", ref currentConfig.approximateThermalIntervalSeconds, ApproximateThermalIntervalPresets);
@@ -670,6 +671,31 @@ public partial class SimulationStartupController
         GUILayout.Space(8f);
         if (GUILayout.Button("Reset Advanced to Defaults", buttonStyle, GUILayout.Height(32f))) ResetAdvancedToDefaults();
         SetupHelp("Reset Advanced includes performance recording, vent visuals, base temperature, terrestrial vent fraction, air–sea exchange, prebiotic delay, and the advanced planet settings, even where their controls live in other tabs.");
+    }
+
+    private static readonly string[] CoastalCorrectionModes = { "Off", "Fill only", "Fill and limited breach" };
+
+    private void DrawCoastalCorrectionSettings()
+    {
+        SetupSection("Coastal depression correction");
+        var correction = currentConfig.coastalCorrection;
+        correction.mode = (GeodesicCoastalCorrectionMode)GUILayout.SelectionGrid((int)correction.mode, CoastalCorrectionModes, 3, buttonStyle);
+        if (correction.Enabled)
+        {
+            SetupPercent("Maximum equivalent diameter (% of radius)", ref correction.diameter, 5f);
+            SetupInt("Maximum render edges to primary ocean", ref correction.oceanEdges, 1, 8);
+            SetupPercent("Maximum coastal distance (% of radius, 0 for edge limit only)", ref correction.distance, 25f);
+            SetupPercent("Maximum depression depth (% of radius)", ref correction.depth, .5f);
+            SetupPercent("Maximum barrier above sea (% of radius)", ref correction.barrier, .5f);
+            SetupPercent("Maximum terrain lift (% of radius)", ref correction.lift, 1f);
+            SetupPercent("Maximum cut (% of radius)", ref correction.cut, .2f);
+            SetupInt("Transition width (render edges)", ref correction.blendEdges, 1, 3);
+            SetupInt("Maximum route length (render edges)", ref correction.routeEdges, 1, GeodesicCoastalCorrectionSettings.MaximumRouteEdges);
+            SetupPercent("Maximum transition grade (%)", ref correction.grade, 25f);
+            SetupPercent("Maximum total affected area (% of planet)", ref correction.area, 1f);
+            SetupHelp("Experimental. Runs after geological infill and requires Visible hydrology with zero TIN filtering. Local limits count edges on the actual render mesh.");
+        }
+        currentConfig.coastalCorrection = correction;
     }
 
     private void DrawCoastalAuditSettings()

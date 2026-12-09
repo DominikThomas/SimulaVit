@@ -29,7 +29,8 @@ internal static class GeodesicInfillDrainageAudit
         for (int start = 0; start < floorIds.Length; start += 128)
             yield return $"[GeodesicInfillBasinIds] offset={start} floorIds={string.Join(",", floorIds.Skip(start).Take(128))}";
 
-        if (before != null && planet.hydrologyTerrainMode == HydrologyTerrainMode.Visible &&
+        if (before != null && (planet.CoastalCorrectionResult == null || planet.CoastalCorrectionResult.Changes.Count == 0) &&
+            planet.hydrologyTerrainMode == HydrologyTerrainMode.Visible &&
             tin.Diagnostics.FilterStrength == 0d && !planet.GeodesicValleyCarvingAttempted)
         {
             int core = 0, collar = 0, beside = 0, away = 0;

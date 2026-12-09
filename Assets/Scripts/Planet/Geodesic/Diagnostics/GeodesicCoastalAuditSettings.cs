@@ -12,7 +12,9 @@ public enum GeodesicCoastalOverlay
     Infill = 1 << 4,
     Carving = 1 << 5,
     Corridors = 1 << 6,
-    All = Isolated | Classification | Unresolved | MissingContact | Infill | Carving | Corridors
+    CoastalFill = 1 << 7,
+    CoastalCut = 1 << 8,
+    All = Isolated | Classification | Unresolved | MissingContact | Infill | Carving | Corridors | CoastalFill | CoastalCut
 }
 
 [Serializable]

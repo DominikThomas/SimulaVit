@@ -129,7 +129,7 @@ internal static class GeodesicCoastalAudit
     }
 
     internal static GeodesicCoastalOverlayView Run(PlanetGenerator planet, IcosphereRenderGeometry geometry,
-        IcosphereDirectionMapping mapping, IcosphereRenderGeometry ocean, float[] displaced, float[] infilled,
+        IcosphereDirectionMapping mapping, IcosphereRenderGeometry ocean, float[] displaced, float[] infilled, float[] corrected,
         Vector3[] basePositions, GeodesicRiverSystem rivers, bool restoredPhysical)
     {
         var watch = Stopwatch.StartNew();
@@ -143,18 +143,19 @@ internal static class GeodesicCoastalAudit
         var sediment = (float[])corridorSurface.Clone();
         rivers?.SampleCoastalLakeSediment(sediment);
 
-        var survey = new GeodesicCoastalTerrainAudit(planet, geometry, mapping, ocean, displaced, infilled, carved, corridorSurface, sediment);
+        var survey = new GeodesicCoastalTerrainAudit(planet, geometry, mapping, ocean, displaced, infilled, corrected, carved, corridorSurface, sediment);
         var pre = survey.Survey(displaced);
         var postInfill = displaced == infilled ? pre : survey.Survey(infilled);
-        var postCarve = infilled.SequenceEqual(carved) ? postInfill : survey.Survey(carved);
+        var postCorrection = corrected == infilled ? postInfill : survey.Survey(corrected);
+        var postCarve = corrected.SequenceEqual(carved) ? postCorrection : survey.Survey(carved);
         var postCorridors = carved.SequenceEqual(corridorSurface) ? postCarve : survey.Survey(corridorSurface);
         var final = corridorSurface.SequenceEqual(sediment) ? postCorridors : survey.Survey(sediment);
         survey.MeasureRoutes(final);
-        foreach (var stage in new[] { pre, postInfill, postCarve, postCorridors, final }.Distinct())
+        foreach (var stage in new[] { pre, postInfill, postCorrection, postCarve, postCorridors, final }.Distinct())
             survey.MeasureRegions(stage);
 
         var tin = rivers?.TinDrainage;
-        var productionOcean = tin == null ? planet.GeodesicInfillOceanMask ??
+        var productionOcean = tin == null ? planet.ConditionedOceanMask ??
             planet.MapGeodesicRenderOcean(survey.Graph, basePositions, mapping) : null;
         var authority = planet.OceanConnectivity;
         bool TinOcean(int vertex) => tin != null ? tin.BasinVertexRetained(vertex) : productionOcean[vertex];
@@ -186,7 +187,7 @@ internal static class GeodesicCoastalAudit
         {
             foreach (var terminal in drainage.Terminals.Values)
                 if (!Ocean(terminal.End))
-                    sites.Add(LocateTerminal(terminal, tin, survey, pre, postInfill, postCarve, final, rivers.SedimentCorridors, settings));
+                    sites.Add(LocateTerminal(terminal, tin, survey, pre, postInfill, postCorrection, postCarve, final, rivers.SedimentCorridors, settings));
             drainage.DescribeTerminals(sites);
         }
 
@@ -197,11 +198,13 @@ internal static class GeodesicCoastalAudit
         Log($"method=render-vertices wetTolerance={survey.Tolerance:R} areaDenominator=4piBaseRadiusSquared stageCoastDistanceReference=final maximumDiameterPercentOfRadius={settings.maximumDiameterPercent:R} maximumPrimaryOceanEdges={settings.maximumPrimaryOceanEdges} candidateWindow={(HasWindow(settings) ? "configured" : "distribution-only")}");
         LogStage("displaced", pre, survey, settings, Log);
         LogStage("after-infill", postInfill, survey, settings, Log);
+        LogStage("after-coastal-correction", postCorrection, survey, settings, Log);
         LogStage("after-carving", postCarve, survey, settings, Log);
         LogStage("after-corridors", postCorridors, survey, settings, Log);
         LogStage("after-sediment", final, survey, settings, Log);
         var infillEdits = LogEdits("infill", pre, postInfill, survey, Log);
-        var carvingEdits = LogEdits("carving", postInfill, postCarve, survey, Log);
+        var coastalEdits = LogEdits("coastal-correction", postInfill, postCorrection, survey, Log);
+        var carvingEdits = LogEdits("carving", postCorrection, postCarve, survey, Log);
         var corridorChanges = LogEdits("corridors", postCarve, postCorridors, survey, Log);
         var lakeBedEdits = LogEdits("converted-lake-beds", postCorridors, final, survey, Log);
         Log($"classification submergedTinLand={wetTinLand} submergedSimulationLand={wetCellLand} connectedTinLand={connectedTinLand} connectedTinLandArea={connectedTinLandArea:G9} connectedSimulationLand={connectedCellLand} connectedSimulationLandArea={connectedCellLandArea:G9} unconnectedWetTinOcean={wetTinWithoutConnection} unconnectedWetTinOceanArea={isolatedTinOceanArea:G9} dryTinOcean={dryTinOcean} dryTinOceanArea={dryTinOceanArea:G9} sampledVertices={geometry.VertexCount} witnessAvailable={final.Seeds > 0}");
@@ -228,7 +231,15 @@ internal static class GeodesicCoastalAudit
                 isolatedTinOcean = wetTinWithoutConnection, dryTinOcean = dryTinOcean,
                 connectedTinLandArea = connectedTinLandArea, connectedSimulationLandArea = connectedCellLandArea,
                 isolatedTinOceanArea = isolatedTinOceanArea, dryTinOceanArea = dryTinOceanArea,
-                infill = infillEdits, carving = carvingEdits, corridors = corridorChanges, convertedLakeBeds = lakeBedEdits,
+                infill = infillEdits, coastalCorrection = coastalEdits, carving = carvingEdits, corridors = corridorChanges, convertedLakeBeds = lakeBedEdits,
+                coastalMode = planet.CoastalCorrection.mode.ToString(),
+                coastalSkipReason = planet.CoastalCorrectionResult?.Unavailable,
+                coastalCorrectionMs = planet.CoastalCorrectionResult?.Milliseconds ?? 0d,
+                coastalSites = planet.CoastalCorrectionResult?.Sites.ToArray() ?? Array.Empty<GeodesicCoastalCorrection.Site>(),
+                retainedInlandSeas = Math.Max(0, authority.RetainedComponents - 1),
+                correctionConnectedWaterChanges = planet.CoastalCorrectionResult?.ConnectedWaterChanges ?? 0,
+                correctionProtectedPocketChanges = planet.CoastalCorrectionResult?.ProtectedPocketChanges ?? 0,
+                correctionProposedNewIsolated = planet.CoastalCorrectionResult?.NewIsolatedComponents ?? 0,
                 corridorCandidates = rivers?.SedimentCorridors?.CandidateCount ?? 0,
                 corridorConnections = rivers?.SedimentCorridors?.Connections.Count ?? 0,
                 sourceOutcomes = drainage?.SourceOutcomes ?? Array.Empty<byte>(),
@@ -236,7 +247,8 @@ internal static class GeodesicCoastalAudit
             };
             report.stages = new[]
             {
-                ExportStage("displaced", pre), ExportStage("after-infill", postInfill), ExportStage("after-carving", postCarve),
+                ExportStage("displaced", pre), ExportStage("after-infill", postInfill),
+                ExportStage("after-coastal-correction", postCorrection), ExportStage("after-carving", postCarve),
                 ExportStage("after-corridors", postCorridors), ExportStage("after-sediment", final)
             };
             report.auditMs = watch.Elapsed.TotalMilliseconds + report.parcelAccountingMs;
@@ -252,7 +264,7 @@ internal static class GeodesicCoastalAudit
             var region = stage.Regions[label];
             region.HasSimulationBasin |= authority.PotentialLakeBasin[survey.Cells[vertex]];
             region.Infilled |= Edited(displaced, infilled, vertex) != 0;
-            region.Carved |= Edited(infilled, carved, vertex) != 0;
+            region.Carved |= Edited(corrected, carved, vertex) != 0;
             region.CorridorEdited |= Edited(carved, corridorSurface, vertex) != 0;
         }
 
@@ -278,7 +290,9 @@ internal static class GeodesicCoastalAudit
                     overlays.Terrain(GeodesicCoastalOverlay.Isolated, survey.Graph, sediment, v => final.Labels[v] >= 0 ? 1 : 0, survey.Sea);
                 overlays.Terrain(GeodesicCoastalOverlay.Classification, survey.Graph, sediment, v => disagreement[v] ? 1 : 0, survey.Sea);
                 overlays.Terrain(GeodesicCoastalOverlay.Infill, survey.Graph, sediment, v => Math.Abs(Edited(displaced, infilled, v)));
-                overlays.Terrain(GeodesicCoastalOverlay.Carving, survey.Graph, sediment, v => Math.Abs(Edited(infilled, carved, v)));
+                overlays.Terrain(GeodesicCoastalOverlay.Carving, survey.Graph, sediment, v => Math.Abs(Edited(corrected, carved, v)));
+                overlays.Terrain(GeodesicCoastalOverlay.CoastalFill, survey.Graph, sediment, v => Edited(infilled, corrected, v) > 0 ? 1 : 0);
+                overlays.Terrain(GeodesicCoastalOverlay.CoastalCut, survey.Graph, sediment, v => Edited(infilled, corrected, v) < 0 ? 1 : 0);
                 overlays.Terrain(GeodesicCoastalOverlay.Corridors, survey.Graph, sediment, v => Edited(carved, corridorSurface, v));
                 overlays.Markers(GeodesicCoastalOverlay.Unresolved, sites.Where(s => s.Terminal.End.Destination == Destination.Unresolved)
                     .Select(s => s.Position).Where(p => p.sqrMagnitude > 0f), geometry.SubdivisionLevel, survey.Sea);
@@ -312,7 +326,7 @@ internal static class GeodesicCoastalAudit
         (settings.maximumPrimaryOceanEdges <= 0 || Near(region, settings));
 
     private static TerminalSite LocateTerminal(Terminal terminal, GeodesicTinHydrology tin, GeodesicCoastalTerrainAudit survey,
-        Stage pre, Stage postInfill, Stage postCarve, Stage final, GeodesicTinSedimentCorridors corridors,
+        Stage pre, Stage postInfill, Stage postCorrection, Stage postCarve, Stage final, GeodesicTinSedimentCorridors corridors,
         GeodesicCoastalAuditSettings settings)
     {
         var end = terminal.End;
@@ -342,7 +356,7 @@ internal static class GeodesicCoastalAudit
             }
             site.Infilled |= postInfill.Heights[v] - pre.Heights[v] > survey.Tolerance ||
                 pre.Labels[v] >= 0 && pre.Regions[pre.Labels[v]].Infilled;
-            site.Carved |= postInfill.Heights[v] - postCarve.Heights[v] > survey.Tolerance;
+            site.Carved |= postCorrection.Heights[v] - postCarve.Heights[v] > survey.Tolerance;
         }
         // A changed facet is reconstructed from surveyed corners. A clipped sediment
         // bed may be smaller than this facet, so keep that sample separate from the TIN.

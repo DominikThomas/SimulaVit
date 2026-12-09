@@ -16,7 +16,11 @@ internal sealed class GeodesicCoastalAuditResult
     public double auditMs, parcelAccountingMs, totalCatchment, totalRunoff;
     public int connectedTinLand, connectedSimulationLand, isolatedTinOcean, dryTinOcean;
     public double connectedTinLandArea, connectedSimulationLandArea, isolatedTinOceanArea, dryTinOceanArea;
-    public Edits infill, carving, corridors, convertedLakeBeds;
+    public Edits infill, coastalCorrection, carving, corridors, convertedLakeBeds;
+    public string coastalMode, coastalSkipReason;
+    public double coastalCorrectionMs;
+    public int retainedInlandSeas, correctionConnectedWaterChanges, correctionProtectedPocketChanges, correctionProposedNewIsolated;
+    public GeodesicCoastalCorrection.Site[] coastalSites;
     public Surface[] stages;
     public Endpoint[] terminals;
     public byte[] sourceOutcomes;

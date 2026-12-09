@@ -197,6 +197,7 @@ internal sealed class PlanetGenerationLoadingView : IDisposable
             case PlanetGenerationStage.PreparingSurface: return ("Preparing the surface", "Making sure the ground is ready to stand on.");
             case PlanetGenerationStage.RoutingRivers: return ("Routing rivers", "Convincing water that downhill is preferable.");
             case PlanetGenerationStage.CarvingValleys: return ("Carving valleys", "Removing a few inconvenient saddles.");
+            case PlanetGenerationStage.CorrectingCoastalDepressions: return ("Checking coastal depressions", "Verifying bounded terrain edits against nearby drainage.");
             case PlanetGenerationStage.FillingLakes: return ("Filling lakes", "Water has found another hole.");
             case PlanetGenerationStage.RoutingLakes: return ("Connecting lakes and rivers", "Giving every puddle forwarding instructions.");
             case PlanetGenerationStage.BuildingRiverRibbons: return ("Drawing river ribbons", "Putting the blue lines where the water went.");

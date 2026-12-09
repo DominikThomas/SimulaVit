@@ -786,6 +786,7 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
         geodesicInfilledSurface = null;
         geodesicInfilledFacets = null;
         GeodesicInfillOceanMask = null;
+        ClearCoastalCorrection();
         GeodesicInfilledRenderVertices = null;
         GeodesicPreInfillRenderRadii = null;
         GeodesicInfillComponentByVertex = null;
@@ -885,6 +886,7 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
         geodesicInfilledSurface = null;
         geodesicInfilledFacets = null;
         GeodesicInfillOceanMask = null;
+        ClearCoastalCorrection();
         GeodesicInfilledRenderVertices = null;
         GeodesicPreInfillRenderRadii = null;
         GeodesicInfillComponentByVertex = null;
@@ -994,15 +996,33 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
         }
 
         bool infillBeforeFields = infillExcludedInlandBasins && OceanConnectivity.ExcludedComponents > 0;
-        if (infillBeforeFields)
+        bool correctCoast = CoastalCorrection.Enabled;
+        bool earlySurface = infillBeforeFields || correctCoast;
+        float[] coastalAfterInfill = null, coastalDisplaced = null;
+        IcosphereRenderGeometry oceanGeometry = default;
+        IcosphereDirectionMapping oceanMapping = null;
+        if (earlySurface)
         {
             yield return new PlanetGenerationProgress(PlanetGenerationStage.PreparingSurface);
             BuildRenderSurface();
-            if (physical == null) InfillGeodesicBasins(renderGeometry, renderMapping);
+            if (infillBeforeFields && physical == null) InfillGeodesicBasins(renderGeometry, renderMapping);
         }
-        else if (excludeSmallDisconnectedSeas || infillExcludedInlandBasins)
+        if (!infillBeforeFields && (excludeSmallDisconnectedSeas || infillExcludedInlandBasins))
             LogUnchangedGeodesicInfill(infillExcludedInlandBasins ? "no-excluded-components" : "disabled");
-        if (infillBeforeFields)
+        if (correctCoast)
+        {
+            // The physical record ends before coastal edits, allowing its exact base
+            // terrain and ocean classification to be reused in all correction modes.
+            QueueBaseSnapshot();
+            oceanGeometry = PrepareGeodesicOceanGeometry(out oceanMapping);
+            coastalAfterInfill = GeodesicCoastalAudit.Radii(mesh.vertices);
+            if (CoastalAuditSettings.enabled) coastalDisplaced = GeodesicPreInfillRenderRadii ?? coastalAfterInfill;
+            yield return new PlanetGenerationProgress(PlanetGenerationStage.CorrectingCoastalDepressions);
+            stage = System.Diagnostics.Stopwatch.StartNew();
+            CorrectCoastalDepressions(renderGeometry, renderMapping, oceanGeometry, coastalAfterInfill);
+            LogStage("coastal depression correction", stage);
+        }
+        if (earlySurface)
             maximumGeneratedOpaqueSurfaceRadius = Mathf.Max(BasePlanetRadius, MaxRadiusFromTerrainData(geodesicCurrentRenderTerrainData));
 
         yield return new PlanetGenerationProgress(PlanetGenerationStage.InitializingPlanetEnvironment);
@@ -1068,13 +1088,15 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
         LogStage("ocean-temperature initialization", stage);
 
         yield return new PlanetGenerationProgress(PlanetGenerationStage.PreparingSurface);
-        if (!infillBeforeFields)
+        if (!earlySurface)
         {
             BuildRenderSurface();
             maximumGeneratedOpaqueSurfaceRadius = Mathf.Max(BasePlanetRadius, MaxRadiusFromTerrainData(geodesicCurrentRenderTerrainData));
         }
-        if (physical == null && physicalKey != null)
+        if (!correctCoast) QueueBaseSnapshot();
+        void QueueBaseSnapshot()
         {
+            if (physical != null || physicalKey == null) return;
             var captured = CapturePhysicalSnapshot();
             pendingGeodesicSnapshot += () => PlanetGenerationCache.SaveGeodesic(
                 PlanetGenerationCache.GeodesicPath(PhysicalStage, physicalKey), physicalKey, PhysicalStage, PhysicalSchema,
@@ -1097,12 +1119,17 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
         LogStage("terrain mesh assignment/upload", stage);
 
         // Prepare the same ocean facets for the river outlet queries and the renderer.
-        var oceanGeometry = PrepareGeodesicOceanGeometry(out var oceanMapping);
-        float[] coastalAfterInfill = CoastalAuditSettings.enabled ? GeodesicCoastalAudit.Radii(mesh.vertices) : null;
-        var coastalDisplaced = coastalAfterInfill == null ? null : GeodesicPreInfillRenderRadii ?? coastalAfterInfill;
+        if (!correctCoast) oceanGeometry = PrepareGeodesicOceanGeometry(out oceanMapping);
+        float[] afterCoastalCorrection = null;
+        if (CoastalAuditSettings.enabled)
+        {
+            coastalAfterInfill ??= GeodesicCoastalAudit.Radii(mesh.vertices);
+            coastalDisplaced ??= GeodesicPreInfillRenderRadii ?? coastalAfterInfill;
+            afterCoastalCorrection = coastalCorrectedSurface == null ? coastalAfterInfill : GeodesicCoastalAudit.Radii(mesh.vertices);
+        }
 
         stage = System.Diagnostics.Stopwatch.StartNew();
-        if (enableGeodesicRivers || generateHydrologicalLakes || enableTerminationValleyCarving || GeodesicInfillOceanMask != null)
+        if (enableGeodesicRivers || generateHydrologicalLakes || enableTerminationValleyCarving || ConditionedOceanMask != null)
         {
             try
             {
@@ -1131,7 +1158,7 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
 
         stage = System.Diagnostics.Stopwatch.StartNew();
         // Conditioned terrain uses the same facets for visible surface and collision.
-        bool exactCollider = geodesicCarvedSurface != null || geodesicInfilledSurface != null;
+        bool exactCollider = geodesicCarvedSurface != null || geodesicInfilledSurface != null || coastalCorrectedSurface != null;
         if (exactCollider) colliderSubdivision = renderSubdivision;
         IcosphereRenderGeometry colliderGeometry = IcosphereRenderGeometryCache.GetOrBuild(colliderSubdivision);
         IcosphereDirectionMapping colliderMapping = GetOrBuildDirectionMapping(colliderGeometry);
@@ -1165,12 +1192,12 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
             this, GetComponent<GeodesicOceanSedimentField>(), renderMapping,
             oceanResourceField.SourceGrid.SourceOceanMask, geodesicOceanMeshRenderer);
         LogStage("ocean mesh generation", stage);
-        if (coastalAfterInfill != null)
+        if (afterCoastalCorrection != null)
         {
             try
             {
                 coastalAuditView = GeodesicCoastalAudit.Run(this, renderGeometry, renderMapping, oceanGeometry,
-                    coastalDisplaced, coastalAfterInfill, mesh.vertices, GetComponent<GeodesicRiverSystem>(), physical != null);
+                    coastalDisplaced, coastalAfterInfill, afterCoastalCorrection, mesh.vertices, GetComponent<GeodesicRiverSystem>(), physical != null);
             }
             catch (Exception ex)
             {
@@ -1670,6 +1697,8 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
             adjusted = geodesicCarvedSurface.Radius(direction);
             return true;
         }
+        if (coastalCorrectedSurface != null)
+            return coastalCorrectedSurface.TryRadiusOnFacets(direction, coastalAdjustedFacets, out adjusted);
         if (geodesicInfilledSurface != null)
             return geodesicInfilledSurface.TryRadiusOnFacets(direction, geodesicInfilledFacets, out adjusted);
         adjusted = 0f;
@@ -1795,6 +1824,7 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
 
     internal void WriteGeodesicCarvingTerrainKey(System.IO.BinaryWriter writer)
     {
+        CoastalCorrection.WriteKey(writer);
         writer.Write(GetGeodesicMinimumTerrainOffset());
         writer.Write(GetGeodesicMaximumTerrainOffset());
         var data = geodesicCurrentRenderTerrainData;

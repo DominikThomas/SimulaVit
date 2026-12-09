@@ -22,7 +22,8 @@ public enum PlanetGenerationStage
     SavingPlanetSnapshot = 18,
     LoadingSavedHydrology = 19,
     RestoringSavedHydrology = 20,
-    InitializingPlanetEnvironment = 21
+    InitializingPlanetEnvironment = 21,
+    CorrectingCoastalDepressions = 22
 }
 
 /// <summary>

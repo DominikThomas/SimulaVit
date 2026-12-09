@@ -17,6 +17,15 @@ public static class CoastalAuditCampaign
 {
     internal const string ScenePath = "Assets/PlanetScene.unity";
     internal const string DefaultSeeds = "123456, 42, 283, 987654, 20261209";
+    internal const string DefaultVariants = "ADE";
+    internal const string FirstSensitivityVariants = "A,E,G15,R12,M";
+    private static readonly Dictionary<string, string> SensitivityPresets = new(StringComparer.Ordinal)
+    {
+        ["G15"] = "grade=15", ["G25"] = "grade=25", ["R12"] = "route=12", ["R16"] = "route=16",
+        ["W3"] = "blend=3", ["B03"] = "barrier=0.3", ["C01"] = "cut=0.1",
+        ["M"] = "grade=15 route=12", ["H"] = "grade=25 route=16 blend=3 barrier=0.3 cut=0.1"
+    };
+    internal static string SensitivityNames => string.Join(", ", SensitivityPresets.Keys);
     internal static readonly string DefaultOutput = Path.GetFullPath("Artifacts/CoastalAuditCampaign");
     internal static Runner Active { get; private set; }
 
@@ -58,16 +67,78 @@ public static class CoastalAuditCampaign
 
     internal static string[] ParseVariants(string text)
     {
-        var variants = (text ?? "").Where(c => !char.IsWhiteSpace(c) && c != ',')
-            .Select(c => char.ToUpperInvariant(c).ToString()).Distinct().OrderBy(c => c, StringComparer.Ordinal).ToArray();
-        if (variants.Length == 0 || variants.Any(v => v != "A" && v != "B" && v != "C"))
-            throw new ArgumentException("Select one or more variants from A, B and C.");
-        return variants;
+        var names = (text ?? "").ToUpperInvariant().Split(new[] { ',', ' ', '\r', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+        if (names.Length == 1 && names[0].All(c => c is >= 'A' and <= 'E'))
+            names = names[0].Select(c => c.ToString()).ToArray(); // Legacy compact selection.
+        if (names.Length == 0 || names.Any(v => !ValidVariantName(v)))
+            throw new ArgumentException("Enter comma-separated variant names starting with a letter, using A–Z, digits and underscores (up to 24 characters).");
+        return names.Distinct().OrderBy(v => v, StringComparer.Ordinal).ToArray();
     }
 
-    internal static string Create(string profile, string outputRoot, int[] seeds, string[] variants)
+    private static bool ValidVariantName(string variant) => variant != null && variant.Length is > 0 and <= 24 &&
+        variant[0] is >= 'A' and <= 'Z' &&
+        variant.All(c => c is (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '_');
+
+    private static bool LegacyVariant(string variant) => variant.Length == 1 && variant[0] is >= 'A' and <= 'E';
+
+    private static Dictionary<string, GeodesicCoastalCorrectionSettings> ResolveSensitivityVariants(string definitions)
+    {
+        var overrides = new Dictionary<string, GeodesicCoastalCorrectionSettings>(StringComparer.Ordinal)
+        {
+            ["E"] = Hybrid("")
+        };
+        foreach (var preset in SensitivityPresets) overrides.Add(preset.Key, Hybrid(preset.Value));
+        foreach (string line in (definitions ?? "").Split('\n').Select(l => l.Trim()))
+        {
+            if (line.Length == 0 || line.StartsWith("#", StringComparison.Ordinal)) continue;
+            int colon = line.IndexOf(':');
+            string name = colon >= 0 ? line.Substring(0, colon).Trim().ToUpperInvariant() : "";
+            if (!ValidVariantName(name) || name.All(c => c is >= 'A' and <= 'E') || overrides.ContainsKey(name))
+                throw new ArgumentException("Choose a unique, non-preset variant name followed by a colon. Invalid definition: " + line);
+            overrides.Add(name, Hybrid(line.Substring(colon + 1)));
+        }
+        return overrides;
+
+        static GeodesicCoastalCorrectionSettings Hybrid(string parameters)
+        {
+            var settings = new GeodesicCoastalCorrectionSettings
+            {
+                mode = GeodesicCoastalCorrectionMode.FillAndLimitedBreach,
+                diameter = .02f, oceanEdges = 4, depth = .001f, lift = .002f, area = .002f,
+                grade = .08f, routeEdges = 8, blendEdges = 2, barrier = .001f, cut = .0005f
+            };
+            var seen = new HashSet<string>();
+            foreach (var parameter in parameters.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] parts = parameter.Split('=');
+                string key = parts[0].ToLowerInvariant();
+                if (parts.Length != 2 || !seen.Add(key) ||
+                    !float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float value) || !float.IsFinite(value))
+                    throw new ArgumentException("Expected a unique key=value override: " + parameter);
+                switch (key)
+                {
+                    case "grade" when value >= 0f && value <= 25f: settings.grade = value * .01f; break;
+                    case "barrier" when value >= 0f && value <= .5f: settings.barrier = value * .01f; break;
+                    case "cut" when value >= 0f && value <= .2f: settings.cut = value * .01f; break;
+                    case "route" when value >= 1 && value <= GeodesicCoastalCorrectionSettings.MaximumRouteEdges && (int)value == value:
+                        settings.routeEdges = (int)value; break;
+                    case "blend" when value >= 1 && value <= 3 && (int)value == value: settings.blendEdges = (int)value; break;
+                    default: throw new ArgumentException("Override out of range or unknown. Use grade 0–25, barrier 0–0.5, cut 0–0.2 (percent), route 1–16 and blend 1–3 (integer edges): " + parameter);
+                }
+            }
+            return settings;
+        }
+    }
+
+    internal static string Create(string profile, string outputRoot, int[] seeds, string[] variants, string definitions = null)
     {
         RequireIdleEditor();
+        var sensitivity = ResolveSensitivityVariants(definitions);
+        foreach (string variant in variants)
+            if (!LegacyVariant(variant) && !sensitivity.ContainsKey(variant))
+                throw new ArgumentException("No definition for variant " + variant + ".");
+        if (variants.Any(sensitivity.ContainsKey) && !variants.Contains("A"))
+            variants = new[] { "A" }.Concat(variants).ToArray();
         using var world = new World();
         var baseline = Profiles.Load(profile, world.Defaults, out _, out string originalProfile);
         baseline = world.Startup.ResolveBenchmarkConfiguration(baseline);
@@ -85,6 +156,9 @@ public static class CoastalAuditCampaign
             DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N").Substring(0, 8));
         Directory.CreateDirectory(directory);
         Write(Path.Combine(directory, "baseline-profile.json"), originalProfile);
+        if (variants.Any(sensitivity.ContainsKey))
+            Write(Path.Combine(directory, "sensitivity-definitions.txt"), string.Join("\n", SensitivityPresets.Select(p => "# " + p.Key + ": " + p.Value)) +
+                "\n\n# E is the fixed reference. Custom definitions follow.\n" + (definitions ?? ""));
         Write(Path.Combine(directory, "baseline.json"), SimulationStartupController.SerializeSavedConfig(baseline, true));
         Write(Path.Combine(directory, "scene-generator.json"), EditorJsonUtility.ToJson(world.Planet, true));
         var riverSettings = world.Planet.GetComponent<GeodesicRiverSystem>();
@@ -95,13 +169,16 @@ public static class CoastalAuditCampaign
             var configuration = baseline.Clone();
             configuration.useRandomSeed = false;
             configuration.planetSeed = experiment.seed;
-            configuration.infillExcludedInlandBasins = experiment.variant != "A";
+            configuration.infillExcludedInlandBasins = experiment.variant == "B" || experiment.variant == "C";
             if (configuration.infillExcludedInlandBasins)
                 configuration.basinInfillLimits = new GeodesicBasinInfillLimits
                 {
                     totalArea = .08f, liftFraction = experiment.variant == "B" ? .20f : .05f, transitionGrade = .35f
                 };
             configuration.coastalAudit = new GeodesicCoastalAuditSettings { enabled = true };
+            if (sensitivity.TryGetValue(experiment.variant, out var settings)) configuration.coastalCorrection = settings;
+            else configuration.coastalCorrection.mode = experiment.variant == "D"
+                ? GeodesicCoastalCorrectionMode.FillOnly : GeodesicCoastalCorrectionMode.Off;
             string json = SimulationStartupController.SerializeSavedConfig(configuration, true);
             experiment.configurationHash = Hash(json);
             Write(ConfigPath(directory, experiment), json);
@@ -121,7 +198,8 @@ public static class CoastalAuditCampaign
     private static string BaselineWarning(SimulationStartupConfig configuration, PlanetGenerator planet)
     {
         var warnings = new List<string>();
-        if (!configuration.excludeSmallDisconnectedSeas) warnings.Add("Inland-sea exclusion is disabled, so existing infill has no excluded basins to process.");
+        if (!configuration.excludeSmallDisconnectedSeas) warnings.Add("Inland-sea exclusion is disabled, so geological infill has no excluded basins to process. Coastal correction remains independent.");
+        if (configuration.hydrologyTerrainMode != HydrologyTerrainMode.Visible) warnings.Add("Coastal correction variants require Visible hydrology with zero TIN filtering. The profile will be preserved and correction skipped if incompatible.");
         if (!configuration.enableGeodesicRivers) warnings.Add("Rivers are disabled, so rendered-contact evidence will be unavailable.");
         if (!configuration.generateHydrologicalLakes) warnings.Add("Lakes are disabled, so the existing sediment corridor path will not run.");
         if (planet != null && !planet.enableOcean) warnings.Add("Ocean rendering is disabled in the scene.");
@@ -129,10 +207,10 @@ public static class CoastalAuditCampaign
     }
 
     internal static void Resume(string directory, Action<bool> batchCompletion = null) =>
-        Start(new Runner(Path.GetFullPath(directory), null, GeodesicCoastalOverlay.None, batchCompletion));
+        Start(new Runner(Path.GetFullPath(directory), null, GeodesicCoastalOverlay.None, -1, batchCompletion));
 
-    internal static void Replay(string directory, Experiment experiment, GeodesicCoastalOverlay overlays) =>
-        Start(new Runner(Path.GetFullPath(directory), experiment.Key, overlays, null));
+    internal static void Replay(string directory, Experiment experiment, GeodesicCoastalOverlay overlays, int floor) =>
+        Start(new Runner(Path.GetFullPath(directory), experiment.Key, overlays, floor, null));
 
     private static void Start(Runner runner)
     {
@@ -174,7 +252,8 @@ public static class CoastalAuditCampaign
             string directory = Get("-coastalResume") ?? Create(
                 Get("-coastalProfile") ?? throw new ArgumentException("Supply -coastalProfile or -coastalResume."),
                 Get("-coastalOutput") ?? DefaultOutput, ParseSeeds(Get("-coastalSeeds") ?? DefaultSeeds),
-                ParseVariants(Get("-coastalVariants") ?? "ABC"));
+                ParseVariants(Get("-coastalVariants") ?? DefaultVariants),
+                Get("-coastalVariantFile") is string definitionFile ? File.ReadAllText(definitionFile) : null);
             Debug.Log("[CoastalAuditCampaign] Output " + Path.GetFullPath(directory));
             Resume(directory, success => EditorApplication.Exit(success ? 0 : 1));
         }
@@ -185,7 +264,7 @@ public static class CoastalAuditCampaign
     {
         var value = Read<Manifest>(Path.Combine(directory, "campaign.json"));
         if (value == null || value.version != 1 || value.experiments == null || value.experiments.Length == 0 ||
-            value.experiments.Any(j => j == null || (j.variant != "A" && j.variant != "B" && j.variant != "C")) ||
+            value.experiments.Any(j => j == null || !ValidVariantName(j.variant)) ||
             value.experiments.Select(j => j.Key).Distinct().Count() != value.experiments.Length)
             throw new InvalidDataException("Invalid or incompatible coastal campaign manifest.");
         return value;
@@ -196,7 +275,7 @@ public static class CoastalAuditCampaign
         string path = ResultPath(directory, experiment);
         if (!File.Exists(path)) return null;
         var value = Read<Measurement>(path);
-        return value?.audit?.stages?.Length == 5 && value.audit.terminals != null && value.audit.seed == experiment.seed &&
+        return (value?.audit?.stages?.Length is 5 or 6) && value.audit.terminals != null && value.audit.seed == experiment.seed &&
             !string.IsNullOrEmpty(value.audit.displacedHash) && value.configurationHash == experiment.configurationHash &&
             value.sourceFingerprint == manifest.sourceFingerprint ? value : null;
     }
@@ -321,6 +400,7 @@ public static class CoastalAuditCampaign
     {
         private readonly string directory, replay;
         private readonly GeodesicCoastalOverlay overlays;
+        private readonly int replayFloor;
         private readonly Action<bool> batchCompletion;
         private readonly FileStream campaignLock;
         private readonly Manifest manifest;
@@ -337,10 +417,11 @@ public static class CoastalAuditCampaign
         internal float Fraction => replay != null ? .5f :
             (float)(manifest.experiments.Length - pending.Count - (current == null ? 0 : 1)) / manifest.experiments.Length;
 
-        internal Runner(string directory, string replay, GeodesicCoastalOverlay overlays, Action<bool> batchCompletion)
+        internal Runner(string directory, string replay, GeodesicCoastalOverlay overlays, int replayFloor, Action<bool> batchCompletion)
         {
             RequireIdleEditor();
             this.directory = directory; this.replay = replay; this.overlays = overlays; this.batchCompletion = batchCompletion;
+            this.replayFloor = replayFloor;
             manifest = LoadManifest(directory);
             var identity = SourceIdentity.Read();
             if (identity.Fingerprint != manifest.sourceFingerprint || Application.unityVersion != manifest.unityVersion)
@@ -426,8 +507,9 @@ public static class CoastalAuditCampaign
                 if (replay != null)
                 {
                     var previous = ReadComplete(directory, manifest, current);
-                    if (previous != null && previous.audit.displacedHash != result.displacedHash)
-                        throw new InvalidOperationException("Replay displaced terrain differs from the recorded experiment.");
+                    if (previous != null && (previous.audit.displacedHash != result.displacedHash ||
+                        previous.audit.topologyHash != result.topologyHash || previous.audit.oceanMaskHash != result.oceanMaskHash))
+                        throw new InvalidOperationException("Replay initial terrain, topology or ocean mask differs from the recorded experiment.");
                     ShowReplay();
                     Finish(true, buildReports: false);
                     return;
@@ -495,6 +577,11 @@ public static class CoastalAuditCampaign
 
         private void ShowReplay()
         {
+            var geometry = IcosphereRenderGeometryCache.GetOrBuild(result.renderSubdivision);
+            if (replayFloor >= geometry.VertexCount)
+                throw new ArgumentOutOfRangeException(nameof(replayFloor), "The selected floor vertex is outside this render topology.");
+            Vector3 direction = replayFloor >= 0 ? geometry.UnitVertices[replayFloor] :
+                CoastalAuditCampaignReports.Representative(result, CoastalAuditCampaignReports.Settings(directory))?.direction ?? Vector3.zero;
             var replayStage = ScriptableObject.CreateInstance<CoastalAuditReplayStage>();
             replayStage.title = "Coastal replay " + current.Key;
             replayStage.preparedScene = world.Scene;
@@ -503,12 +590,11 @@ public static class CoastalAuditCampaign
             if (StageUtility.GetCurrentStage() != replayStage)
                 throw new InvalidOperationException("Unity could not open the coastal replay stage.");
             world.Transferred = true;
-            var site = CoastalAuditCampaignReports.Representative(result, CoastalAuditCampaignReports.Settings(directory));
-            if (site == null || SceneView.lastActiveSceneView == null) return;
+            if (direction == Vector3.zero || SceneView.lastActiveSceneView == null) return;
             var planet = world.Planet;
-            Vector3 outward = planet.transform.TransformDirection(site.direction);
+            Vector3 outward = planet.transform.TransformDirection(direction);
             Vector3 up = Mathf.Abs(Vector3.Dot(outward, Vector3.up)) < .95f ? Vector3.up : Vector3.forward;
-            SceneView.lastActiveSceneView.LookAt(planet.transform.TransformPoint(site.direction * result.sea),
+            SceneView.lastActiveSceneView.LookAt(planet.transform.TransformPoint(direction * result.sea),
                 Quaternion.LookRotation(-outward, up), result.radius * .3f);
         }
 
