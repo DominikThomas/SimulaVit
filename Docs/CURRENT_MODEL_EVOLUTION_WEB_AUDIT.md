@@ -1,5 +1,8 @@
 # Current Model Evolution Web Audit
 
+> **Historical legacy-runtime audit and future design reference; scope clarified 2026-11-20.** “Current” in the title/body refers to the audited `ReplicatorManager`/legacy metabolism pathway, not current geodesic gameplay. Its eight-type mutation graph, biomass-target drift, lifespan resampling and prey feeding must not be read as geodesic parity. Current geodesic reachability is hydrogenotrophy → sulfur or fermentation, plus locomotion/thermal mutation; remaining strategies are partial/unreachable or absent. Old global resource/unlock statements also require comparison with later local gates. Use the [current roadmap](GEODESIC_MIGRATION_ROADMAP.md) and [geodesic parity baseline](GeodesicBiologyParityAudit.md). Scientific links and future ecological proposals below were retained, not revalidated in this documentation audit.
+
+
 ## 1. Executive summary
 
 The current model has an implemented mutation web, but it is narrow and strongly centered on **Hydrogenotrophy** as the default/spawned ancestor. Initial and spontaneous spawns create Hydrogenotrophy + PassiveDrift organisms, usually biased toward H2-rich bottom ocean habitat. Metabolism can mutate on reproduction into SulfurChemosynthesis, Photosynthesis, Fermentation, Methanotrophy, Saprotrophy, Methanogenesis, and Predation through specific gates. This is more than a static enum list, but it is not a fully closed or explicitly environment-driven phylogeny.
@@ -12,14 +15,14 @@ The current web is **partly coherent for gameplay**: vent/bottom Hydrogenotrophy
 
 | File path | Relevant classes/enums/methods | Evidence found |
 |---|---|---|
-| `Assets/Scripts/ReplicatorData.cs` | `MetabolismType`, `LocomotionType`, `DeathCause`, `Replicator`, `Replicator.Traits`, `GetDefaultPreferredOceanLayerIndex` | Authoritative organism enum values, stored traits/timers, layer fields, default layer preference. |
-| `Assets/Scripts/ReplicatorManager.cs` | Inspector settings; `SpawnInitialPopulation`, `SpawnAgentFromPopulation`, `SpawnAgentAtRandomLocation`, `SpawnAgentAtDirection`, `ResolveSpawnLayers`, `AssignTemperatureTraits`, `CanMutateToSaprotrophy`, `CanMutateToMethanotrophy`, `CanMutateToPredation`, `ResolveInheritedLocomotion`, `ResolveEnergyDeathCauseAtIndex` | Reproduction mutation rules, spawn defaults, inheritance behavior, temperature-band mutation, layer placement, starvation attribution. |
-| `Assets/Scripts/ReplicatorMetabolismSystem.cs` | `MetabolismTick`, `Process*ReactionBacked`, `TryPhotosynthesisEnergyGain`, `TryPhotosynthAnoxicDarkFallback`, starvation timer updates | Runtime resource consumption/production, energy/carbon storage, death pressure, O2 inhibition scope, photosynthesis light/layer behavior. |
-| `Assets/Scripts/ReactionBackedMetabolismScaffolding.cs` | `ReactionId`, `ReactionDefinitionRegistry`, packages for every `MetabolismType` | Reaction-backed resource identities; explicitly marked scaffold/non-authoritative; placeholders for photoferrotrophy/anoxygenic photosynthesis. |
-| `Assets/Scripts/ReplicatorPredationSystem.cs` | `RunPredationPass`, `ApplyPredationBite`, layer-binned prey search | Predator feeding is prey-contact backed when scent predation is enabled, with same/adjacent layer search. |
-| `Assets/Scripts/ReplicatorDebugTelemetry.cs` | `FormatPopulation`, `FormatDeathCauses`, labels | Debug labels expose intended categories/unlocks and death-cause telemetry. |
-| `Assets/Scripts/PlanetGenerator.cs` | biology unlock settings/properties | Photosynthesis and Saprotrophy unlock by elapsed seconds. |
-| `Assets/Scripts/PlanetCellInspectorPanel.cs` | cell/layer inspector summary | UI reveals resource/layer chemistry useful for manual audit. |
+| `Assets/Scripts/Biology/Replicators/ReplicatorData.cs` | `MetabolismType`, `LocomotionType`, `DeathCause`, `Replicator`, `Replicator.Traits`, `GetDefaultPreferredOceanLayerIndex` | Authoritative organism enum values, stored traits/timers, layer fields, default layer preference. |
+| `Assets/Scripts/Biology/Replicators/ReplicatorManager.cs` | Inspector settings; `SpawnInitialPopulation`, `SpawnAgentFromPopulation`, `SpawnAgentAtRandomLocation`, `SpawnAgentAtDirection`, `ResolveSpawnLayers`, `AssignTemperatureTraits`, `CanMutateToSaprotrophy`, `CanMutateToMethanotrophy`, `CanMutateToPredation`, `ResolveInheritedLocomotion`, `ResolveEnergyDeathCauseAtIndex` | Reproduction mutation rules, spawn defaults, inheritance behavior, temperature-band mutation, layer placement, starvation attribution. |
+| `Assets/Scripts/Biology/Replicators/ReplicatorMetabolismSystem.cs` | `MetabolismTick`, `Process*ReactionBacked`, `TryPhotosynthesisEnergyGain`, `TryPhotosynthAnoxicDarkFallback`, starvation timer updates | Runtime resource consumption/production, energy/carbon storage, death pressure, O2 inhibition scope, photosynthesis light/layer behavior. |
+| `Assets/Scripts/Biology/Replicators/ReactionBackedMetabolismScaffolding.cs` | `ReactionId`, `ReactionDefinitionRegistry`, packages for every `MetabolismType` | Reaction-backed resource identities; explicitly marked scaffold/non-authoritative; placeholders for photoferrotrophy/anoxygenic photosynthesis. |
+| `Assets/Scripts/Biology/Replicators/ReplicatorPredationSystem.cs` | `RunPredationPass`, `ApplyPredationBite`, layer-binned prey search | Predator feeding is prey-contact backed when scent predation is enabled, with same/adjacent layer search. |
+| `Assets/Scripts/Biology/Replicators/ReplicatorDebugTelemetry.cs` | `FormatPopulation`, `FormatDeathCauses`, labels | Debug labels expose intended categories/unlocks and death-cause telemetry. |
+| `Assets/Scripts/Planet/Common/Generation/PlanetGenerator.cs` | biology unlock settings/properties | Photosynthesis and Saprotrophy unlock by elapsed seconds. |
+| `Assets/Scripts/UI/PlanetCellInspectorPanel.cs` | cell/layer inspector summary | UI reveals resource/layer chemistry useful for manual audit. |
 | `Assets/Scripts/Persistence/SimulationSaveDtos.cs` | population snapshot fields | Confirms persisted organism dimensions including metabolism, locomotion, timers, temperature band, current/preferred layer. |
 
 ## 3. Current organism dimensions
