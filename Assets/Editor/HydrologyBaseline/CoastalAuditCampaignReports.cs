@@ -92,10 +92,82 @@ internal static class CoastalAuditCampaignReports
         }
         errors.Save(directory, "incomplete");
         ExportExperiments(directory, completed, limits);
+        ExportGlobalTerrain(directory, completed);
         var pairSummary = Compare(directory, completed, limits);
         var sensitivitySummary = ExportNetworkImpact(directory, completed);
         WriteSummary(directory, manifest, completed, pairSummary, sensitivitySummary, limits);
         CoastalAuditCampaignPlots.Write(directory, completed, limits);
+    }
+
+    private static void ExportGlobalTerrain(string directory, Dictionary<Job, Run> completed)
+    {
+        if (!completed.Values.Any(run => run.audit.globalTerrain != null)) return;
+        var surfaces = new Csv("seed,variant,stage,subdivision,elevation_min,elevation_mean,elevation_max,elevation_sd,slope_mean,slope_sd,roughness_mean,curvature_mean,curvature_sd,land_samples,land_area,mean_land_edge,basins,above_sea_basin_floors,near_sea_basin_floors,below_sea_basin_floors,field_hash,ocean_mask_hash");
+        var basins = new Csv("seed,variant,stage,subdivision,floor,parent,x,y,z,category,first_observed_at_floor,relative_sea_band,floor_relative_sea,spill_relative_sea,depth,area,volume,rim_relief,primary_edges_at_floor,primary_distance_at_floor,final_submerged_region_floor,visible_lake,numerical_shelf,local_chord_sag,final_floor_ocean_disagreement,terminal_count,network_terminal_count,catchment,runoff");
+        var networks = new Csv("seed,variant,network_length,drainage_density,area_threshold,network_rows,short_rows,isolated_rows,routing_failure_triangles,maximum_strahler_order,unmatched_network_junctions,shared_land_directions,sim_minus_render_mean,sim_minus_render_sd,retained_inland_seas,retained_inland_sea_area");
+        var contrasts = new Csv("seed,variant,stage,baseline_subdivision,variant_subdivision,absolute_sea_radius_delta,relative_sea_band,category,baseline_count,variant_count,count_delta,baseline_per_unit_land_area,variant_per_unit_land_area");
+        var controls = completed.Where(pair => pair.Key.variant == "T0" && pair.Value.audit.globalTerrain != null)
+            .ToDictionary(pair => pair.Key.seed, pair => pair.Value.audit.globalTerrain);
+        foreach (var pair in completed)
+        {
+            var global = pair.Value.audit.globalTerrain;
+            if (global == null) continue;
+            int seed = pair.Key.seed;
+            string variant = pair.Key.variant;
+            foreach (var stage in global.surfaces)
+            {
+                surfaces.Row(seed, variant, stage.stage, stage.subdivision,
+                    stage.elevation.minimum, stage.elevation.mean, stage.elevation.maximum, stage.elevation.standardDeviation,
+                    stage.slope.mean, stage.slope.standardDeviation, stage.roughness.mean, stage.curvature.mean,
+                    stage.curvature.standardDeviation, stage.landSamples, stage.landArea, stage.meanEdge, stage.basins.Length,
+                    stage.basins.Count(b => b.seaBand == "above"), stage.basins.Count(b => b.seaBand == "near"),
+                    stage.basins.Count(b => b.seaBand == "below"), stage.hash, stage.oceanMaskHash);
+                foreach (var b in stage.basins)
+                    basins.Row(seed, variant, stage.stage, stage.subdivision, b.floor, Optional(b.parent), b.direction.x,
+                        b.direction.y, b.direction.z, b.category, b.firstObservedAtFloor, b.seaBand, b.floorRelativeSea,
+                        b.hasSpill ? b.spillRelativeSea : (double?)null, b.hasSpill ? b.depth : (double?)null, b.area,
+                        b.hasSpill ? b.volume : (double?)null, b.hasRim ? b.rimRelief : (double?)null, Optional(b.primaryEdges),
+                        b.hasPrimaryDistance ? b.primaryDistance : (double?)null, Optional(b.coastalRegionFloor), b.visibleLake,
+                        b.numericalShelf, b.hasSpill ? b.localChordSag : (double?)null, b.oceanMaskDisagreement,
+                        b.hasTerminalEvidence ? b.terminalCount : (int?)null,
+                        b.hasTerminalEvidence ? b.networkTerminalCount : (int?)null, b.hasTerminalEvidence ? b.catchment : (double?)null,
+                        b.hasTerminalEvidence ? b.runoff : (double?)null);
+            }
+            if (variant != "T0" && controls.TryGetValue(seed, out var control))
+                foreach (var stage in global.surfaces)
+                {
+                    var baseline = control.surfaces.FirstOrDefault(s => s.stage == stage.stage);
+                    if (baseline == null) continue;
+                    var before = BasinsByCategory(baseline);
+                    var after = BasinsByCategory(stage);
+                    foreach (var key in before.Keys.Union(after.Keys).OrderBy(key => key.seaBand).ThenBy(key => key.category))
+                    {
+                        before.TryGetValue(key, out int a);
+                        after.TryGetValue(key, out int b);
+                        contrasts.Row(seed, variant, stage.stage, baseline.subdivision, stage.subdivision,
+                            global.seaRadius - control.seaRadius, key.seaBand, key.category, a, b, b - a,
+                            baseline.landArea > 0d ? a / baseline.landArea : (double?)null,
+                            stage.landArea > 0d ? b / stage.landArea : (double?)null);
+                    }
+                }
+            bool routing = global.surfaces.Any(s => s.stage == "production-routing");
+            networks.Row(seed, variant, routing ? global.networkLength : (double?)null, routing ? global.drainageDensity : (double?)null,
+                routing ? global.riverAreaThreshold : (double?)null, routing ? global.networks.Length : (int?)null,
+                routing ? global.shortNetworks : (int?)null, routing ? global.unjoinedNetworks : (int?)null,
+                routing ? global.routingFailureTriangles : (int?)null,
+                routing && global.unmatchedNetworkJunctions == 0 ? global.networks.Select(n => n.outletStrahlerOrder).DefaultIfEmpty().Max() : (int?)null,
+                routing ? global.unmatchedNetworkJunctions : (int?)null, global.sharedSampleCount,
+                global.sharedSampleCount > 0 ? global.simulationMinusRenderAtSharedDirections.mean : (double?)null,
+                global.sharedSampleCount > 0 ? global.simulationMinusRenderAtSharedDirections.standardDeviation : (double?)null,
+                global.retainedInlandSeas.Length, global.retainedInlandSeas.Sum(sea => sea.area));
+        }
+        surfaces.Save(directory, "global-terrain-surfaces");
+        basins.Save(directory, "global-terrain-basins");
+        networks.Save(directory, "global-terrain-networks");
+        contrasts.Save(directory, "global-terrain-contrasts");
+
+        static Dictionary<(string seaBand, string category), int> BasinsByCategory(GeodesicGlobalTerrainAudit.Surface surface) =>
+            surface.basins.GroupBy(basin => (basin.seaBand, basin.category)).ToDictionary(group => group.Key, group => group.Count());
     }
 
     private static void ExportExperiments(string directory, Dictionary<Job, Run> completed, Thresholds limits)
@@ -612,9 +684,15 @@ internal static class CoastalAuditCampaignReports
     private static void WriteSummary(string directory, CoastalAuditCampaign.Manifest manifest, Dictionary<Job, Run> completed,
         List<string> pairs, List<string> sensitivity, Thresholds limits)
     {
-        var text = new StringBuilder("# Coastal terrain audit campaign\n\n");
+        bool global = manifest.experiments.Any(job => job.globalTerrain);
+        var text = new StringBuilder(global ? "# Global terrain audit campaign\n\n" : "# Coastal terrain audit campaign\n\n");
         text.AppendLine($"Completed {completed.Count}/{manifest.experiments.Length} experiments. Git revision `{manifest.revision}`. Unity `{manifest.unityVersion}`.");
         if (!string.IsNullOrEmpty(manifest.warning)) text.AppendLine().AppendLine(manifest.warning);
+        if (global)
+        {
+            text.AppendLine().AppendLine("Terrain variants use T0 as the same-seed control. See `global-terrain-contrasts.csv` for changes by stage, sea band and basin class.");
+            text.AppendLine("See `global-terrain-surfaces.csv`, `global-terrain-basins.csv` and `global-terrain-networks.csv` for measured values. Profiles and effective settings are in each stored `audit.json`.");
+        }
         text.AppendLine().AppendLine("Coastal candidates are screened by geography. Retained runoff is an impact measurement. Large inland basins are reported separately.");
         text.AppendLine(limits.CoastalWindow ? "The coastal window is active." : "Coastal counts are unclassified until a diameter and primary-ocean proximity limit are supplied.");
         text.AppendLine(limits.InlandWindow ? "The substantial inland window is active." : "Substantial inland modification counts need both inland thresholds.");

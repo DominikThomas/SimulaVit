@@ -24,6 +24,9 @@ internal sealed class GeodesicCoastalAuditResult
     public Surface[] stages;
     public Endpoint[] terminals;
     public byte[] sourceOutcomes;
+#if UNITY_EDITOR
+    public GeodesicGlobalTerrainAudit.Result globalTerrain;
+#endif
 
     [Serializable]
     internal struct Edits

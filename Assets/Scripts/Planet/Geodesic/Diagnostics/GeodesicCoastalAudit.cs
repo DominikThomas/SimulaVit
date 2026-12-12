@@ -251,6 +251,11 @@ internal static class GeodesicCoastalAudit
                 ExportStage("after-coastal-correction", postCorrection), ExportStage("after-carving", postCarve),
                 ExportStage("after-corridors", postCorridors), ExportStage("after-sediment", final)
             };
+#if UNITY_EDITOR
+            if (planet.CaptureGlobalTerrainAudit)
+                report.globalTerrain = GeodesicGlobalTerrainAudit.Run(planet, geometry, mapping, survey, rivers, report.terminals,
+                    displaced, infilled, corrected, carved, corridorSurface, final, TinOcean);
+#endif
             report.auditMs = watch.Elapsed.TotalMilliseconds + report.parcelAccountingMs;
             planet.CaptureCoastalAuditResult(report);
         }

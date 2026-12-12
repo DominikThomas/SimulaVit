@@ -19,6 +19,12 @@ public static class CoastalAuditCampaign
     internal const string DefaultSeeds = "123456, 42, 283, 987654, 20261209";
     internal const string DefaultVariants = "ADE";
     internal const string FirstSensitivityVariants = "A,E,G15,R12,M";
+    internal const string FineDetailVariants = "T0,T_FINE_HALF,T_FINE_OFF";
+    private static readonly HashSet<string> TerrainVariants = new(StringComparer.Ordinal)
+    {
+        "T0", "T_FINE_HALF", "T_FINE_OFF", "T_CONTINENT_OFF", "T_RIDGE_OFF", "T_WARP_OFF",
+        "T_BATHY_OFF", "T_UPLIFT_OFF", "T_SIM_DOWN", "T_RENDER_DOWN"
+    };
     private static readonly Dictionary<string, string> SensitivityPresets = new(StringComparer.Ordinal)
     {
         ["G15"] = "grade=15", ["G25"] = "grade=25", ["R12"] = "route=12", ["R16"] = "route=16",
@@ -43,6 +49,7 @@ public static class CoastalAuditCampaign
     internal sealed class Experiment
     {
         public int seed, attempts;
+        public bool globalTerrain;
         public string variant, configurationHash, status = "pending", error, stage;
         internal string Key => seed.ToString(CultureInfo.InvariantCulture) + "-" + variant;
     }
@@ -93,7 +100,7 @@ public static class CoastalAuditCampaign
             if (line.Length == 0 || line.StartsWith("#", StringComparison.Ordinal)) continue;
             int colon = line.IndexOf(':');
             string name = colon >= 0 ? line.Substring(0, colon).Trim().ToUpperInvariant() : "";
-            if (!ValidVariantName(name) || name.All(c => c is >= 'A' and <= 'E') || overrides.ContainsKey(name))
+            if (!ValidVariantName(name) || name.All(c => c is >= 'A' and <= 'E') || overrides.ContainsKey(name) || TerrainVariants.Contains(name))
                 throw new ArgumentException("Choose a unique, non-preset variant name followed by a colon. Invalid definition: " + line);
             overrides.Add(name, Hybrid(line.Substring(colon + 1)));
         }
@@ -134,9 +141,14 @@ public static class CoastalAuditCampaign
     {
         RequireIdleEditor();
         var sensitivity = ResolveSensitivityVariants(definitions);
+        bool terrainCampaign = variants.Any(TerrainVariants.Contains);
+        if (terrainCampaign && variants.Any(v => !TerrainVariants.Contains(v)))
+            throw new ArgumentException("Run terrain variants together with T0 in a separate campaign.");
         foreach (string variant in variants)
-            if (!LegacyVariant(variant) && !sensitivity.ContainsKey(variant))
+            if (!LegacyVariant(variant) && !sensitivity.ContainsKey(variant) && !TerrainVariants.Contains(variant))
                 throw new ArgumentException("No definition for variant " + variant + ".");
+        if (terrainCampaign && !variants.Contains("T0"))
+            variants = new[] { "T0" }.Concat(variants).ToArray();
         if (variants.Any(sensitivity.ContainsKey) && !variants.Contains("A"))
             variants = new[] { "A" }.Concat(variants).ToArray();
         using var world = new World();
@@ -149,7 +161,8 @@ public static class CoastalAuditCampaign
         {
             profile = profile, revision = identity.Revision, sourceFingerprint = identity.Fingerprint,
             unityVersion = Application.unityVersion, sceneHash = identity.SceneHash, startedUtc = Utc(),
-            experiments = (from seed in seeds from variant in variants select new Experiment { seed = seed, variant = variant }).ToArray(),
+            experiments = (from seed in seeds from variant in variants
+                select new Experiment { seed = seed, variant = variant, globalTerrain = terrainCampaign }).ToArray(),
             warning = BaselineWarning(baseline, world.Planet)
         };
         string directory = Path.Combine(Path.GetFullPath(outputRoot),
@@ -169,23 +182,58 @@ public static class CoastalAuditCampaign
             var configuration = baseline.Clone();
             configuration.useRandomSeed = false;
             configuration.planetSeed = experiment.seed;
-            configuration.infillExcludedInlandBasins = experiment.variant == "B" || experiment.variant == "C";
-            if (configuration.infillExcludedInlandBasins)
-                configuration.basinInfillLimits = new GeodesicBasinInfillLimits
-                {
-                    totalArea = .08f, liftFraction = experiment.variant == "B" ? .20f : .05f, transitionGrade = .35f
-                };
             configuration.coastalAudit = new GeodesicCoastalAuditSettings { enabled = true };
-            if (sensitivity.TryGetValue(experiment.variant, out var settings)) configuration.coastalCorrection = settings;
-            else configuration.coastalCorrection.mode = experiment.variant == "D"
-                ? GeodesicCoastalCorrectionMode.FillOnly : GeodesicCoastalCorrectionMode.Off;
+            if (!terrainCampaign)
+            {
+                configuration.infillExcludedInlandBasins = experiment.variant == "B" || experiment.variant == "C";
+                if (configuration.infillExcludedInlandBasins)
+                    configuration.basinInfillLimits = new GeodesicBasinInfillLimits
+                    {
+                        totalArea = .08f, liftFraction = experiment.variant == "B" ? .20f : .05f, transitionGrade = .35f
+                    };
+                if (sensitivity.TryGetValue(experiment.variant, out var settings)) configuration.coastalCorrection = settings;
+                else configuration.coastalCorrection.mode = experiment.variant == "D"
+                    ? GeodesicCoastalCorrectionMode.FillOnly : GeodesicCoastalCorrectionMode.Off;
+            }
             string json = SimulationStartupController.SerializeSavedConfig(configuration, true);
-            experiment.configurationHash = Hash(json);
+            experiment.configurationHash = ConfigurationHash(json, experiment);
             Write(ConfigPath(directory, experiment), json);
         }
         SaveManifest(directory, manifest);
         if (!string.IsNullOrEmpty(manifest.warning)) Debug.LogWarning("[CoastalAuditCampaign] " + manifest.warning);
         return directory;
+    }
+
+    private static string ConfigurationHash(string json, Experiment job) =>
+        job.globalTerrain ? Hash(job.variant + "\n" + json) : Hash(json);
+
+    private static void ConfigureTerrainVariant(string variant, SimulationStartupConfig config, PlanetGenerator planet)
+    {
+        planet.CaptureGlobalTerrainAudit = true;
+        switch (variant)
+        {
+            case "T_FINE_HALF": planet.geodesicFineDetailAmplitude *= .5f; break;
+            case "T_FINE_OFF": planet.geodesicFineDetailAmplitude = 0f; break;
+            case "T_CONTINENT_OFF": planet.geodesicContinentAmplitude = 0f; break;
+            case "T_RIDGE_OFF": planet.geodesicMountainAmplitude = 0f; break;
+            case "T_WARP_OFF": planet.geodesicDomainWarpStrength = 0f; break;
+            case "T_BATHY_OFF": planet.geodesicBathymetryStrength = 0f; break;
+            case "T_UPLIFT_OFF": config.inlandElevationMagnitude = 0f; break;
+            case "T_SIM_DOWN":
+                if (config.geodesicSubdivisionLevel == 0)
+                    throw new InvalidOperationException("Simulation subdivision is already zero.");
+                if (planet.geodesicRenderSubdivisionLevel < config.geodesicSubdivisionLevel)
+                    throw new InvalidOperationException("Use a profile whose simulation subdivision does not clamp render subdivision.");
+                config.geodesicSubdivisionLevel--;
+                break;
+            case "T_RENDER_DOWN":
+                if (planet.geodesicRenderSubdivisionLevel <= config.geodesicSubdivisionLevel)
+                {
+                    throw new InvalidOperationException("The render subdivision must be above the simulation subdivision for this variant.");
+                }
+                planet.geodesicRenderSubdivisionLevel--;
+                break;
+        }
     }
 
     internal static string ProfileWarning(string profile)
@@ -264,7 +312,7 @@ public static class CoastalAuditCampaign
     {
         var value = Read<Manifest>(Path.Combine(directory, "campaign.json"));
         if (value == null || value.version != 1 || value.experiments == null || value.experiments.Length == 0 ||
-            value.experiments.Any(j => j == null || !ValidVariantName(j.variant)) ||
+            value.experiments.Any(j => j == null || !ValidVariantName(j.variant) || j.globalTerrain && !TerrainVariants.Contains(j.variant)) ||
             value.experiments.Select(j => j.Key).Distinct().Count() != value.experiments.Length)
             throw new InvalidDataException("Invalid or incompatible coastal campaign manifest.");
         return value;
@@ -277,7 +325,8 @@ public static class CoastalAuditCampaign
         var value = Read<Measurement>(path);
         return (value?.audit?.stages?.Length is 5 or 6) && value.audit.terminals != null && value.audit.seed == experiment.seed &&
             !string.IsNullOrEmpty(value.audit.displacedHash) && value.configurationHash == experiment.configurationHash &&
-            value.sourceFingerprint == manifest.sourceFingerprint ? value : null;
+            value.sourceFingerprint == manifest.sourceFingerprint && (!experiment.globalTerrain ||
+                value.audit.globalTerrain?.version == GeodesicGlobalTerrainAudit.Version) ? value : null;
     }
 
     internal static string ConfigPath(string directory, Experiment experiment) =>
@@ -504,6 +553,8 @@ public static class CoastalAuditCampaign
                 }
                 if (result == null || result.seed != current.seed)
                     throw new InvalidOperationException("Production generation did not return a structured coastal audit for this seed.");
+                if (current.globalTerrain && result.globalTerrain == null)
+                    throw new InvalidOperationException("The terrain variant did not return a global audit.");
                 if (replay != null)
                 {
                     var previous = ReadComplete(directory, manifest, current);
@@ -516,7 +567,8 @@ public static class CoastalAuditCampaign
                 }
                 // Check same-seed initial inputs as experiments finish. Reports also
                 // enforce this gate when rebuilt independently of the runner.
-                foreach (var other in manifest.experiments.Where(j => j.seed == current.seed && j.variant != current.variant && j.status == "complete"))
+                foreach (var other in manifest.experiments.Where(j => !current.globalTerrain &&
+                    j.seed == current.seed && j.variant != current.variant && j.status == "complete"))
                 {
                     var recorded = ReadComplete(directory, manifest, other);
                     if (recorded != null && (result.displacedHash != recorded.audit.displacedHash ||
@@ -562,9 +614,10 @@ public static class CoastalAuditCampaign
                 SaveManifest(directory, manifest);
             }
             string json = File.ReadAllText(ConfigPath(directory, job));
-            if (Hash(json) != job.configurationHash) throw new InvalidDataException("Stored experiment configuration was changed.");
+            if (ConfigurationHash(json, job) != job.configurationHash) throw new InvalidDataException("Stored experiment configuration was changed.");
             world = new World();
             var config = SimulationStartupController.DeserializeSavedConfig(json, world.Defaults);
+            if (job.globalTerrain) ConfigureTerrainVariant(job.variant, config, world.Planet);
             if (replay != null) config.coastalAudit.overlays = overlays;
             world.Planet.CaptureCoastalAuditResult = value => result = value;
             stages = world.Startup.GenerateCoastalCampaignPlanet(config).GetEnumerator();

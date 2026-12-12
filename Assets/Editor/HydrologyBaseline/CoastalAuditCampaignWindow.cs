@@ -73,6 +73,11 @@ internal sealed class CoastalAuditCampaignWindow : EditorWindow
                 variants = CoastalAuditCampaign.FirstSensitivityVariants;
                 seeds = "123456, 283";
             }
+            if (GUILayout.Button("Use global terrain fine-detail comparison"))
+            {
+                variants = CoastalAuditCampaign.FineDetailVariants;
+                seeds = "123456, 283";
+            }
             showDefinitions = EditorGUILayout.Foldout(showDefinitions, "Custom sensitivity definitions");
             if (showDefinitions)
             {

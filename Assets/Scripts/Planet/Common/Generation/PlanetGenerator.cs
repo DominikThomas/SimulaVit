@@ -105,6 +105,9 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
     internal bool[] GeodesicInfillOceanMask { get; private set; }
     internal GeodesicCoastalAuditSettings CoastalAuditSettings { get; set; }
     internal System.Action<GeodesicCoastalAuditResult> CaptureCoastalAuditResult { get; set; }
+#if UNITY_EDITOR
+    internal bool CaptureGlobalTerrainAudit { get; set; }
+#endif
     private GeodesicCoastalOverlayView coastalAuditView;
     internal bool[] GeodesicInfilledRenderVertices { get; private set; }
     internal float[] GeodesicPreInfillRenderRadii { get; private set; }
@@ -2012,6 +2015,24 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
         return mapping.SampleSeafloorRadius(sampleIndex, d, raw, resolvedGeodesicSeaLevelRadius, geodesicTerrainBathymetryMask, geodesicSeafloorRadius);
     }
 
+#if UNITY_EDITOR
+    internal float[] SampleGlobalAuditRenderRadii(IcosphereRenderGeometry geometry, IcosphereDirectionMapping mapping, bool bathymetry)
+    {
+        var radii = new float[geometry.VertexCount];
+        var rawRadii = GeodesicRawRenderRadii;
+        if (rawRadii == null || rawRadii.Length != radii.Length)
+            throw new System.InvalidOperationException("The global audit requires the captured raw render surface.");
+        for (int vertex = 0; vertex < radii.Length; vertex++)
+        {
+            Vector3 direction = geometry.UnitVertices[vertex];
+            float raw = rawRadii[vertex];
+            float radius = bathymetry ? mapping.SampleSeafloorRadius(vertex, direction, raw, resolvedGeodesicSeaLevelRadius,
+                geodesicTerrainBathymetryMask, geodesicSeafloorRadius) : raw;
+            radii[vertex] = (direction * radius).magnitude;
+        }
+        return radii;
+    }
+#endif
 
     void LogGeodesicTerrainDiagnostics(Mesh renderMesh, int simulationSubdivision, int renderSubdivision, GeodesicRenderTerrainData terrainData)
     {
