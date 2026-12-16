@@ -146,4 +146,88 @@ Use `-coastalResume <campaign-directory>` to resume or `-coastalReportOnly <camp
 - **Execution.** Only source inspection and offline reads of existing ZIP exports were performed for this investigation. Runtime execution remains with the user.
 - **Correctness.** Archive totals above were recomputed from per-component and per-terminal export rows. The new Unity Editor diagnostics, campaign branches and report generation received static review. Compilation and runtime behavior remain unverified.
 - **Performance.** No new timing or memory claims are established. Each distinct height field builds diagnostic TIN state and a hierarchy, sequentially, without retracing rainfall. Duplicate consecutive render fields reuse measurements. The finer mesh and nested basin footprints can make the opt-in audit expensive. Existing timing accounting attributes this work to the audit, although preview wall time and peak memory can still increase.
-- **Remaining questions.** The global fine-detail result, exact basin footprint correspondence through split or merge, full catchment shape, and whether evidence warrants an erosion stage all remain open. The implementation is limited to Editor diagnostics and campaign preview variants.
+- **Remaining questions.** Exact basin footprint correspondence through split or merge, full catchment shape, and whether evidence warrants an erosion stage remain open. The completed fine-detail campaign is reviewed below.
+
+## 9. Mountain spectrum and elevation contrast follow-up
+
+### Fine-detail campaign review
+
+The [December 12 campaign](../Artifacts/CoastalAuditCampaign/20261212-112026-9fa59c1f/) used `Terrain_Audit_NoInfill`. All six saved configurations disable geological basin infill and coastal depression correction. Each `audit.json` matches its manifest seed, configuration hash and source fingerprint. The configuration hashes also reproduce from the saved job inputs and variant names. The manifest marks `283-T_FINE_OFF` failed after `File.Replace` threw while saving the final manifest checkpoint. Its matching measurement is usable and `incomplete.csv` contains only its header. The aggregate review uses the six stored `audit.json` measurements. [Manifest](../Artifacts/CoastalAuditCampaign/20261212-112026-9fa59c1f/campaign.json), [Checkpoint exception](../Artifacts/CoastalAuditCampaign/20261212-112026-9fa59c1f/experiments/283-T_FINE_OFF/error-1.txt)
+
+| Both seeds together | T0 | T_FINE_HALF | T_FINE_OFF |
+| --- | ---: | ---: | ---: |
+| Raw terrain depression records | 5,131 | 5,170 | 5,171 |
+| Production-routing depression records | 5,074 | 5,088 | 5,091 |
+| Small above-sea inland depressions on the routing surface | 2,652 | 2,659 | 2,661 |
+| TinyNoiseDepression terminal records | 277 | 264 | 262 |
+| FlatRequiringRouting terminal records | 221 | 150 | 186 |
+| Missing rendered ocean contacts (`Gap`) | 26 | 28 | 31 |
+| Extracted TIN network length (planet units) | 505.95 | 504.53 | 505.30 |
+
+Production slope and roughness summaries also changed little. The above-sea inventory establishes that small inland depressions exist on this profile. In this experiment their prevalence and overall terrain morphology were largely insensitive to the explicit fine-detail amplitude. The terminal and contact changes are separate from physical depression counts.
+
+### Converted lake beds
+
+| T0 metric | 123456 | 283 |
+| --- | ---: | ---: |
+| Above-sea basin records, after corridors → after sediment | 2,037 → 7 | 1,947 → 3 |
+| Routed lake bodies → visible lakes / converted beds | 1,315 → 0 / 1,315 | 1,289 → 0 / 1,289 |
+| Raised original vertices | 11,042 | 10,038 |
+| Sampled raised area / surveyed land area | 53.91 / 272.00 (19.8%) | 49.33 / 257.65 (19.1%) |
+| Sampled mean lift over raised area (planet units) | 0.00929 | 0.00698 |
+
+**The conversion is intentional under the current rule. Its footprint is broad under this profile.** `EnsureRoutingLakeGeometry` builds the logical hierarchy and lake geometry with minimum area and depth both zero. Lake eligibility still requires an escape and excludes unclassified subsea floors and numerical shelves. Geometry clips the lake below its first spill, excludes facets intersecting retained ocean, and suppresses a nested body when a qualifying ancestor covers it.
+
+`RefreshTinLakeVisuals` applies a separate display threshold. This profile uses the maximum allowed minimum lake area fraction, **5% of the full spherical TIN area**, and minimum depth zero. At radius 8 the area threshold is about **40.21 square units**. The production basin diagnostics report largest member-facet footprints of **2.97** and **5.04** square units for 123456 and 283. Here the area threshold suppresses every visible lake body. A logical lake body absent from the visible set is eligible for conversion subject to projection and overlap checks. The converter has no additional per-bed area limit, aggregate area cap, runoff test, or sediment budget. Many bodies therefore convert, and one converted footprint can remove several nested depressions from a re-survey. The logs confirm the conversions themselves. The size of an acceptable presentation footprint is a separate design decision. [Lake visibility and composition](../Assets/Scripts/Planet/Geodesic/Hydrology/GeodesicRiverSystem.cs), [Lake geometry](../Assets/Scripts/Planet/Geodesic/Hydrology/GeodesicTinLakeGeometry.cs), [Bed conversion rules](../Assets/Scripts/Planet/Geodesic/Hydrology/GeodesicTinLakeSediment.cs)
+
+The bed mesh replaces the clipped wet polygon by a fan at spill level, preserves the surrounding dry polygon and inserts rim walls where needed. It becomes the visible surface and collider. The audit projects bed fans onto the **original** render vertex directions and sums reference areas at raised samples. Its reported area is a footprint proxy. Exact clipped area and volume, changes inside a facet, and the influence of rim geometry need an audit of the actual composed mesh. Rebuilding the depression hierarchy from those sampled heights mostly observes the intended filling to spill level, with residual effects from rounding and facet chords. The drop in counts provides evidence of geometric filling. Successful drainage requires an independently verified path or delivery edge. [Coastal edit sampling](../Assets/Scripts/Planet/Geodesic/Diagnostics/GeodesicCoastalAudit.cs), [Global stage survey](../Assets/Scripts/Planet/Geodesic/Diagnostics/GeodesicGlobalTerrainAudit.cs)
+
+**Weathering authority.** Raw production flow and gradients come from the post-carving TIN. Lake ownership and spill links are built on it, then verified corridor links augment the delivery graph. The later terrain composition and collar/collider changes leave that logical model in place. River presentation uses it with the bed geometry for crossings. The composed surface is therefore consistent with the production model as a representation of those storage footprints and selected links. A fresh flow solve on the composed surface can give different divides, gradients or flats. Use the **pre-conversion production TIN** for weathering source area, elevation and slopes, preserving explicit lake storage. Route nutrients using production lake and corridor delivery with documented accounting for storage and deposition. If composed beds are ever made physical weathering terrain, rebuild and validate routing on that same surface before using its gradients and catchments.
+
+The conversion counts come from the existing Editor log `GeodesicTinLakeSediment` entries at lines 876899 and 939933, matched to the campaign totals and settings. The saved audit provides the raised area and basin counts.
+
+### Seed 283 corridor rollback
+
+| Seed 283, by diagnostic layer | T0 | T_FINE_HALF | T_FINE_OFF |
+| --- | ---: | ---: | ---: |
+| Resolved sea radius | 8.00379753 | 8.00381279 | 8.00382423 |
+| Sampled parcels with a raw retained-ocean TIN endpoint | 18,460 | 18,528 | 18,403 |
+| Active logical lakes | 1,289 | 1,288 | 1,307 |
+| Corridor candidates / selected before verification / committed | 363 / 37 / 0 | 368 / 38 / 38 | 370 / 37 / 37 |
+| Logical ocean runoff before corridors | 60.497 | 61.888 | 60.491 |
+| Verified corridor runoff gain | 0 | 84.472 | 85.492 |
+| Production direct-ocean runoff after all links | 45.133 | 55.627 | 55.619 |
+| Production ocean runoff via lakes after all links | 15.365 | 90.733 | 90.364 |
+| Total logical ocean runoff after all links | 60.497 | 146.361 | 145.983 |
+
+The baseline passed the prerequisites and reached proposal selection. The Editor log records **32 primary and five supplemental selections** totaling about **82.761** proposed runoff, then `failure=post-connection drainage accounting failed`. `Verify` analyzes all candidate links together. It checks cycles, invalid or duplicate parcel ownership, residual and total runoff, ocean-component delivery and agreement between the planned transfer, measured corridor delivery, ocean gain and reduction in closed runoff. On failure it clears all accepted connections and surface edits and returns the pre-corridor delivery. The log therefore shows a zero committed count and a valid accounting residual for the **fallback** graph. The failed candidate graph and the individual failing predicate were not retained.
+
+The raw TIN retained-ocean parcel counts in each fine-detail variant differ from T0 by less than 0.4%, with identical indexed topology and differing ocean-mask hashes. The figures are counts of the positive-runoff parcels flagged in `sourceOutcomes`, without area weighting. Changes in individual lake outlets and receivers can affect the inputs to corridor selection. The pre-corridor runoff remains near 60–62 and both fine-detail variants keep their entire selected batches. The post-selection rollback explains the step change in delivered runoff.
+
+The reported **21.89 / 107.26 / 107.21** values reproduce when summing exported terminal rows labelled `DirectOcean`. That export prioritizes reportable outlet-contact records, groups by terminal ID, and credits parcels to the group, whose destination label may be shared by paths with different lake or corridor history. A corridor-only path can also remain in the production `DirectOcean` bucket. Use the production delivery log for whole-world runoff totals and the exported terminal rows for individual contacts. [Corridor runtime](../Assets/Scripts/Planet/Geodesic/Hydrology/GeodesicSedimentCorridorRuntime.cs), [Batch verification](../Assets/Scripts/Planet/Geodesic/Hydrology/GeodesicTinSedimentCorridors.cs), [Delivery accounting](../Assets/Scripts/Planet/Geodesic/Hydrology/GeodesicDrainageDelivery.cs), [Terminal export aggregation](../Assets/Scripts/Planet/Geodesic/Diagnostics/GeodesicCoastalAudit.cs)
+
+Evidence is in the existing local Unity Editor log under `%LOCALAPPDATA%/Unity/Editor/Editor.log`. The matched corridor summaries are at lines 940037, 959837 and 979787 (a text search can differ by one line). Search for `candidates=363 accepted=0`, `candidates=368 accepted=38` and `candidates=370 accepted=37`. Match their nearby production `GeodesicDrainageDelivery` totals to `audit.totalRunoff` of 252.8806084585, 252.4440676454 and 252.3048723643 respectively.
+
+### Launch the ten-job comparison
+
+In Unity Edit Mode open **Tools → Hydrology → Coastal Audit Campaign**, select **Terrain_Audit_NoInfill**, click **Use mountain spectrum and elevation contrast comparison**, then click **Start campaign**. The preset selects both seeds and all five variants. The same runner handles reports, checkpoints, and replay. Each job opens a fresh preview and the audit records the effective terrain fields.
+
+| Variant | Only terrain input changed from T0 |
+| --- | --- |
+| `T0` | Saved profile and scene, with ridge octaves 7, height contrast 4 and explicit fine-detail amplitude 0.018 in the archived baseline. |
+| `T_OCTAVES_5` | `PlanetGenerator.geodesicTerrainOctaves = 5`. |
+| `T_OCTAVES_3` | `PlanetGenerator.geodesicTerrainOctaves = 3`. |
+| `T_CONTRAST_2` | `PlanetGenerator.geodesicTerrainHeightContrast = 2f`. |
+| `T_CONTRAST_115` | `PlanetGenerator.geodesicTerrainHeightContrast = 1.15f`. |
+
+`geodesicTerrainOctaves` maps to the normalized, warped mountain ridge fBm. At base scale 12 and lacunarity 2, the five-octave arm ends at frequency 192 and the three-octave arm at 48, compared with 768 in T0. Normalized weights also change as higher bands are removed. Continental and mountain-mask fBm each have their own fixed three-octave calls. `geodesicTerrainHeightContrast` is the exponent of the signed power of the summed continent, ridge and fine terms, before bounds are applied. Lowering it can substantially lift small positive offsets, change slopes and change which cells cross the target-area sea radius. The explicit fine-detail contribution at the input to the power remains configured at the baseline amplitude. Its effective amplitude in the resulting elevation can change with the exponent. [Sampler](../Assets/Scripts/Planet/Geodesic/Terrain/PlanetTerrainSampler.cs)
+
+Batch equivalent from the project directory. Omit `-quit`.
+
+```powershell
+& 'C:\path\to\Unity.exe' -batchmode -projectPath "$PWD" -executeMethod CoastalAuditCampaign.RunBatch -coastalProfile Terrain_Audit_NoInfill -coastalSeeds '123456,283' -coastalVariants 'T0,T_OCTAVES_5,T_OCTAVES_3,T_CONTRAST_2,T_CONTRAST_115' -logFile 'Artifacts/mountain-spectrum-contrast.log'
+```
+
+Compare each arm with its same-seed T0. Record the resolved sea radius and ocean-mask hash first. The reports export sea-relative elevation and spill values. Add the job's `audit.sea` to obtain absolute radii. Subtract the common base radius to compare absolute elevation offsets on the raw and displaced surfaces. Depth and slope need no sea-radius correction. Compare raw, displaced and production-routing populations before inspecting final composition. Match substantial basins geographically using floor, spill, area and catchment evidence. On 123456 check the retained inland sea against its T0 footprint (about 14.63 square units) and inspect changes in lake IDs and areas. On both seeds use routing and retention evidence for inland lakes, since the current profile hides lake geometry below the 5% threshold. For any topology change preserve the distinction between geometric basin loss, unresolved routing, actual delivery and a missing rendered contact. Treat ocean delivery as a consistency measure alongside basin preservation.
+
+Changes for this follow-up are confined to [campaign variants](../Assets/Editor/HydrologyBaseline/CoastalAuditCampaign.cs), the [campaign window](../Assets/Editor/HydrologyBaseline/CoastalAuditCampaignWindow.cs), and this report. Source inspection, offline export and log comparisons, and static diff review were performed. Unity runtime execution and the ten resulting measurements remain with the user.

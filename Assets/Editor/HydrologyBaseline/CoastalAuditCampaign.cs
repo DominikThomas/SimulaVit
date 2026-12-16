@@ -20,10 +20,12 @@ public static class CoastalAuditCampaign
     internal const string DefaultVariants = "ADE";
     internal const string FirstSensitivityVariants = "A,E,G15,R12,M";
     internal const string FineDetailVariants = "T0,T_FINE_HALF,T_FINE_OFF";
+    internal const string MountainSpectrumVariants = "T0,T_OCTAVES_5,T_OCTAVES_3,T_CONTRAST_2,T_CONTRAST_115";
     private static readonly HashSet<string> TerrainVariants = new(StringComparer.Ordinal)
     {
         "T0", "T_FINE_HALF", "T_FINE_OFF", "T_CONTINENT_OFF", "T_RIDGE_OFF", "T_WARP_OFF",
-        "T_BATHY_OFF", "T_UPLIFT_OFF", "T_SIM_DOWN", "T_RENDER_DOWN"
+        "T_BATHY_OFF", "T_UPLIFT_OFF", "T_SIM_DOWN", "T_RENDER_DOWN",
+        "T_OCTAVES_5", "T_OCTAVES_3", "T_CONTRAST_2", "T_CONTRAST_115"
     };
     private static readonly Dictionary<string, string> SensitivityPresets = new(StringComparer.Ordinal)
     {
@@ -214,6 +216,10 @@ public static class CoastalAuditCampaign
         {
             case "T_FINE_HALF": planet.geodesicFineDetailAmplitude *= .5f; break;
             case "T_FINE_OFF": planet.geodesicFineDetailAmplitude = 0f; break;
+            case "T_OCTAVES_5": planet.geodesicTerrainOctaves = 5; break;
+            case "T_OCTAVES_3": planet.geodesicTerrainOctaves = 3; break;
+            case "T_CONTRAST_2": planet.geodesicTerrainHeightContrast = 2f; break;
+            case "T_CONTRAST_115": planet.geodesicTerrainHeightContrast = 1.15f; break;
             case "T_CONTINENT_OFF": planet.geodesicContinentAmplitude = 0f; break;
             case "T_RIDGE_OFF": planet.geodesicMountainAmplitude = 0f; break;
             case "T_WARP_OFF": planet.geodesicDomainWarpStrength = 0f; break;
