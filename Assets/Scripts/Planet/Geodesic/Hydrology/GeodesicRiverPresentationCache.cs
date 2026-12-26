@@ -12,7 +12,7 @@ public sealed partial class GeodesicRiverSystem
 {
     // Independent of Milestone 2. Bump the algorithm for ribbon/draping/outlet
     // mathematics, and the schema for payload changes. No assembly MVID in keys.
-    private const int RiverPresentationStage = 6, RiverPresentationSchema = 2, RiverPresentationAlgorithm = 3;
+    private const int RiverPresentationStage = 6, RiverPresentationSchema = 2, RiverPresentationAlgorithm = 4;
     private const int MaximumPresentationVertices = 4_000_000, MaximumPresentationIndices = 24_000_000;
     private SnapshotRecord presentationAuthority;
     private GeodesicTinHydrology presentationTin;
@@ -32,12 +32,14 @@ public sealed partial class GeodesicRiverSystem
     private sealed class PresentationTimings
     {
         internal double Authority, Paths, CrossingBuild, Meanders, Containment, Collisions, Mesh, Diagnostics;
-        internal long RibbonTicks, PathTerrainTicks, AuditCompleteTicks;
+        internal long RibbonTicks, PathTerrainTicks, AuditCompleteTicks, OutletFitTicks;
+#if UNITY_EDITOR
+        internal long OutletFitBytes;
+#endif
         internal static double Milliseconds(long ticks) => ticks * 1000d / Stopwatch.Frequency;
         internal string Summary(GeodesicRiverOutletAudit audit, bool hit) => FormattableString.Invariant(
-            $"[GeodesicRiverPresentationTiming] hit={hit} authorityAndSurfacesMs={Authority:F2} geometryGenerationMs={Paths + CrossingBuild + Meanders + Milliseconds(RibbonTicks):F2} pathPreparationMs={Paths:F2} centrelineTerrainSamplingMs={Milliseconds(PathTerrainTicks):F2} crossingBuildMs={CrossingBuild:F2} meandersMs={Meanders:F2} containmentMs={Containment:F2} collisionsMs={Collisions:F2} terrainAndRibbonVerticesMs={Milliseconds(RibbonTicks):F2} meshUploadMs={Mesh:F2} outletCaptureMs={Milliseconds(audit?.CaptureTicks ?? 0):F2} outletAuditMs={Milliseconds(AuditCompleteTicks):F2} displayDiagnosticsMs={Diagnostics:F2} constraintAndCentrelineTimingsAreSubsets=true");
+            $"[GeodesicRiverPresentationTiming] hit={hit} authorityAndSurfacesMs={Authority:F2} geometryGenerationMs={Paths + CrossingBuild + Meanders + Milliseconds(RibbonTicks):F2} pathPreparationMs={Paths:F2} shorelineFitMs={Milliseconds(OutletFitTicks):F2} centrelineTerrainSamplingMs={Milliseconds(PathTerrainTicks):F2} crossingBuildMs={CrossingBuild:F2} meandersMs={Meanders:F2} containmentMs={Containment:F2} collisionsMs={Collisions:F2} terrainAndRibbonVerticesMs={Milliseconds(RibbonTicks):F2} meshUploadMs={Mesh:F2} outletCaptureMs={Milliseconds(audit?.CaptureTicks ?? 0):F2} outletAuditMs={Milliseconds(AuditCompleteTicks):F2} displayDiagnosticsMs={Diagnostics:F2} constraintAndCentrelineTimingsAreSubsets=true");
     }
-
     private sealed class PresentationRecord
     {
         internal byte[] Key;
@@ -415,7 +417,7 @@ public sealed partial class GeodesicRiverSystem
             m.Observations = S.Read(r, networks * 4, 5, b => (S.Id(b, networks), S.IdByte(b, 5)));
             m.Messages = S.Read(r, 32, 1, S.Text);
             var beds = new HashSet<string>(owner.lakeSediment.Lakes.Keys.Select(id => "bed:" + id));
-            m.Audit = GeodesicRiverOutletAudit.ReadPresentation(r, owner.DrainageDelivery, beds, MaximumPresentationVertices);
+            m.Audit = GeodesicRiverOutletAudit.ReadPresentation(r, owner.DrainageDelivery, beds, MaximumPresentationVertices, owner.TinLakeRouting.Lakes);
             return m;
         }
 

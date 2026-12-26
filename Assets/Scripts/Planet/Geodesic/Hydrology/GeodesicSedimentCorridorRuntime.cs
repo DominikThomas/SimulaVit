@@ -53,10 +53,8 @@ public sealed partial class GeodesicRiverSystem
 
     private Vector3[] FitSupplementalShore(TinPoint coast, Vector3[] directions)
     {
-        var fitted = directions;
-        double[] discharge = null;
-        FitOceanOutlet(null, coast, ref fitted, ref discharge, terrain);
-        return fitted == directions ? null : fitted;
+        int component = deliveryOceanComponentByVertex != null ? DeliveryOceanComponent(coast) : -1;
+        return OriginalOceanFit(coast, component, directions, terrain, out _);
     }
 
     private Mesh BuildCorridorSurface()
@@ -112,7 +110,7 @@ public sealed partial class GeodesicRiverSystem
             string route = "corridor:" + corridor.BasinId;
             double[] discharge = drawRawTrianglePaths ? null : Array.ConvertAll(samples, _ => corridor.Runoff);
             if (corridor.ShorePath != null) OutletAudit?.FitCoast(route, samples[samples.Length - 1]);
-            else if (corridor.Coast.HasValue) FitOceanOutlet(route, corridor.Coast.Value, ref samples, ref discharge);
+            else if (corridor.Coast.HasValue) FitRenderedOceanOutlet(route, corridor.Coast.Value, ref samples, ref discharge);
             int firstVertex = vertices.Count;
             if (drawRawTrianglePaths) AddRawTinLine(samples, vertices, indices, colors);
             else AddTinRibbon(samples, 0, vertices, indices, colors, discharge);

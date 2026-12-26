@@ -31,6 +31,8 @@ internal sealed class GeodesicRiverOutletAudit
     private readonly Dictionary<string, List<Reach>> geometry = new Dictionary<string, List<Reach>>();
     private readonly Dictionary<string, Vector3> fittedCoasts = new Dictionary<string, Vector3>();
     private readonly GeodesicDrainageDelivery delivery;
+    private readonly Dictionary<string, string> lakeJunctions = new Dictionary<string, string>();
+    private readonly HashSet<string> coastGradeRejected = new HashSet<string>();
     internal readonly Dictionary<string, Result> Results = new Dictionary<string, Result>();
     internal IReadOnlyDictionary<string, GeodesicDrainageDelivery.Link> Links => delivery.OutletLinks;
     internal GeodesicDrainageDelivery.Outcome NetworkOutcome(int network) => delivery.NetworkOutcome(network);
@@ -42,7 +44,16 @@ internal sealed class GeodesicRiverOutletAudit
     internal long CaptureTicks { get; private set; }
     private bool completedSnapshot;
 
-    internal GeodesicRiverOutletAudit(GeodesicDrainageDelivery delivery) { this.delivery = delivery; }
+    internal GeodesicRiverOutletAudit(GeodesicDrainageDelivery delivery, IReadOnlyList<TinLakeFlowNode> lakes = null)
+    {
+        this.delivery = delivery;
+        if (lakes == null) return;
+        foreach (var lake in lakes)
+            if (lake.JoinNetwork >= 0) lakeJunctions.Add("lake:" + lake.BasinId, "network:" + lake.JoinNetwork);
+    }
+
+    internal string GeometricNext(string route) => lakeJunctions.TryGetValue(route, out string junction) ? junction : Links[route].Next;
+    internal void RejectCoastGrade(string route) => coastGradeRejected.Add(route);
 
     internal void Record(string route, List<Vector3> vertices, int first, bool lines)
     {
@@ -93,39 +104,41 @@ internal sealed class GeodesicRiverOutletAudit
         {
             string id = entry.Key;
             var link = entry.Value;
-            var result = new Result { Route = id, Receiver = link.Next ?? link.End.TerminalId };
+            string next = GeometricNext(id);
+            var result = new Result { Route = id, Receiver = next ?? link.End.TerminalId };
             Results.Add(id, result);
             if (geometry.TryGetValue(id, out var reaches)) result.End = reaches[0].Center(reaches[0].Count - 1);
             Vector3? witness = link.Contact.HasValue ? tin.Direction(link.Contact.Value) : (Vector3?)null;
             if (witness.HasValue) result.Expected = result.Logical = witness.Value * (terrain(witness.Value) + offset);
 
-            if (link.Next == null && link.End.Destination == GeodesicDrainageDelivery.Destination.InlandClosed)
+            if (next == null && link.End.Destination == GeodesicDrainageDelivery.Destination.InlandClosed)
                 Set(Status.Closed, link.End.Type);
-            else if (link.Next == null && link.End.Destination == GeodesicDrainageDelivery.Destination.Unresolved)
+            else if (next == null && link.End.Destination == GeodesicDrainageDelivery.Destination.Unresolved)
                 Set(Status.Unresolved, link.End.Type);
             else if (!result.End.HasValue)
                 Set(Status.ExtractionAmbiguity, "no emitted reach (short, below threshold or rejected during extraction)");
-            else if (link.Next == null)
+            else if (next == null)
             {
                 Vector3 direction = result.End.Value.normalized;
                 if (fittedCoasts.TryGetValue(id, out var coast))
                     result.Expected = coast * (terrain(coast) + offset);
                 if (shoreline == null) Set(Status.ExtractionAmbiguity, "rendered ocean geometry unavailable");
                 else if (!shoreline.TryWaterRadius(direction, link.End.OceanComponent, out float water) || water <= terrain(direction))
-                    Set(Status.Gap, "emitted reach stops outside its rendered ocean");
-                else if (!HasExposedApproach(reaches[0], link.End.OceanComponent))
+                    Set(Status.Gap, coastGradeRejected.Contains(id) ? "no supported downhill fit to its rendered ocean" : "emitted reach stops outside its rendered ocean");
+                else if (!shoreline.HasExposedApproach(reaches[0].Count, reaches[0].Center, terrain, link.End.OceanComponent, tolerance))
                     Set(Status.Gap, "approach is covered by terrain or ocean");
-                else Set(Status.Contact, "rendered ocean contact");
+                else Set(Status.Contact, coastGradeRejected.Contains(id)
+                    ? "rendered ocean contact with unresolved inherited grade" : "rendered ocean contact");
             }
-            else if (link.Next.StartsWith("lake:", StringComparison.Ordinal) &&
-                int.TryParse(link.Next.Substring(5), out int basin) && retained.TryGetValue(basin, out var lake) && witness.HasValue)
+            else if (next.StartsWith("lake:", StringComparison.Ordinal) &&
+                int.TryParse(next.Substring(5), out int basin) && retained.TryGetValue(basin, out var lake) && witness.HasValue)
             {
                 result.Expected = witness.Value * ((float)lake.WaterLevel + offset);
                 Set(Vector3.Distance(result.End.Value, result.Expected.Value) <= tolerance ? Status.Contact : Status.Gap, "retained lake shoreline");
             }
             else
             {
-                string receiver = link.Next;
+                string receiver = next;
                 bool converted = receiver.StartsWith("lake:", StringComparison.Ordinal);
                 Vector3? best = Closest(receiver, result.End.Value);
                 if (converted)
@@ -176,7 +189,7 @@ internal sealed class GeodesicRiverOutletAudit
             {
                 if (!Results.ContainsKey(id) || !seen.Add(id)) { downstream = Status.Unresolved; break; }
                 pending.Add(id);
-                id = Links[id].Next;
+                id = GeometricNext(id);
                 downstream = Status.Contact;
             }
             for (int i = pending.Count - 1; i >= 0; i--)
@@ -189,21 +202,6 @@ internal sealed class GeodesicRiverOutletAudit
             return downstream;
         }
 
-        bool HasExposedApproach(Reach reach, int component)
-        {
-            for (int i = reach.Count - 1; i > 0; i--)
-            {
-                Vector3 a = reach.Center(i - 1), b = reach.Center(i);
-                for (int j = 0; j < 4; j++)
-                {
-                    Vector3 p = Vector3.Lerp(a, b, j * .25f), direction = p.normalized;
-                    float ground = terrain(direction);
-                    if (!shoreline.TryWaterRadius(direction, component, out float ocean) || ground >= ocean)
-                        return p.magnitude >= ground - tolerance;
-                }
-            }
-            return false;
-        }
     }
 
     // Only completed results and diagnostic centrelines are persisted. The parent
@@ -227,9 +225,9 @@ internal sealed class GeodesicRiverOutletAudit
     }
 
     internal static GeodesicRiverOutletAudit ReadPresentation(BinaryReader r, GeodesicDrainageDelivery delivery,
-        HashSet<string> bedRoutes, int maximumPoints)
+        HashSet<string> bedRoutes, int maximumPoints, IReadOnlyList<TinLakeFlowNode> lakes)
     {
-        var result = new GeodesicRiverOutletAudit(delivery) { Summary = S.Text(r), completedSnapshot = true };
+        var result = new GeodesicRiverOutletAudit(delivery, lakes) { Summary = S.Text(r), completedSnapshot = true };
         S.Require(result.Summary != null, "Missing completed outlet audit.");
         int count = S.Count(r, delivery.OutletLinks.Count, 7);
         S.Require(count == delivery.OutletLinks.Count, "Outlet audit does not cover the authority graph.");
@@ -239,7 +237,7 @@ internal sealed class GeodesicRiverOutletAudit
                 End = Optional(r), Expected = Optional(r), Logical = Optional(r) };
             S.Require(value.Route != null, "Missing cached outlet route.");
             S.Require(delivery.OutletLinks.TryGetValue(value.Route, out var link), "Unknown cached outlet route.");
-            S.Require(value.Receiver == (link.Next ?? link.End.TerminalId) && value.Reason != null, "Cached outlet receiver mismatch.");
+            S.Require(value.Receiver == (result.GeometricNext(value.Route) ?? link.End.TerminalId) && value.Reason != null, "Cached outlet receiver mismatch.");
             result.Results.Add(value.Route, value);
         }
         count = S.Count(r, delivery.OutletLinks.Count + bedRoutes.Count, 5);

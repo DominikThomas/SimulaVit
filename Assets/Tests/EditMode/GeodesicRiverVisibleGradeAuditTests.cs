@@ -27,7 +27,7 @@ public sealed class GeodesicRiverVisibleGradeAuditTests
     }
 
     [Test]
-    public void AuditFindsInteriorRiseWhenBothEndpointsHaveEqualRadius()
+    public void AuditSeparatesFacetChordSagFromConstantInterpolatedAltitude()
     {
         var geometry = IcosphereRenderGeometryCache.GetOrBuild(2);
         var surface = geometry.UnitVertices.Select(d => d * 8).ToArray();
@@ -36,9 +36,10 @@ public sealed class GeodesicRiverVisibleGradeAuditTests
         audit.ObserveEmittedPath(0, new List<Vector3> { surface[geometry.Triangles[0]], surface[geometry.Triangles[1]] },
             0, 2, true, 0, terrain, 8); audit.Resolve(8);
         Assert.That(audit.Samples.Count, Is.GreaterThanOrEqualTo(2));
-        Assert.That(audit.Samples.Any(s => s.Grade == RiverVisibleGrade.Downhill), Is.True);
-        Assert.That(audit.Samples.Any(s => s.Grade >= RiverVisibleGrade.SlightUphill), Is.True);
-        Assert.That(audit.UphillLengthPercent, Is.InRange(45, 55));
+        Assert.That(audit.Samples.Any(s => s.CompletedRadialDeltaH < -audit.Epsilon), Is.True);
+        Assert.That(audit.Samples.Any(s => s.CompletedRadialDeltaH > audit.Epsilon), Is.True);
+        Assert.That(audit.Samples.All(s => Math.Abs(s.VisibleDeltaH) <= audit.Epsilon && s.Grade == RiverVisibleGrade.Flat), Is.True);
+        Assert.That(audit.UphillLengthPercent, Is.Zero);
     }
 
     [Test]

@@ -937,6 +937,7 @@ public sealed partial class GeodesicRiverSystem : MonoBehaviour
         long networkRibbonBefore = presentationTimes.RibbonTicks, networkAuditBefore = OutletAudit?.CaptureTicks ?? 0;
         double networkDiagnosticsBefore = presentationTimes.Diagnostics;
         var rendered = new bool[TinDrainage.Networks.Count];
+        var networkSpans = TinLakeRouting != null ? new (int First, int Count)[rendered.Length] : null;
         var corridorReceivers = CorridorWidthReceivers();
         for (int id = 0; id < TinDrainage.Networks.Count; id++)
         {
@@ -1006,14 +1007,22 @@ public sealed partial class GeodesicRiverSystem : MonoBehaviour
             bool lakeInlet = lakeReach != null && lakeReach.ReceivingLakeId >= 0;
             string route = "network:" + id;
             var termination = lakeReach?.Termination ?? network.Termination;
+            Vector3 metadataCoast = default;
             if (!lakeInlet && termination == TinTermination.OceanCoast)
             {
                 var coastSamples = lakeReach?.Samples ?? network.Samples;
-                FitOceanOutlet(route, coastSamples[coastSamples.Length - 1], ref path, ref discharge);
+#if UNITY_EDITOR
+                var preFit = path;
+#endif
+                metadataCoast = FitRenderedOceanOutlet(route, coastSamples[coastSamples.Length - 1], ref path, ref discharge);
+#if UNITY_EDITOR
+                planet.ObserveAuditMouthFit?.Invoke(route, preFit, path, terrain);
+#endif
             }
             float? endLevel = lakeInlet ? lakeSediment?.Level(lakeReach.ReceivingLakeId, lakeReach.Samples[lakeReach.Samples.Length - 1]) : null;
             if (drawRawTrianglePaths) AddRawTinLine(path, vertices, indices, colors, endLevel: endLevel);
             else AddTinRibbon(path, network.SourceTriangle, vertices, indices, colors, discharge, lakeInlet && !endLevel.HasValue, endLevel: endLevel);
+            if (networkSpans != null) networkSpans[id] = (firstVertex, path.Length);
             OutletAudit?.Record(route, vertices, firstVertex, drawRawTrianglePaths);
             presentationReaches.Add((network.SourceTriangle, firstVertex, path.Length, firstIndex));
             long gradeStarted = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -1033,7 +1042,7 @@ public sealed partial class GeodesicRiverSystem : MonoBehaviour
                 var coastSamples = lakeReach?.Samples ?? network.Samples;
                 int terminalTriangle = coastSamples[coastSamples.Length - 1].Triangle;
                 int cell = tinSimulationCells[terminalTriangle];
-                Vector3 coast = path[path.Length - 1];
+                Vector3 coast = metadataCoast;
                 int oceanCell = RetainedOceanCellAtCoast(coast, cell);
                 mouths.Add(new GeodesicRiverMouth { UpstreamCell = cell, OceanCell = oceanCell,
                     DrainageArea = TinDrainage.DrainageArea[terminalTriangle],
@@ -1071,9 +1080,19 @@ public sealed partial class GeodesicRiverSystem : MonoBehaviour
                 string route = "lake:" + lake.BasinId;
                 double[] discharge = drawRawTrianglePaths ? null : Array.ConvertAll(path, _ => lake.Discharge);
                 if (lake.OutletTermination == TinTermination.OceanCoast && lake.DownstreamLakeId < 0 && lake.JoinNetwork < 0)
-                    FitOceanOutlet(route, lake.OutletPath[lake.OutletPath.Length - 1], ref path, ref discharge);
+                    FitRenderedOceanOutlet(route, lake.OutletPath[lake.OutletPath.Length - 1], ref path, ref discharge);
                 float? startLevel = lakeSediment?.Level(lake.BasinId, lake.OutletPath[0]);
                 float? endLevel = lake.DownstreamLakeEntry.HasValue ? lakeSediment?.Level(lake.DownstreamLakeId, lake.DownstreamLakeEntry.Value) : null;
+                if (!UseOriginalAuditPresentation && lake.JoinNetwork >= 0 && rendered[lake.JoinNetwork])
+                {
+                    Vector3 end = path[path.Length - 1];
+                    var span = networkSpans[lake.JoinNetwork];
+                    double priorHeight = path.Length == 2 && startLevel.HasValue ? startLevel.Value :
+                        (corridorTerrain ?? terrain).InterpolationReference(path[path.Length - 2], true);
+                    if (TryJunctionEndLevel(vertices, span.First, span.Count, drawRawTrianglePaths, end, RenderRadius(end), priorHeight,
+                        Mathf.Max(.000001f, surfaceOffset), planet.BasePlanetRadius * .000002f,
+                        TinDrainage.VisibleBumpTolerance, out float junctionLevel)) endLevel = junctionLevel;
+                }
                 int firstVertex = vertices.Count;
                 if (drawRawTrianglePaths) AddRawTinLine(path, vertices, indices, colors, startLevel, endLevel);
                 else AddTinRibbon(path, lake.OutletPath[0].Triangle, vertices, indices, colors,

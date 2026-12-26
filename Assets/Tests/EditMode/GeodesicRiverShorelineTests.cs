@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
@@ -49,5 +50,56 @@ public sealed class GeodesicRiverShorelineTests
         Assert.That(water, Is.GreaterThan(terrain.Radius(contact)));
         Assert.That(Vector3.Distance(logical, contact), Is.InRange(1e-5f, .02f));
         Assert.That(shoreline.TryContact(tin, graph, coast, component + 1, path, terrain, out _, out _), Is.False);
+
+        var appended = path.Concat(extension).ToArray();
+        Assert.That(GeodesicRiverSystem.ValidateRenderedOceanFit(path, appended, terrain, terrain, shoreline,
+            component, .0003f, .00025, sea), Is.EqualTo(GeodesicRiverSystem.OceanFit.Valid));
+        Assert.That(GeodesicRiverSystem.ValidateRenderedOceanFit(path, appended, terrain, terrain, shoreline,
+            component + 1, .0003f, .00025, sea), Is.EqualTo(GeodesicRiverSystem.OceanFit.Unsupported));
+        Assert.That(shoreline.TryContact(tin, graph, coast, component, path, terrain, out _, out _,
+            accept: (_, _) => false), Is.False);
+        Assert.That(shoreline.TryContact(tin, graph, coast, component, path, terrain, out int repeatedKeep,
+            out var repeated, accept: (_, _) => true), Is.True);
+        Assert.That(repeatedKeep, Is.EqualTo(keep));
+        CollectionAssert.AreEqual(extension, repeated);
+    }
+
+    [Test]
+    public void FittedPathCannotClimbOutOfItsDescendingApproach()
+    {
+        const float sea = 8f;
+        var topology = GeodesicGridTopology.Build(2);
+        var mesh = IcosphereRenderGeometryCache.GetOrBuild(2);
+        var authority = GeodesicOceanConnectivity.Build(topology, Enumerable.Repeat(7f, topology.CellCount).ToArray(), sea, true, true, .01f);
+        var shell = new GeodesicRiverShoreline(topology, authority, mesh, sea, false);
+        int a = mesh.Triangles[0], b = mesh.Triangles[1], c = mesh.Triangles[2];
+        var positions = mesh.UnitVertices.Select((d, i) => d * (i == a ? 8.03f : i == b ? 7.91f : 7.96f)).ToArray();
+        var terrain = new GeodesicRiverTerrain(mesh, positions);
+        Vector3[] original = { mesh.UnitVertices[a], mesh.UnitVertices[b] };
+        var uphill = original.Concat(new[] { mesh.UnitVertices[c] }).ToArray();
+        var component = authority.PrimaryRetainedComponent;
+        Assert.That(GeodesicRiverSystem.ValidateRenderedOceanFit(original, original, terrain, terrain, shell,
+            component, .0003f, .00025, sea), Is.EqualTo(GeodesicRiverSystem.OceanFit.Valid));
+        Assert.That(GeodesicRiverSystem.ValidateRenderedOceanFit(original, uphill, terrain, terrain, shell,
+            component, .0003f, .00025, sea), Is.EqualTo(GeodesicRiverSystem.OceanFit.Grade));
+    }
+
+    [Test]
+    public void JunctionStationRequiresSupportAndAcceptableGrade()
+    {
+        Assert.That(GeodesicRiverSystem.SupportsJunctionLevel(8f, 7.99995f, 8.001f, .000016f, .0002), Is.True);
+        Assert.That(GeodesicRiverSystem.SupportsJunctionLevel(8f, 7.99f, 8.001f, .000016f, .0002), Is.False);
+        Assert.That(GeodesicRiverSystem.SupportsJunctionLevel(7.99f, 8f, 8.001f, .000016f, .0002), Is.False);
+        Assert.That(GeodesicRiverSystem.SupportsJunctionLevel(8f, 7.99995f, 7.999f, .000016f, .0002), Is.False);
+    }
+
+    [Test]
+    public void JunctionCapUsesTheSelectedMeshSpanAndCannotReachAcrossTheBed()
+    {
+        var vertices = new List<Vector3> { new Vector3(8.0004f, -.01f, 0), new Vector3(8.0004f, .01f, 0) };
+        Assert.That(GeodesicRiverSystem.TryJunctionEndLevel(vertices, 0, 2, true, Vector3.right, 8f, 8.001f, .0003f, .000016f, .0002, out float level), Is.True);
+        Assert.That(level, Is.EqualTo(8.0001f).Within(.000002f));
+        Assert.That(GeodesicRiverSystem.TryJunctionEndLevel(vertices, 0, 0, true, Vector3.right, 8f, 8.001f, .0003f, .000016f, .0002, out _), Is.False);
+        Assert.That(GeodesicRiverSystem.TryJunctionEndLevel(vertices, 0, 2, true, new Vector3(1f, 0f, .001f), 8f, 8.001f, .0003f, .000016f, .0002, out _), Is.False);
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 /// <summary>Queries the facets of the generated ocean shell, including its retained-cell boundary.</summary>
@@ -46,6 +47,23 @@ internal sealed class GeodesicRiverShoreline
 
     internal int Cell(Vector3 direction) => lastCell = GeodesicOceanConnectivity.FindNearestCell(simulation, direction, lastCell);
 
+    internal bool HasExposedApproach(int count, Func<int, Vector3> point, Func<Vector3, float> terrain,
+        int component, float tolerance)
+    {
+        for (int i = count - 1; i > 0; i--)
+        {
+            Vector3 a = point(i - 1), b = point(i);
+            for (int j = 0; j < 4; j++)
+            {
+                Vector3 p = Vector3.Lerp(a, b, j * .25f), direction = p.normalized;
+                float ground = terrain(direction);
+                if (!TryWaterRadius(direction, component, out float water) || ground >= water)
+                    return p.magnitude >= ground - tolerance;
+            }
+        }
+        return false;
+    }
+
     internal bool TryWaterRadius(Vector3 direction, int component, out float waterRadius)
     {
         int cell = Cell(direction);
@@ -89,7 +107,8 @@ internal sealed class GeodesicRiverShoreline
     /// <summary>Follow the final route or its retained TIN wet side to the visible shore.</summary>
     internal bool TryContact(GeodesicTinHydrology tin, IGeodesicHydrologyTopology graph,
         TinPoint logicalCoast, int component, Vector3[] path, GeodesicRiverTerrain terrain,
-        out int keep, out Vector3[] continuation, IcosphereDirectionMapping renderMapping = null)
+        out int keep, out Vector3[] continuation, IcosphereDirectionMapping renderMapping = null,
+        Func<int, Vector3[], bool> accept = null)
     {
         keep = path.Length;
         continuation = null;
@@ -97,10 +116,14 @@ internal sealed class GeodesicRiverShoreline
         Vector3 end = path[path.Length - 1];
         if (Wet(end))
         {
-            while (keep > 1 && Wet(path[keep - 2])) keep--;
-            continuation = new[] { keep == 1 ? path[0] : FirstWet(path[keep - 2], path[keep - 1]) };
-            if (keep > 1) keep--;
-            return true;
+            int wetStart = keep;
+            while (wetStart > 1 && Wet(path[wetStart - 2])) wetStart--;
+            var tail = new[] { wetStart == 1 ? path[0] : FirstWet(path[wetStart - 2], path[wetStart - 1]) };
+            int prefix = Mathf.Max(1, wetStart - 1);
+            if (accept == null || accept(prefix, tail)) { keep = prefix; continuation = tail; return true; }
+            // The untrimmed route is also a witnessed approach. Its existing
+            // submerged end can survive when boundary rounding rejects the trim.
+            if (accept(path.Length, new[] { end })) { continuation = new[] { end }; return true; }
         }
 
         // The shoreline can fall on the far side of an L6 land cell that the
@@ -124,8 +147,9 @@ internal sealed class GeodesicRiverShoreline
                     extension.Add(graph.CellDirections[v]);
                 }
                 extension.Reverse();
-                continuation = extension.ToArray();
-                return true;
+                var tail = extension.ToArray();
+                if (accept == null || accept(keep, tail)) { continuation = tail; return true; }
+                continue;
             }
             for (int slot = 0; slot < graph.NeighborCounts[vertex]; slot++)
                 Enqueue(graph.Neighbors6[vertex * 6 + slot], vertex, direction, length);
@@ -139,35 +163,70 @@ internal sealed class GeodesicRiverShoreline
         Vector3 best = default;
         var samples = new List<Vector3>();
         var heights = new List<double>();
+        var candidates = accept != null ? new List<(Vector3 Direction, float Distance)>() : null;
+        var visitedCells = accept != null ? new HashSet<int>() : null;
         for (int corner = 0; corner < 3; corner++)
         {
             int vertex = tin.BasinVertex(logicalCoast.Triangle, corner);
             if (!tin.BasinVertexRetained(vertex)) continue;
             var mapped = renderMapping.Samples[vertex];
-            Consider(mapped.NearestCell);
+            Inspect(mapped.NearestCell);
             for (int i = mapped.NeighborStart; i < mapped.NeighborStart + mapped.NeighborCount; i++)
-                Consider(renderMapping.NeighborIndices[i]);
+                Inspect(renderMapping.NeighborIndices[i]);
+        }
+        if (candidates != null)
+        {
+            // Try witnessed water cells from the old endpoint first, then retry
+            // from at most two nearby vertices of the existing approach.
+            foreach (var candidate in candidates.OrderBy(c => c.Distance))
+            {
+                var tail = new[] { FirstWet(end, candidate.Direction) };
+                if (Shallow(end, tail[0]) && accept(keep, tail)) { continuation = tail; return true; }
+            }
+            for (int prefix = path.Length - 1; prefix >= Math.Max(1, path.Length - 8); prefix--)
+            {
+                Vector3 start = path[prefix - 1];
+                if (Wet(start) || Vector3.Distance(start, end) > maxLength * .5f) continue;
+                foreach (var candidate in candidates.OrderBy(c => (start - c.Direction).sqrMagnitude))
+                {
+                    Vector3 contact = FirstWet(start, candidate.Direction);
+                    if (Vector3.Distance(start, contact) >= maxLength || !Shallow(start, contact)) continue;
+                    var tail = new[] { contact };
+                    if (accept(prefix, tail)) { keep = prefix; continuation = tail; return true; }
+                }
+            }
+            return false;
         }
         if (best == default) return false;
         continuation = new[] { best };
         return true;
 
+        void Inspect(int cell)
+        {
+            Consider(cell);
+            if (visitedCells == null || cell < 0 || !authority.OceanMask[cell] || authority.ComponentId[cell] != component) return;
+            for (int slot = 0; slot < simulation.NeighborCounts[cell]; slot++) Consider(simulation.Neighbors6[cell * 6 + slot]);
+        }
+
         void Consider(int cell)
         {
-            if (cell < 0 || !authority.OceanMask[cell] || authority.ComponentId[cell] != component) return;
+            if (cell < 0 || !authority.OceanMask[cell] || authority.ComponentId[cell] != component || visitedCells?.Add(cell) == false) return;
             Vector3 wet = simulation.CellDirections[cell];
             if (!Wet(wet)) return;
             Vector3 candidate = FirstWet(end, wet);
             float distance = Vector3.Distance(end, candidate);
-            if (distance >= bestDistance) return;
-            samples.Clear(); heights.Clear();
-            terrain.SampleCompletedVisiblePath(new[] { end, candidate }, samples, heights);
-            // This is a visual relief limit across the shelf. Horizontal
-            // connections and modest rises are both allowed.
-            foreach (double height in heights)
-                if (height > radius * 1.002f) return;
+            if (distance >= (candidates != null ? maxLength : bestDistance)) return;
+            if (candidates != null) { candidates.Add((wet, distance)); return; }
+            if (!Shallow(end, candidate)) return;
             best = candidate;
             bestDistance = distance;
+        }
+
+        bool Shallow(Vector3 start, Vector3 candidate)
+        {
+            samples.Clear(); heights.Clear();
+            terrain.SampleCompletedVisiblePath(new[] { start, candidate }, samples, heights);
+            return (accept == null || heights.Count != 0) && heights.All(height => height <= radius * 1.002f);
         }
         bool Wet(Vector3 direction) => TryWaterRadius(direction, component, out float water) && water > terrain.Radius(direction);
         void Enqueue(int vertex, int parent, Vector3 previous, float length)

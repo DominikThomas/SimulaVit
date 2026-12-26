@@ -107,6 +107,8 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
     internal System.Action<GeodesicCoastalAuditResult> CaptureCoastalAuditResult { get; set; }
 #if UNITY_EDITOR
     internal bool CaptureGlobalTerrainAudit { get; set; }
+    internal bool AuditOriginalRiverPresentation { get; set; }
+    internal System.Action<string, Vector3[], Vector3[], GeodesicRiverTerrain> ObserveAuditMouthFit { get; set; }
 #endif
     private GeodesicCoastalOverlayView coastalAuditView;
     internal bool[] GeodesicInfilledRenderVertices { get; private set; }
