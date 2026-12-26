@@ -6,6 +6,8 @@ The completed performance cycle targeted higher authoritative simulated seconds 
 
 ## Production defaults and comparison baseline
 
+The independent **P2.0 performance audit** is the next research task on the synchronized geodesic prototype branch after hydrology closeout. Its starting point includes the accepted H3.1 presentation corrections and native production terrain selected by H4.1. [Current project status](PROJECT_STATUS_AND_NEXT_STEPS.md)
+
 New Geodesic sessions use **Burst Parallel** passive horizontal movement with a **native minimum of 0** and **batch size 64**, **Optimized Managed** passive radial/pose and **Reference Managed** active movement. Replicator visual preparation defaults to **Optimized Managed**. The HUD uses the **same-frame population statistics snapshot** and suspended-mineral mixing uses **Reference Managed**. Ordinary startup defaults keep performance recording off. **Optimized** lifecycle thermal sampling and **Optimized Managed** lifecycle thermal execution remain the thermal defaults, with **Detailed Geodesic profiling off**. Saved ordinary recording preferences remain in effect. The historical December 3 P2b Editor campaign supplies the provisional baseline for the subsequent optimization phases. Formal P1/P1b repeatability and observer overhead remain open. [Final verification](GEODESIC_PERFORMANCE_INTEGRATION_READINESS.md) · [Historical baselines](GEODESIC_PERFORMANCE_BENCHMARKS.md#active-simulation-baseline)
 
 ## Evidence at the branch point

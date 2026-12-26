@@ -1,0 +1,216 @@
+{
+    "version": 1,
+    "profile": "Terrain_Audit_NoInfill",
+    "startedUtc": "2026-12-26T15:15:06.4948932Z",
+    "updatedUtc": "2026-12-26T15:38:26.8727606Z",
+    "revision": "1eec5bdb7c883bf59a8e831cb0d92be1af524695",
+    "sourceFingerprint": "BjOskje5aXwiscOpgo/uCoJFUhnC0FWU5/S/51ClviM=",
+    "unityVersion": "6000.3.29f1",
+    "sceneHash": "6d26867b6c8e49f9aa064d4be5cebc7a",
+    "cachePolicy": "Persistent geodesic snapshots bypassed; immutable geometry caches reusable",
+    "warning": "",
+    "captureNativeHydrology": true,
+    "originalRiverPresentation": false,
+    "experiments": [
+        {
+            "seed": 123456,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T0",
+            "configurationHash": "g0YLPsqKL2Xpg2crUT40YLUE5TyPWZKW6xjP4gkxfOs=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        },
+        {
+            "seed": 123456,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T_H4_C",
+            "configurationHash": "TFaqEGhya74XFAbtt55Ok4d7e3vyqYcdUroMO7NYxzg=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        },
+        {
+            "seed": 123456,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T_H4_D",
+            "configurationHash": "Jz4G/7OEo9/RUMAxatFk9B0sSQm1KgnC0tMpd5E9QQE=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        },
+        {
+            "seed": 123456,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T_RENDER_DOWN",
+            "configurationHash": "WzWkPFCnSzlrKL9o9B0FoKeg37VobfMoPoYEKrv0C18=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        },
+        {
+            "seed": 42,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T0",
+            "configurationHash": "Ourl4ZAp5rZFRyIgsixPVpqkxWPjh+zq22EZ1yTOL3U=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        },
+        {
+            "seed": 42,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T_H4_C",
+            "configurationHash": "7TUVT051MQC4Zd57UyZPLDl1yA+nVFp+88xIc9HZLIg=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        },
+        {
+            "seed": 42,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T_H4_D",
+            "configurationHash": "Nr/40rEVA5NUXNXmR/r5F9MGIK5BzcXjHILh0a3pJ2c=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        },
+        {
+            "seed": 42,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T_RENDER_DOWN",
+            "configurationHash": "TY+R0F0bCo1x55ppAoxdVFNMwYSD4rXD44PoYj3w0BU=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        },
+        {
+            "seed": 283,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T0",
+            "configurationHash": "azE6evpyeIijByUwX6KMCRjBVyipz+MX9aCFR/AND6c=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        },
+        {
+            "seed": 283,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T_H4_C",
+            "configurationHash": "ciNQ+3JD+3l1z+V9YRWEuDSN96SDat8eIC8lBLLsmfc=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        },
+        {
+            "seed": 283,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T_H4_D",
+            "configurationHash": "54JrVLHGL+CT85dMJH6SypslrQGgJnZYlJ3y5LrsXAc=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        },
+        {
+            "seed": 283,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T_RENDER_DOWN",
+            "configurationHash": "pKQmThctJH7ybjMB6R8TtFrXFyvZLoOZbJPVAV2z0ng=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        },
+        {
+            "seed": 987654,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T0",
+            "configurationHash": "1GEZUb5bZAGtKlkarzPS5b9NbgkZHLIj0bxcRzUcbjU=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        },
+        {
+            "seed": 987654,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T_H4_C",
+            "configurationHash": "ud0MzC9CjEhFD6y4gO4k1ro0VB204o4Gw54jiUaaz6Y=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        },
+        {
+            "seed": 987654,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T_H4_D",
+            "configurationHash": "wozW0/txyfLopvFvQUTUEYQFLLnuAFgT50u5xtzdcLY=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        },
+        {
+            "seed": 987654,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T_RENDER_DOWN",
+            "configurationHash": "2NtYtNJB5Zfwuel6LB1PKTBNpvggoUmxB04vFH8aO1E=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        },
+        {
+            "seed": 20261209,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T0",
+            "configurationHash": "FHeXZoxdWOKEUiE8XtLLmE4JK+0Wx+R/Uvcj24IfhPQ=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        },
+        {
+            "seed": 20261209,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T_H4_C",
+            "configurationHash": "HuC0GVK7kgXRSqzDaaK/qyt8n+JUW/CVL1HKcjV2DSc=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        },
+        {
+            "seed": 20261209,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T_H4_D",
+            "configurationHash": "wrz18rHdoFWDNt3iCSo3BG/e24uzqIQ7ITZPNcIXp7E=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        },
+        {
+            "seed": 20261209,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T_RENDER_DOWN",
+            "configurationHash": "YooONG4IS9cgPHIlftM5XM0ZgGrU/G/hLdNZpubfThg=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        }
+    ]
+}

@@ -4,6 +4,12 @@
 
 B4 was updated for B2.5 on **2026-11-24** and B5 for the B2.6 source implementation on **2026-11-25**. Unity acceptance remains user-run.
 
+## Current sequence
+
+The independent **P2.0 performance audit** is the next research task after hydrology closeout. Development priorities are Unity acceptance of the existing methanogenesis implementation and continued restoration of pre-geodesic biogeochemical evolution. The historical phase sequences below retain their original scope. [Project status](PROJECT_STATUS_AND_NEXT_STEPS.md) · [Performance roadmap](GEODESIC_PERFORMANCE_ROADMAP.md)
+
+H3.1's presentation corrections are accepted. H4.1 completed with Recommendation A, retain the native generator. The interpolation and refinement arms remain Editor research controls. The deferred hydrology work covers shore and bed contacts, fitted grade, uncovered active flow components and basin spill sensitivity. Hydrology-aware terrain generation remains an open research direction. Static lithospheric plate modeling is an optional future concept. [H3.1 continuity](RIVER_PRESENTATION_CONTINUITY_H3_1.md) · [H4.1 report](HYDROLOGY_MULTIRESOLUTION_REPORT_H4_1.md)
+
 The [implementation plan](GEODESIC_PLANET_IMPLEMENTATION_PLAN.md) retains architectural contracts and development history; its phase lists and embedded next-task prompts are historical. The [documentation inventory and audit](README.md) explains document roles and unresolved evidence. Update this roadmap when a milestone changes; keep detailed implementation and experiment evidence in its subsystem report.
 
 ## Objectives and boundaries
@@ -111,7 +117,7 @@ Recommended sequence: **A1 → A2/A3 → A4**, with **A5 early in parallel**, **
 | --- | --- | --- | --- | --- |
 | V1 · Vent smoke and heat polish | Implemented; visual/current cost acceptance pending / P2 | A7 baseline | Inspect black/white plume shapes, heat distortion, depth clearance, camera reentry, cleanup and settings persistence. Complete when accepted in gameplay views with measured CPU/overdraw cost; offscreen smoke currently continues simulating while rendering is culled. | [Vent VFX](HydrothermalVentVfx.md). |
 | V2 · Atmosphere and reflective water polish | Implemented with historical synthetic GPU checks / P2 | Existing lighting; A7 | Review afterglow/terrain clearance and ocean/lake glints across Sun/camera angles on target devices. Complete when gameplay appearance and cost are accepted. Dynamic local reflections require a separate proposal. | [Lighting](AtmosphericLighting.md). |
-| V3 · Natural terrain, rivers and lakes | Implemented in part; visual acceptance pending / P2 | Existing TIN/caches; A7 | Refine visible grade, outlet/shoreline joins, whole-basin sediment channels and lake integration against accepted captures. Complete when known gaps have specific acceptance evidence and physical drainage/delivery/cache invariants remain intact. Any discovered correctness defect moves to C1 rather than remaining cosmetic. | [Meanders](SedimentRiverMeanders.md), [presentation cache](GeodesicRiverPresentationCache.md), [grade audit](RiverVisibleGradeAudit.md), [lake routing](TinLakeRouting.md). |
+| V3 · Natural terrain, rivers and lakes | H3.1 corrections accepted. H4.1 complete. Remaining visual acceptance deferred. | Existing TIN and caches, A7 | Follow up on visible grade, outlet and shoreline joins, sediment channels and lake integration while preserving drainage, delivery and cache invariants. Use the H4.1 Editor controls for future terrain research. | [Native baseline](NATIVE_HYDROLOGY_VALIDATION_H3.md), [continuity correction](RIVER_PRESENTATION_CONTINUITY_H3_1.md), [H4.1 roadmap](HYDROLOGY_MULTIRESOLUTION_RESEARCH_H4_1.md), [H4.1 report](HYDROLOGY_MULTIRESOLUTION_REPORT_H4_1.md), [presentation cache](GeodesicRiverPresentationCache.md). |
 
 ## Legacy retirement and technical debt
 

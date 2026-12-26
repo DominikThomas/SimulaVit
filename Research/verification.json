@@ -1,0 +1,98 @@
+[
+  {
+    "scope": "H3.0 focused",
+    "run": "20261225-220401-EditMode-6311ac1a",
+    "unity": "6000.3.29f1",
+    "source_head": "1eec5bdb7c883bf59a8e831cb0d92be1af524695",
+    "filter": "Geodesic(InlandUplift|RiverVisibleGrade|RiverShoreline|RiverGrade|RiverUphillDebug|Tin|Lake|OceanSedimentVisual|HydrologyTerrain|HydrologySnapshot)",
+    "tests": {
+      "status": "failed",
+      "total": 165,
+      "passed": 164,
+      "failed": 1,
+      "skipped": 0,
+      "explicitNotSelected": 0
+    },
+    "result_summary_sha256": "d7d98e9aa4f39a8b9361d31eac4432b69a8b4087c49854ffc233fdbf0572efde"
+  },
+  {
+    "scope": "H3.1 focused",
+    "run": "20261225-234144-EditMode-7e217e7b",
+    "unity": "6000.3.29f1",
+    "source_head": "1eec5bdb7c883bf59a8e831cb0d92be1af524695",
+    "filter": "Geodesic(InlandUplift|River|Tin|Lake|OceanConnectivity|OceanIntegration|OceanSedimentVisual|HydrologyTerrain|HydrologySnapshot)",
+    "tests": {
+      "status": "passed",
+      "total": 187,
+      "passed": 187,
+      "failed": 0,
+      "skipped": 0,
+      "explicitNotSelected": 0
+    },
+    "result_summary_sha256": "f95db44e854dbc1e0d244fe6a1b53235a380e7cbbe3c33a487ff2ecd3949ed61"
+  },
+  {
+    "scope": "H3.1 final EditMode",
+    "run": "20261226-000210-EditMode-ee7126df",
+    "unity": "6000.3.29f1",
+    "source_head": "1eec5bdb7c883bf59a8e831cb0d92be1af524695",
+    "filter": "",
+    "tests": {
+      "status": "passed",
+      "total": 950,
+      "passed": 936,
+      "failed": 0,
+      "skipped": 9,
+      "explicitNotSelected": 5
+    },
+    "result_summary_sha256": "140d22586d3c3523e09521ecae68ba29275d54b1ca111dd51c7c26e5fbf6ef56"
+  },
+  {
+    "scope": "H3.1 final PlayMode",
+    "run": "20261226-000445-PlayMode-bbdea031",
+    "unity": "6000.3.29f1",
+    "source_head": "1eec5bdb7c883bf59a8e831cb0d92be1af524695",
+    "filter": "",
+    "tests": {
+      "status": "passed",
+      "total": 150,
+      "passed": 115,
+      "failed": 0,
+      "skipped": 2,
+      "explicitNotSelected": 33
+    },
+    "result_summary_sha256": "6591911b7213abc739142691719bbe024b6675d9b4ebab8b485712f5d90525c2"
+  },
+  {
+    "scope": "H4.1 focused",
+    "run": "20261226-161153-EditMode-4e0c8bb8",
+    "unity": "6000.3.29f1",
+    "source_head": "1eec5bdb7c883bf59a8e831cb0d92be1af524695",
+    "filter": "GeodesicMultiresolutionTerrainTests|GeodesicHydrologyTopologyTests|GeodesicTinHydrologyTests|GeodesicRiverShorelineTests|GeodesicRiverVisibleGradeAuditTests",
+    "tests": {
+      "status": "passed",
+      "total": 42,
+      "passed": 42,
+      "failed": 0,
+      "skipped": 0,
+      "explicitNotSelected": 0
+    },
+    "result_summary_sha256": "cbe1281f4c8fe0a8c49fbc51e0452845d9a86d2c035b48749f6ee81ffc94c547"
+  },
+  {
+    "scope": "Closeout focused",
+    "run": "20261226-183115-EditMode-ef65f3c6",
+    "unity": "6000.3.29f1",
+    "source_head": "1eec5bdb7c883bf59a8e831cb0d92be1af524695",
+    "filter": "GeodesicMultiresolutionTerrainTests|GeodesicHydrologyTopologyTests|GeodesicTinHydrologyTests|GeodesicHydrologySnapshotTests|GeodesicRiverShorelineTests|GeodesicRiverVisibleGradeAuditTests",
+    "tests": {
+      "status": "passed",
+      "total": 46,
+      "passed": 46,
+      "failed": 0,
+      "skipped": 0,
+      "explicitNotSelected": 0
+    },
+    "result_summary_sha256": "4200240bd02a2f7688b8de40514cd09b96670f72cf495e8cb2585cd29eabe0d0"
+  }
+]

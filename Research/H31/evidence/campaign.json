@@ -1,0 +1,36 @@
+{
+    "version": 1,
+    "profile": "Terrain_Audit_NoInfill",
+    "startedUtc": "2026-12-25T23:05:17.3959655Z",
+    "updatedUtc": "2026-12-25T23:07:57.9116534Z",
+    "revision": "1eec5bdb7c883bf59a8e831cb0d92be1af524695",
+    "sourceFingerprint": "nmw531xchg1qFbRhybyJvp3Bleq8bVyr4WTE/vH1UbU=",
+    "unityVersion": "6000.3.29f1",
+    "sceneHash": "ac367b2d716a94357e0fc70020a63c6a",
+    "cachePolicy": "Persistent geodesic snapshots bypassed; immutable geometry caches reusable",
+    "warning": "",
+    "captureNativeHydrology": true,
+    "originalRiverPresentation": false,
+    "experiments": [
+        {
+            "seed": 123456,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T0",
+            "configurationHash": "g0YLPsqKL2Xpg2crUT40YLUE5TyPWZKW6xjP4gkxfOs=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        },
+        {
+            "seed": 283,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T0",
+            "configurationHash": "azE6evpyeIijByUwX6KMCRjBVyipz+MX9aCFR/AND6c=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        }
+    ]
+}

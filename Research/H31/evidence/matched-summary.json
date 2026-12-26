@@ -1,0 +1,1984 @@
+[
+  {
+    "job": "123456-T0",
+    "authority": {
+      "tinAuthority": true,
+      "lakeAuthority": true,
+      "deliveryAuthority": true,
+      "surfaceAuthority": true,
+      "mouthAuthority": true,
+      "displacedHash": true,
+      "topologyHash": true,
+      "oceanMaskHash": true,
+      "sourceOutcomes": true,
+      "totalRunoff": true,
+      "totalCatchment": true,
+      "stages": true,
+      "logicalLinks": true
+    },
+    "ocean": {
+      "counts": [
+        175,
+        175
+      ],
+      "statuses": [
+        {
+          "Contact": 157,
+          "Gap": 18
+        },
+        {
+          "Contact": 157,
+          "Gap": 18
+        }
+      ],
+      "repaired": [],
+      "contactWithCorrectedReceiver": [],
+      "lost": [],
+      "removed": [],
+      "added": [],
+      "lostWithBaselineGradeViolation": []
+    },
+    "bed": {
+      "counts": [
+        775,
+        775
+      ],
+      "statuses": [
+        {
+          "Contact": 690,
+          "Gap": 85
+        },
+        {
+          "Contact": 775
+        }
+      ],
+      "repaired": [],
+      "contactWithCorrectedReceiver": [
+        "lake:102993",
+        "lake:103641",
+        "lake:103895",
+        "lake:104108",
+        "lake:104613",
+        "lake:104905",
+        "lake:105107",
+        "lake:105156",
+        "lake:105278",
+        "lake:105586",
+        "lake:105753",
+        "lake:105953",
+        "lake:105974",
+        "lake:106192",
+        "lake:106353",
+        "lake:106640",
+        "lake:106644",
+        "lake:106955",
+        "lake:107202",
+        "lake:107339",
+        "lake:107946",
+        "lake:107949",
+        "lake:107956",
+        "lake:107975",
+        "lake:108367",
+        "lake:108376",
+        "lake:108619",
+        "lake:108673",
+        "lake:108852",
+        "lake:108862",
+        "lake:108871",
+        "lake:111433",
+        "lake:111536",
+        "lake:111694",
+        "lake:111936",
+        "lake:112036",
+        "lake:124414",
+        "lake:1328",
+        "lake:132869",
+        "lake:133842",
+        "lake:135124",
+        "lake:135135",
+        "lake:136575",
+        "lake:136612",
+        "lake:142650",
+        "lake:20007",
+        "lake:20677",
+        "lake:20688",
+        "lake:21057",
+        "lake:25908",
+        "lake:26331",
+        "lake:26623",
+        "lake:27741",
+        "lake:27935",
+        "lake:28081",
+        "lake:28085",
+        "lake:3089",
+        "lake:34031",
+        "lake:35453",
+        "lake:35612",
+        "lake:35756",
+        "lake:45464",
+        "lake:4951",
+        "lake:6605",
+        "lake:6629",
+        "lake:6681",
+        "lake:75800",
+        "lake:78558",
+        "lake:78597",
+        "lake:80844",
+        "lake:81187",
+        "lake:82176",
+        "lake:82519",
+        "lake:82680",
+        "lake:82691",
+        "lake:82693",
+        "lake:82700",
+        "lake:82762",
+        "lake:82952",
+        "lake:82986",
+        "lake:83034",
+        "lake:83236",
+        "lake:83241",
+        "lake:83852",
+        "lake:97575"
+      ],
+      "lost": [],
+      "removed": [],
+      "added": []
+    },
+    "stationRepairsAfterReceiverCorrection": [
+      "lake:104613",
+      "lake:105953",
+      "lake:106644",
+      "lake:106955",
+      "lake:107339",
+      "lake:107956",
+      "lake:108673",
+      "lake:111433",
+      "lake:124414",
+      "lake:27935",
+      "lake:34031",
+      "lake:4951",
+      "lake:6681",
+      "lake:75800",
+      "lake:78558",
+      "lake:80844",
+      "lake:82986",
+      "lake:83236"
+    ],
+    "materialOrdinaryFits": [
+      [
+        "network:1007",
+        "network:1220",
+        "network:1243",
+        "network:1530",
+        "network:346",
+        "network:903"
+      ],
+      [
+        "network:1007",
+        "network:1243",
+        "network:1530",
+        "network:346",
+        "network:903"
+      ]
+    ],
+    "countsLengths": [
+      {
+        "bed": [
+          677,
+          244.0769161488101
+        ],
+        "corridor": [
+          40,
+          40.01702160736891
+        ],
+        "lake": [
+          868,
+          121.74315806603137
+        ],
+        "network": [
+          1078,
+          149.8614363689157
+        ]
+      },
+      {
+        "bed": [
+          677,
+          244.0769161488101
+        ],
+        "corridor": [
+          40,
+          40.11131654103182
+        ],
+        "lake": [
+          868,
+          121.74315803823467
+        ],
+        "network": [
+          1078,
+          149.86336973950824
+        ]
+      }
+    ],
+    "generationMs": [
+      79803.6138,
+      80496.9349
+    ],
+    "sameEmittedHighFlow": 525,
+    "absentHighFlow": [
+      286,
+      286
+    ],
+    "connectedHighFlowP90": [
+      2.0130841606790844,
+      4.829076973279854
+    ],
+    "connectedHighFlowOutcomes": [
+      {
+        "Closed": 302,
+        "Gap": 78,
+        "Contact": 145
+      },
+      {
+        "Closed": 324,
+        "Contact": 178,
+        "Gap": 23
+      }
+    ],
+    "highFlowStatusChanges": [
+      [
+        "network:1012",
+        [
+          2.2652950516158596,
+          "Gap"
+        ],
+        [
+          8.772127390657303,
+          "Contact"
+        ]
+      ],
+      [
+        "network:106",
+        [
+          1.4965516478854277,
+          "Gap"
+        ],
+        [
+          7.749624078277761,
+          "Contact"
+        ]
+      ],
+      [
+        "network:1144",
+        [
+          1.201237903509861,
+          "Gap"
+        ],
+        [
+          5.465551321188852,
+          "Contact"
+        ]
+      ],
+      [
+        "network:1155",
+        [
+          1.6040390857915026,
+          "Gap"
+        ],
+        [
+          5.868352503470493,
+          "Contact"
+        ]
+      ],
+      [
+        "network:120",
+        [
+          1.032211231248222,
+          "Gap"
+        ],
+        [
+          1.2247970790814,
+          "Closed"
+        ]
+      ],
+      [
+        "network:1209",
+        [
+          0.41612681410874663,
+          "Gap"
+        ],
+        [
+          1.6351121208464647,
+          "Closed"
+        ]
+      ],
+      [
+        "network:1237",
+        [
+          1.6195843096607538,
+          "Gap"
+        ],
+        [
+          7.8726567400530865,
+          "Contact"
+        ]
+      ],
+      [
+        "network:1301",
+        [
+          1.657037664499652,
+          "Gap"
+        ],
+        [
+          7.670288681139892,
+          "Contact"
+        ]
+      ],
+      [
+        "network:131",
+        [
+          1.1768896628931251,
+          "Gap"
+        ],
+        [
+          1.3694755107263032,
+          "Closed"
+        ]
+      ],
+      [
+        "network:1350",
+        [
+          0.44629924466908005,
+          "Gap"
+        ],
+        [
+          2.140133527039768,
+          "Closed"
+        ]
+      ],
+      [
+        "network:1352",
+        [
+          1.8127122346894116,
+          "Gap"
+        ],
+        [
+          8.319544573730855,
+          "Contact"
+        ]
+      ],
+      [
+        "network:1367",
+        [
+          1.309353734230423,
+          "Gap"
+        ],
+        [
+          3.8143747463676547,
+          "Contact"
+        ]
+      ],
+      [
+        "network:1408",
+        [
+          0.8232226312302218,
+          "Gap"
+        ],
+        [
+          1.0158084790633999,
+          "Closed"
+        ]
+      ],
+      [
+        "network:1435",
+        [
+          2.0190989353326105,
+          "Gap"
+        ],
+        [
+          4.029833034865007,
+          "Contact"
+        ]
+      ],
+      [
+        "network:1441",
+        [
+          0.610772635463097,
+          "Gap"
+        ],
+        [
+          8.372866045561462,
+          "Contact"
+        ]
+      ],
+      [
+        "network:145",
+        [
+          2.0276658938211924,
+          "Gap"
+        ],
+        [
+          8.534498232862635,
+          "Contact"
+        ]
+      ],
+      [
+        "network:1489",
+        [
+          1.8301047413577818,
+          "Gap"
+        ],
+        [
+          7.843355757998022,
+          "Contact"
+        ]
+      ],
+      [
+        "network:149",
+        [
+          1.483591454866479,
+          "Gap"
+        ],
+        [
+          7.990423793907922,
+          "Contact"
+        ]
+      ],
+      [
+        "network:1512",
+        [
+          0.8634400478578539,
+          "Gap"
+        ],
+        [
+          1.4317862738224945,
+          "Closed"
+        ]
+      ],
+      [
+        "network:159",
+        [
+          0.4571527428396538,
+          "Gap"
+        ],
+        [
+          8.21924615293802,
+          "Contact"
+        ]
+      ],
+      [
+        "network:1617",
+        [
+          1.357269204974425,
+          "Gap"
+        ],
+        [
+          3.3680033045068223,
+          "Contact"
+        ]
+      ],
+      [
+        "network:1640",
+        [
+          0.8179551899730129,
+          "Gap"
+        ],
+        [
+          1.010541037806191,
+          "Closed"
+        ]
+      ],
+      [
+        "network:1672",
+        [
+          1.6242559280471152,
+          "Gap"
+        ],
+        [
+          8.131088267088558,
+          "Contact"
+        ]
+      ],
+      [
+        "network:1696",
+        [
+          0.5285019155172523,
+          "Gap"
+        ],
+        [
+          6.533998414391908,
+          "Contact"
+        ]
+      ],
+      [
+        "network:1755",
+        [
+          1.544897227405348,
+          "Gap"
+        ],
+        [
+          2.3089291838661223,
+          "Closed"
+        ]
+      ],
+      [
+        "network:1835",
+        [
+          1.4766293617996458,
+          "Gap"
+        ],
+        [
+          2.24066131826042,
+          "Closed"
+        ]
+      ],
+      [
+        "network:1855",
+        [
+          1.564686526320748,
+          "Gap"
+        ],
+        [
+          7.817758956713081,
+          "Contact"
+        ]
+      ],
+      [
+        "network:203",
+        [
+          0.380386086426406,
+          "Gap"
+        ],
+        [
+          2.074220368797094,
+          "Closed"
+        ]
+      ],
+      [
+        "network:239",
+        [
+          1.4261151824743992,
+          "Gap"
+        ],
+        [
+          4.330899971895506,
+          "Contact"
+        ]
+      ],
+      [
+        "network:249",
+        [
+          0.40082326228023146,
+          "Gap"
+        ],
+        [
+          1.3196059215214353,
+          "Closed"
+        ]
+      ],
+      [
+        "network:254",
+        [
+          1.3929693925289586,
+          "Gap"
+        ],
+        [
+          1.5855552403621367,
+          "Closed"
+        ]
+      ],
+      [
+        "network:284",
+        [
+          0.7328264254894308,
+          "Gap"
+        ],
+        [
+          1.496858381950205,
+          "Closed"
+        ]
+      ],
+      [
+        "network:291",
+        [
+          0.5004072957607494,
+          "Gap"
+        ],
+        [
+          0.6929931435939277,
+          "Closed"
+        ]
+      ],
+      [
+        "network:294",
+        [
+          3.1863843682150805,
+          "Gap"
+        ],
+        [
+          9.199635384855322,
+          "Contact"
+        ]
+      ],
+      [
+        "network:30",
+        [
+          2.0021194103233744,
+          "Gap"
+        ],
+        [
+          8.508951749364819,
+          "Contact"
+        ]
+      ],
+      [
+        "network:409",
+        [
+          0.833731756642925,
+          "Gap"
+        ],
+        [
+          4.812814833854956,
+          "Contact"
+        ]
+      ],
+      [
+        "network:414",
+        [
+          0.4777880705683335,
+          "Gap"
+        ],
+        [
+          1.3044838345468228,
+          "Closed"
+        ]
+      ],
+      [
+        "network:528",
+        [
+          1.51095828988075,
+          "Gap"
+        ],
+        [
+          4.193546415605634,
+          "Contact"
+        ]
+      ],
+      [
+        "network:529",
+        [
+          1.7660527684618021,
+          "Gap"
+        ],
+        [
+          8.272885107503246,
+          "Contact"
+        ]
+      ],
+      [
+        "network:550",
+        [
+          1.784541503017313,
+          "Gap"
+        ],
+        [
+          8.291373842058757,
+          "Contact"
+        ]
+      ],
+      [
+        "network:562",
+        [
+          1.3109981387618261,
+          "Gap"
+        ],
+        [
+          1.5035839865950043,
+          "Closed"
+        ]
+      ],
+      [
+        "network:6",
+        [
+          0.136441104152547,
+          "Gap"
+        ],
+        [
+          7.898534514250912,
+          "Contact"
+        ]
+      ],
+      [
+        "network:637",
+        [
+          1.2316396068569617,
+          "Gap"
+        ],
+        [
+          1.4242254546901398,
+          "Closed"
+        ]
+      ],
+      [
+        "network:78",
+        [
+          1.9727594609313692,
+          "Gap"
+        ],
+        [
+          8.479591799972813,
+          "Contact"
+        ]
+      ],
+      [
+        "network:794",
+        [
+          1.533041421697716,
+          "Gap"
+        ],
+        [
+          1.725627269530894,
+          "Closed"
+        ]
+      ],
+      [
+        "network:808",
+        [
+          3.535619440638259,
+          "Gap"
+        ],
+        [
+          4.362315204616748,
+          "Closed"
+        ]
+      ],
+      [
+        "network:83",
+        [
+          1.2349676492872619,
+          "Gap"
+        ],
+        [
+          1.42755349712044,
+          "Closed"
+        ]
+      ],
+      [
+        "network:835",
+        [
+          0.9408298346401696,
+          "Gap"
+        ],
+        [
+          9.048853263317394,
+          "Contact"
+        ]
+      ],
+      [
+        "network:845",
+        [
+          0.6737518712090826,
+          "Gap"
+        ],
+        [
+          5.577588742052689,
+          "Contact"
+        ]
+      ],
+      [
+        "network:853",
+        [
+          1.932353796020534,
+          "Gap"
+        ],
+        [
+          8.439186135061977,
+          "Contact"
+        ]
+      ],
+      [
+        "network:859",
+        [
+          1.8628313368024092,
+          "Gap"
+        ],
+        [
+          8.115903767194743,
+          "Contact"
+        ]
+      ],
+      [
+        "network:890",
+        [
+          1.5421952344634091,
+          "Gap"
+        ],
+        [
+          2.3688909984418993,
+          "Closed"
+        ]
+      ],
+      [
+        "network:900",
+        [
+          1.4376591020989202,
+          "Gap"
+        ],
+        [
+          1.6302449499320983,
+          "Closed"
+        ]
+      ],
+      [
+        "network:913",
+        [
+          1.6284838475168872,
+          "Gap"
+        ],
+        [
+          7.88155627790922,
+          "Contact"
+        ]
+      ],
+      [
+        "network:938",
+        [
+          0.704480723307207,
+          "Gap"
+        ],
+        [
+          5.01145467247775,
+          "Contact"
+        ]
+      ]
+    ],
+    "changedGeometryWitnesses": {
+      "lake:102993": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.01450488343834877,
+        0.0
+      ],
+      "lake:103641": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.04272124916315079,
+        0.0
+      ],
+      "lake:103895": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.08984256535768509,
+        0.0
+      ],
+      "lake:104108": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.08836052566766739,
+        0.0
+      ],
+      "lake:104613": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        8.154612442012876e-05,
+        0.0
+      ],
+      "lake:104905": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.12304523587226868,
+        0.0
+      ],
+      "lake:105107": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.12304523587226868,
+        0.0
+      ],
+      "lake:105156": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.07296852022409439,
+        0.0
+      ],
+      "lake:105278": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.09686475247144699,
+        0.0
+      ],
+      "lake:105586": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.09364912658929825,
+        0.0
+      ],
+      "lake:105753": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.02296380139887333,
+        0.0
+      ],
+      "lake:105953": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        9.823337313719094e-05,
+        0.0
+      ],
+      "lake:105974": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.22783122956752777,
+        0.0
+      ],
+      "lake:106192": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.1478823721408844,
+        0.0
+      ],
+      "lake:106353": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.10768657177686691,
+        0.0
+      ],
+      "lake:106640": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.261042982339859,
+        0.0
+      ],
+      "lake:106644": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.00011580199497984722,
+        0.0
+      ],
+      "lake:106955": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        9.603890066500753e-05,
+        0.0
+      ],
+      "lake:107202": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.23285126686096191,
+        0.0
+      ],
+      "lake:107339": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.00010136246419278905,
+        0.0
+      ],
+      "lake:107946": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.02175183594226837,
+        0.0
+      ],
+      "lake:107949": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.26520398259162903,
+        0.0
+      ],
+      "lake:107956": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        5.733409125241451e-05,
+        0.0
+      ],
+      "lake:107975": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.1127089262008667,
+        0.0
+      ],
+      "lake:108367": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.09533364325761795,
+        0.0
+      ],
+      "lake:108376": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.03230879455804825,
+        0.0
+      ],
+      "lake:108619": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.0553264282643795,
+        0.0
+      ],
+      "lake:108673": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.00012691933079622686,
+        0.0
+      ],
+      "lake:108852": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.16898353397846222,
+        0.0
+      ],
+      "lake:108862": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.0027331565506756306,
+        0.0
+      ],
+      "lake:108871": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.16898353397846222,
+        0.0
+      ],
+      "lake:111433": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        5.550853529712185e-05,
+        0.0
+      ],
+      "lake:111536": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.15824438631534576,
+        0.0
+      ],
+      "lake:111694": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.021452268585562706,
+        0.0
+      ],
+      "lake:111936": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.12775667011737823,
+        0.0
+      ],
+      "lake:112036": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.05393762141466141,
+        0.0
+      ],
+      "lake:124414": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        2.2594484107685275e-05,
+        0.0
+      ],
+      "lake:1328": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.08297532051801682,
+        0.0
+      ],
+      "lake:132869": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.012855036184191704,
+        0.0
+      ],
+      "lake:133842": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.027678344398736954,
+        0.0
+      ],
+      "lake:135124": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.00549327302724123,
+        0.0
+      ],
+      "lake:135135": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.00549327302724123,
+        0.0
+      ],
+      "lake:136575": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.0011968183098360896,
+        0.0
+      ],
+      "lake:136612": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.009049291722476482,
+        0.0
+      ],
+      "lake:142650": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.24271941184997559,
+        0.0
+      ],
+      "lake:20007": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.11808224022388458,
+        0.0
+      ],
+      "lake:20677": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.13177555799484253,
+        0.0
+      ],
+      "lake:20688": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.2784970998764038,
+        5.057621592641226e-07
+      ],
+      "lake:21057": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.044436920434236526,
+        0.0
+      ],
+      "lake:25908": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.05824799835681915,
+        7.152557373046875e-07
+      ],
+      "lake:26331": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.0038082145620137453,
+        0.0
+      ],
+      "lake:26623": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.19239239394664764,
+        0.0
+      ],
+      "lake:27741": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.004862986505031586,
+        0.0
+      ],
+      "lake:27935": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.0001108382930397056,
+        0.0
+      ],
+      "lake:28081": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.22932752966880798,
+        0.0
+      ],
+      "lake:28085": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.0072897206991910934,
+        0.0
+      ],
+      "lake:3089": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.11709006130695343,
+        0.0
+      ],
+      "lake:34031": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.0001160190295195207,
+        0.0
+      ],
+      "lake:35453": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.3066559433937073,
+        0.0
+      ],
+      "lake:35612": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.11301727592945099,
+        0.0
+      ],
+      "lake:35756": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.17661087214946747,
+        0.0
+      ],
+      "lake:45464": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.022114990279078484,
+        0.0
+      ],
+      "lake:4951": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        7.82925562816672e-05,
+        0.0
+      ],
+      "lake:6605": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.08720410615205765,
+        0.0
+      ],
+      "lake:6629": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.44032207131385803,
+        0.0
+      ],
+      "lake:6681": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.00012261583469808102,
+        0.0
+      ],
+      "lake:75800": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        9.495406993664801e-05,
+        0.0
+      ],
+      "lake:78558": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        7.82925562816672e-05,
+        0.0
+      ],
+      "lake:78597": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.20732620358467102,
+        0.0
+      ],
+      "lake:80844": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        5.879813033971004e-05,
+        0.0
+      ],
+      "lake:81187": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.08482840657234192,
+        0.0
+      ],
+      "lake:82176": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.08446695655584335,
+        0.0
+      ],
+      "lake:82519": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.42346683144569397,
+        0.0
+      ],
+      "lake:82680": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.48056265711784363,
+        0.0
+      ],
+      "lake:82691": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.36831438541412354,
+        0.0
+      ],
+      "lake:82693": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.11553344875574112,
+        5.462856051963172e-07
+      ],
+      "lake:82700": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.36831438541412354,
+        0.0
+      ],
+      "lake:82762": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.037961725145578384,
+        0.0
+      ],
+      "lake:82952": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.025592399761080742,
+        0.0
+      ],
+      "lake:82986": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.0001361021859338507,
+        0.0
+      ],
+      "lake:83034": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.01193912047892809,
+        0.0
+      ],
+      "lake:83236": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.00013047973334323615,
+        0.0
+      ],
+      "lake:83241": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.08811727911233902,
+        0.0
+      ],
+      "lake:83852": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.01811257377266884,
+        0.0
+      ],
+      "lake:97575": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.08783499151468277,
+        0.0
+      ]
+    }
+  },
+  {
+    "job": "283-T0",
+    "authority": {
+      "tinAuthority": true,
+      "lakeAuthority": true,
+      "deliveryAuthority": true,
+      "surfaceAuthority": true,
+      "mouthAuthority": true,
+      "displacedHash": true,
+      "topologyHash": true,
+      "oceanMaskHash": true,
+      "sourceOutcomes": true,
+      "totalRunoff": true,
+      "totalCatchment": true,
+      "stages": true,
+      "logicalLinks": true
+    },
+    "ocean": {
+      "counts": [
+        164,
+        164
+      ],
+      "statuses": [
+        {
+          "Contact": 156,
+          "Gap": 8
+        },
+        {
+          "Contact": 156,
+          "Gap": 8
+        }
+      ],
+      "repaired": [],
+      "contactWithCorrectedReceiver": [],
+      "lost": [],
+      "removed": [],
+      "added": [],
+      "lostWithBaselineGradeViolation": []
+    },
+    "bed": {
+      "counts": [
+        624,
+        624
+      ],
+      "statuses": [
+        {
+          "Contact": 574,
+          "Gap": 50
+        },
+        {
+          "Contact": 623,
+          "Gap": 1
+        }
+      ],
+      "repaired": [],
+      "contactWithCorrectedReceiver": [
+        "lake:106268",
+        "lake:1083",
+        "lake:12193",
+        "lake:12413",
+        "lake:129206",
+        "lake:13645",
+        "lake:15165",
+        "lake:160027",
+        "lake:162925",
+        "lake:163012",
+        "lake:163507",
+        "lake:17744",
+        "lake:1777",
+        "lake:22389",
+        "lake:22630",
+        "lake:26671",
+        "lake:2684",
+        "lake:271",
+        "lake:48501",
+        "lake:51906",
+        "lake:52959",
+        "lake:53132",
+        "lake:54452",
+        "lake:60288",
+        "lake:60636",
+        "lake:65419",
+        "lake:66264",
+        "lake:66285",
+        "lake:66985",
+        "lake:67712",
+        "lake:67720",
+        "lake:67889",
+        "lake:67968",
+        "lake:69929",
+        "lake:69987",
+        "lake:70406",
+        "lake:70595",
+        "lake:71512",
+        "lake:80332",
+        "lake:82205",
+        "lake:83375",
+        "lake:84596",
+        "lake:84657",
+        "lake:85513",
+        "lake:86602",
+        "lake:89112",
+        "lake:89802",
+        "lake:89805",
+        "lake:90340"
+      ],
+      "lost": [],
+      "removed": [],
+      "added": []
+    },
+    "stationRepairsAfterReceiverCorrection": [
+      "lake:12413",
+      "lake:129206",
+      "lake:160027",
+      "lake:163507",
+      "lake:1777",
+      "lake:26671",
+      "lake:2684",
+      "lake:52959",
+      "lake:53132",
+      "lake:60288",
+      "lake:67889",
+      "lake:69929",
+      "lake:80332",
+      "lake:82205",
+      "lake:83375",
+      "lake:84596",
+      "lake:89112",
+      "lake:90340"
+    ],
+    "materialOrdinaryFits": [
+      [
+        "network:1185",
+        "network:1464",
+        "network:224",
+        "network:324",
+        "network:473",
+        "network:497",
+        "network:624",
+        "network:711",
+        "network:844"
+      ],
+      [
+        "network:1185",
+        "network:1464",
+        "network:224",
+        "network:473",
+        "network:497",
+        "network:624",
+        "network:711"
+      ]
+    ],
+    "countsLengths": [
+      {
+        "bed": [
+          568,
+          201.5065245359937
+        ],
+        "lake": [
+          816,
+          115.07922407164703
+        ],
+        "network": [
+          1012,
+          147.29371142629438
+        ]
+      },
+      {
+        "bed": [
+          568,
+          201.5065245359937
+        ],
+        "lake": [
+          816,
+          114.98471934063232
+        ],
+        "network": [
+          1012,
+          147.20797074421674
+        ]
+      }
+    ],
+    "generationMs": [
+      59360.470400000006,
+      59509.818600000006
+    ],
+    "sameEmittedHighFlow": 504,
+    "absentHighFlow": [
+      253,
+      253
+    ],
+    "connectedHighFlowP90": [
+      1.0906178067476073,
+      1.1724954530807425
+    ],
+    "connectedHighFlowOutcomes": [
+      {
+        "Closed": 450,
+        "Contact": 42,
+        "Gap": 10,
+        "Unresolved": 2
+      },
+      {
+        "Closed": 460,
+        "Contact": 42,
+        "Unresolved": 2
+      }
+    ],
+    "highFlowStatusChanges": [
+      [
+        "network:1169",
+        [
+          3.258674113930181,
+          "Gap"
+        ],
+        [
+          3.814032685170401,
+          "Closed"
+        ]
+      ],
+      [
+        "network:1354",
+        [
+          1.044830366367333,
+          "Gap"
+        ],
+        [
+          1.7945959650327872,
+          "Closed"
+        ]
+      ],
+      [
+        "network:1373",
+        [
+          1.068464584019124,
+          "Gap"
+        ],
+        [
+          1.4200244194151286,
+          "Closed"
+        ]
+      ],
+      [
+        "network:1400",
+        [
+          6.27633517329649,
+          "Gap"
+        ],
+        [
+          6.83169374453671,
+          "Closed"
+        ]
+      ],
+      [
+        "network:1717",
+        [
+          1.7292978816400715,
+          "Gap"
+        ],
+        [
+          3.1270504346582935,
+          "Closed"
+        ]
+      ],
+      [
+        "network:586",
+        [
+          1.0518094372441709,
+          "Gap"
+        ],
+        [
+          1.4033692726401754,
+          "Closed"
+        ]
+      ],
+      [
+        "network:679",
+        [
+          3.2358492198499436,
+          "Gap"
+        ],
+        [
+          3.7912077910901636,
+          "Closed"
+        ]
+      ],
+      [
+        "network:723",
+        [
+          0.5160743020023217,
+          "Gap"
+        ],
+        [
+          3.1919298751714975,
+          "Closed"
+        ]
+      ],
+      [
+        "network:794",
+        [
+          1.2404441141635172,
+          "Gap"
+        ],
+        [
+          2.6381966671817394,
+          "Closed"
+        ]
+      ],
+      [
+        "network:858",
+        [
+          2.058142242348019,
+          "Gap"
+        ],
+        [
+          4.66677735521321,
+          "Closed"
+        ]
+      ]
+    ],
+    "changedGeometryWitnesses": {
+      "lake:106268": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.023471318185329437,
+        0.0
+      ],
+      "lake:1083": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.012087301351130009,
+        0.0
+      ],
+      "lake:12193": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.18717515468597412,
+        0.0
+      ],
+      "lake:12413": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.0001105923656723462,
+        0.0
+      ],
+      "lake:129206": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.0001109904405893758,
+        0.0
+      ],
+      "lake:13645": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.019045932218432426,
+        0.0
+      ],
+      "lake:15165": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.15647588670253754,
+        0.0
+      ],
+      "lake:160027": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.00011083771823905408,
+        0.0
+      ],
+      "lake:162925": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.024401601403951645,
+        0.0
+      ],
+      "lake:163012": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.0031632231548428535,
+        0.0
+      ],
+      "lake:163507": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.00010402341285953298,
+        0.0
+      ],
+      "lake:17744": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.04598717764019966,
+        0.0
+      ],
+      "lake:1777": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.00010987646237481385,
+        0.0
+      ],
+      "lake:22389": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.25390326976776123,
+        0.0
+      ],
+      "lake:22630": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.2956431806087494,
+        0.0
+      ],
+      "lake:26671": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.00011701574112521484,
+        0.0
+      ],
+      "lake:2684": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.00011657668801490217,
+        0.0
+      ],
+      "lake:271": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.3729833960533142,
+        0.0
+      ],
+      "lake:48501": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.0641850084066391,
+        0.0
+      ],
+      "lake:51906": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.00979751069098711,
+        0.0
+      ],
+      "lake:52959": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.00011886734137078747,
+        0.0
+      ],
+      "lake:53132": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.0001080776855815202,
+        0.0
+      ],
+      "lake:54452": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.019045932218432426,
+        0.0
+      ],
+      "lake:60288": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        8.394399628741667e-05,
+        0.0
+      ],
+      "lake:60636": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.7048882842063904,
+        0.0
+      ],
+      "lake:65419": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.005063273478299379,
+        0.0
+      ],
+      "lake:66264": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.10282213240861893,
+        0.0
+      ],
+      "lake:66285": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.02887151390314102,
+        0.0
+      ],
+      "lake:66985": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.2589780390262604,
+        0.0
+      ],
+      "lake:67712": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.1513887643814087,
+        0.0
+      ],
+      "lake:67720": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.21406933665275574,
+        0.0
+      ],
+      "lake:67889": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.00011204809561604634,
+        0.0
+      ],
+      "lake:67968": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.39575058221817017,
+        0.0
+      ],
+      "lake:69929": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.0001064162643160671,
+        0.0
+      ],
+      "lake:69987": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.1556149274110794,
+        0.0
+      ],
+      "lake:70406": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.06759816408157349,
+        0.0
+      ],
+      "lake:70595": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.17887793481349945,
+        0.0
+      ],
+      "lake:71512": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.058175232261419296,
+        0.0
+      ],
+      "lake:80332": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.00011094971705460921,
+        0.0
+      ],
+      "lake:82205": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.00011413179890951142,
+        0.0
+      ],
+      "lake:83375": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.00011413179890951142,
+        0.0
+      ],
+      "lake:84596": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.00013362686149775982,
+        0.0
+      ],
+      "lake:84657": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.004762035794556141,
+        0.0
+      ],
+      "lake:85513": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.051977839320898056,
+        0.0
+      ],
+      "lake:86602": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.11618487536907196,
+        0.0
+      ],
+      "lake:89112": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.00012753282499033958,
+        0.0
+      ],
+      "lake:89802": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.15649697184562683,
+        0.0
+      ],
+      "lake:89805": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.1449446976184845,
+        0.0
+      ],
+      "lake:90340": [
+        "converted lakebed crossing",
+        "receiving river or corridor",
+        0.0001386681105941534,
+        5.333283752406714e-07
+      ]
+    }
+  }
+]

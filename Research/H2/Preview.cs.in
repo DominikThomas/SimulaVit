@@ -1,0 +1,134 @@
+#if UNITY_EDITOR
+// Temporary preview-scene diagnostic only. Uses a session directory chosen outside Assets.
+public sealed partial class GeodesicRiverSystem
+{
+    private sealed class World {
+        public int seed,level;
+        public float sea;
+        public double mean;
+        public IcosphereRenderGeometry mesh;
+        public GeodesicHydrologyTopology top;
+        public IcosphereDirectionMapping map;
+        public GeodesicOceanConnectivity conn;
+        public Vector3[] frozen;
+        public bool[] ocean;
+        public HashSet<int> locked=new HashSet<int>();
+    }
+    private sealed class Trial {
+        public readonly List<TinBasinDescriptor> edits;
+        public Trial(Vector3[] surface,List<TinBasinDescriptor> edits){this.edits=edits;}
+    }
+    private const float R=8;
+    private string h2Stem;
+    private Trial h2Trial;
+/*GUARD*/
+
+    private void H2Prepare(PlanetGenerator owner,IcosphereRenderGeometry geometry,Mesh mesh,bool[] ocean)
+    {
+        string directory=Environment.GetEnvironmentVariable("SIMULAVIT_H2");
+        string arm=Environment.GetEnvironmentVariable("SIMULAVIT_H2_ARM");
+        int seed=owner.randomSeed, level=geometry.SubdivisionLevel;
+        if(!Directory.Exists(directory)||!new[]{"A","B","C","repeat"}.Contains(arm)||
+           !owner.BypassGeodesicCarvingCache||!owner.generateHydrologicalLakes||!integrateTinLakeRivers||
+           owner.BasePlanetRadius!=R||level<6||level>7||riverFlowThreshold!=8f||drawRawTrianglePaths)
+            throw new InvalidOperationException("Incompatible H2 preview. Verify saved settings.");
+        string prefix=Path.Combine(directory,$"{seed}_{level}_");
+        h2Stem=prefix+arm;
+        var pos=mesh.vertices;
+        using(var file=new BinaryWriter(File.Open(h2Stem+".frozen",FileMode.CreateNew))) {
+            file.Write(owner.GeodesicSeaLevelRadius);
+            for(int i=0;i<owner.GeodesicTopology.CellCount;i++) {
+                file.Write(owner.GetGeodesicCellRawTerrainRadius(i));
+                file.Write(owner.OceanConnectivity.OceanMask[i]);
+                file.Write(owner.OceanConnectivity.PotentialLakeBasin[i]);
+            }
+            for(int i=0;i<pos.Length;i++) {
+                file.Write(ocean[i]);file.Write(pos[i].x);file.Write(pos[i].y);file.Write(pos[i].z);
+            }
+        }
+        if(arm=="A")return;
+        if(!File.ReadAllBytes(prefix+"A.frozen").SequenceEqual(File.ReadAllBytes(h2Stem+".frozen")))
+            throw new InvalidOperationException("Frozen H2 input changed.");
+        // C collapsed to A in the preregistered calibration.
+        if(arm!="B")return;
+        var w=new World {seed=seed,level=level,sea=owner.GeodesicSeaLevelRadius,mesh=geometry,
+            mean=SimulationMeanCellArea(owner),top=GeodesicHydrologyTopology.Build(geometry),
+            map=owner.GeodesicCurrentRenderMapping,conn=owner.OceanConnectivity,frozen=pos,ocean=ocean};
+        foreach(var line in File.ReadAllLines(prefix+"locks.txt"))
+            if(!string.IsNullOrWhiteSpace(line)) {
+                int id=int.Parse(line);
+                if(id<0||id>=pos.Length)throw new InvalidDataException("Invalid locked vertex.");
+                w.locked.Add(id);
+            }
+        var peers=new List<Vector3>();
+        using(var reader=new BinaryReader(File.OpenRead(Path.Combine(directory,$"{seed}_{13-level}_A.peers"))))
+            while(reader.BaseStream.Position<reader.BaseStream.Length)
+                peers.Add(new Vector3(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle()));
+        if(peers.Count==0)throw new InvalidDataException("Missing persistence control.");
+        float[] h=pos.Select(v=>v.magnitude).ToArray();
+        var tin=GeodesicTinHydrology.BuildAdaptive(geometry.UnitVertices,geometry.Triangles,h,ocean,w.sea,R,
+            RoutingEpsilon(R,uphillTolerance),(h.Max()-(double)h.Min())*Mathf.Clamp(visibleMicroBumpFraction,0,.002f),
+            0,w.mean*8,Mathf.Max(0,uniformRunoffPerArea),level,completedSurface:pos,captureParcelDestinations:true);
+        h2Trial=Guard(w,GeodesicTinBasins.Build(tin,0,0),peers.ToArray(),h2Stem);
+        foreach(var b in h2Trial.edits)h[b.Id]=(float)b.SpillElevation+1e-5f;
+        if(h2Trial.edits.Count>0)owner.H2Raise(geometry,mesh,h);
+    }
+
+    private void H2Capture()
+    {
+        var t=TinDrainage;
+        var lakes=TinLakeRouting;
+        var audit=OutletAudit;
+        string stem=h2Stem;
+        h2Stem=null;
+        if(!t.VisibleHeight.SequenceEqual(t.HydrologyHeight)||audit==null||lakes==null||SedimentCorridors==null)
+            throw new InvalidDataException("Incomplete H2 stages.");
+        using(var file=new BinaryWriter(File.Create(stem+".peers")))
+        using(var log=File.CreateText(stem+".floors"))
+        foreach(var b in routingLakeBasins.Basins) {
+            var p=t.Direction(b.Floor);
+            file.Write(p.x);file.Write(p.y);file.Write(p.z);
+            log.WriteLine(FormattableString.Invariant($"{b.Id},{b.ParentBasinId},{b.FloorElevation:R},{b.SpillElevation:R},{b.DownstreamVertex},{b.Area:R},{p.x:R},{p.y:R},{p.z:R},{string.Join(" ",b.MemberTriangles)}"));
+        }
+        using(var file=File.CreateText(stem+".storage"))
+        foreach(var lake in lakes.Lakes)
+            file.WriteLine(FormattableString.Invariant($"{lake.BasinId},{lake.DownstreamLakeId},{lake.Terminal},{lake.Discharge:R},{string.Join(" ",lake.ContributingParcels.OrderBy(i=>i))}"));
+        using(var file=File.CreateText(stem+".paths"))
+        foreach(var route in audit.EmittedRoutes)foreach(var path in audit.Centerlines(route)) {
+            file.Write(route);
+            foreach(var p in path)file.Write(FormattableString.Invariant($",{p.x:R},{p.y:R},{p.z:R}"));
+            file.WriteLine();
+        }
+        using(var file=File.CreateText(stem+".links"))
+        foreach(var item in audit.Results) {
+            var x=item.Value;var link=audit.Links[item.Key];
+            var n=item.Key.StartsWith("network:")?t.Networks[int.Parse(item.Key.Substring(8))]:null;
+            file.WriteLine(FormattableString.Invariant($"{x.Route},{link.Next},{x.State},{x.Reason},{x.Distance},{n?.SourceTriangle},{n?.Samples.Max(p=>t.AccumulatedRunoff[p.Triangle])},{link.End?.TerminalId}"));
+        }
+        using(var heights=new BinaryWriter(File.Create(stem+".height")))
+            foreach(var h in t.HydrologyHeight)heights.Write(h);
+        File.WriteAllText(stem+".json","{\"nativePreview\":true}");
+        using(var file=File.CreateText(stem+".issues")) {
+            foreach(int i in t.RoutingFailureTriangles)file.WriteLine("gap,"+i);
+            foreach(var n in t.Networks.Where(n=>n.Termination==TinTermination.FlatRequiringRouting))
+                file.WriteLine("flat,"+n.SourceTriangle);
+        }
+        t.EnsureParcelDestinations();
+        foreach(bool final in new[]{false,true}) {
+            using var log=File.CreateText(stem+(final?".final":".before"));
+            var d=GeodesicDrainageDelivery.Analyze(t,routingLakeBasins,lakes.Lakes,lakes.RiverReaches,false,
+                DeliveryOceanComponent,planet.OceanConnectivity.PrimaryRetainedComponent,final?SedimentCorridors.Connections:null,
+                (i,o,a,q)=>log.WriteLine(FormattableString.Invariant($"{i},{a:R},{o.Destination},{o.TerminalId},{o.TerminalLakeId},{o.OceanComponent},{o.ViaCorridor}")));
+            if(Math.Abs(d.Residual)>d.Tolerance||d.InvalidMemberships+d.DuplicateMemberships+d.CycleNodes!=0||
+               SedimentCorridors.Failure!=null)throw new InvalidDataException("H2 accounting rejected.");
+        }
+        if(h2Trial!=null)foreach(var b in h2Trial.edits) {
+            var path=t.Trace(b.Floor,out var term);
+            if(path.Length<2||!t.Validate(path)||t.Height(path[path.Length-1])>=b.SpillElevation-2e-6||
+               !(term==TinTermination.OceanCoast||term==TinTermination.TrueClosedBasin||term==TinTermination.TinyNoiseDepression))
+                throw new InvalidDataException("Unverified H2 receiver "+b.Id);
+        }
+        File.WriteAllText(stem+".review",audit.Summary+"\nExperimental only. Pending protected catchment and contact review.");
+    }
+}
+#endif

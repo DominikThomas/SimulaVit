@@ -2,6 +2,12 @@
 
 The [Geodesic migration roadmap](GEODESIC_MIGRATION_ROADMAP.md) tracks migration milestones. The [Geodesic performance roadmap](GEODESIC_PERFORMANCE_ROADMAP.md) tracks optimization baselines and acceptance.
 
+## Current checkpoint · Hydrology closeout
+
+H3.1 lake outlet and river presentation corrections are accepted. H4.1 completed the four-arm, five-seed Unity comparison and selected Recommendation A, retain native production terrain generation. Interpolation and bounded refinement remain Editor research controls. Remaining shoreline gaps, fitted grades, sediment crossings, unresolved flow components and basin storage sensitivity are documented and deferred. Hydrology-aware terrain generation remains a research direction, with static lithospheric plates as a separate optional concept. [H3.1 evidence](RIVER_PRESENTATION_CONTINUITY_H3_1.md) · [H4.1 decision](HYDROLOGY_MULTIRESOLUTION_REPORT_H4_1.md)
+
+The **independent P2.0 performance audit** is the next research task. Upcoming development priorities are Unity acceptance of the implemented methanogenesis pathway and continued restoration of pre-geodesic biogeochemical evolution. [Migration roadmap](GEODESIC_MIGRATION_ROADMAP.md) · [Methanogenesis](GeodesicMethanogenesis.md)
+
 ## December 8 performance integration
 
 The performance cycle is complete. `codex/implement-geodesic-planet-prototype-mode` carries the verified performance stack under Decision B, with documented limitations. P1/P1b thermal, P2/P2b passive movement, P6a visual preparation and P4a HUD preparation are the production stack. P3a and P5 remain opt-in. The P3b, P4b and P6b follow-ups are deferred. The rendered D2 33000 baseline measured **21.57 FPS and 0.719× actual speed**, and the accelerated D2 1100 headless baseline measured **22.96 simulated seconds per wall second**. The report records the known river test failure and the offline recovery of the rendered reporting step. The 30 FPS, 0.95× and P95 goals remain open. [Final branch verification](GEODESIC_PERFORMANCE_INTEGRATION_READINESS.md)

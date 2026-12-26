@@ -1,0 +1,55 @@
+{
+    "version": 1,
+    "profile": "Terrain_Audit_NoInfill",
+    "startedUtc": "2026-12-25T21:06:40.7167096Z",
+    "updatedUtc": "2026-12-25T21:10:42.2917943Z",
+    "revision": "1eec5bdb7c883bf59a8e831cb0d92be1af524695",
+    "sourceFingerprint": "DEFeqFQjYes/fP6aZSoG8az13lmd/g9zn00N7RMDqbU=",
+    "unityVersion": "6000.3.29f1",
+    "sceneHash": "ac367b2d716a94357e0fc70020a63c6a",
+    "cachePolicy": "Persistent geodesic snapshots bypassed; immutable geometry caches reusable",
+    "warning": "",
+    "captureNativeHydrology": true,
+    "experiments": [
+        {
+            "seed": 123456,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T0",
+            "configurationHash": "g0YLPsqKL2Xpg2crUT40YLUE5TyPWZKW6xjP4gkxfOs=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        },
+        {
+            "seed": 123456,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T_RENDER_DOWN",
+            "configurationHash": "WzWkPFCnSzlrKL9o9B0FoKeg37VobfMoPoYEKrv0C18=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        },
+        {
+            "seed": 283,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T0",
+            "configurationHash": "azE6evpyeIijByUwX6KMCRjBVyipz+MX9aCFR/AND6c=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        },
+        {
+            "seed": 283,
+            "attempts": 1,
+            "globalTerrain": true,
+            "variant": "T_RENDER_DOWN",
+            "configurationHash": "pKQmThctJH7ybjMB6R8TtFrXFyvZLoOZbJPVAV2z0ng=",
+            "status": "complete",
+            "error": "",
+            "stage": "PreparingAtmosphere"
+        }
+    ]
+}

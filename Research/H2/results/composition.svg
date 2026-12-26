@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="336" viewBox="0 0 800 336">
+<rect width="800" height="336" fill="#f7fafb"/>
+<g font-family="system-ui,sans-serif" fill="#173442">
+<text x="24" y="30" font-size="21" font-weight="650">Where the emitted length comes from</text>
+<text x="24" y="54" font-size="14" font-weight="400">L7   /   Five worlds pooled   /   Arc length in planet units</text>
+<rect x="112" y="74" width="12.000" height="12" fill="#563e99"/>
+<text x="130" y="85" font-size="14" font-weight="650">River</text>
+<rect x="242" y="74" width="12.000" height="12" fill="#1674a3"/>
+<text x="260" y="85" font-size="14" font-weight="650">Lake outlet</text>
+<rect x="418" y="74" width="12.000" height="12" fill="#129381"/>
+<text x="436" y="85" font-size="14" font-weight="650">Bed crossing</text>
+<rect x="615" y="74" width="12.000" height="12" fill="#bb7122"/>
+<text x="633" y="85" font-size="14" font-weight="650">Corridor</text>
+<text x="24" y="119" font-size="16" font-weight="650">A</text>
+<rect x="112" y="101" width="28.154" height="25" fill="#563e99"/>
+<rect x="140.15400797091945" y="101" width="187.321" height="25" fill="#1674a3"/>
+<rect x="327.4754350504925" y="101" width="261.640" height="25" fill="#129381"/>
+<rect x="589.115021669186" y="101" width="98.885" height="25" fill="#bb7122"/>
+<text x="701" y="119" font-size="15" font-weight="650">1,025.9</text>
+<text x="24" y="157" font-size="16" font-weight="650">B trial</text>
+<rect x="112" y="139" width="28.537" height="25" fill="#563e99"/>
+<rect x="140.5370378883496" y="139" width="186.558" height="25" fill="#1674a3"/>
+<rect x="327.0945482153627" y="139" width="261.228" height="25" fill="#129381"/>
+<rect x="588.3223155489754" y="139" width="98.848" height="25" fill="#bb7122"/>
+<text x="701" y="157" font-size="15" font-weight="650">1,024.4</text>
+<text x="24" y="203" font-size="18" font-weight="650">What happens to A’s raw river sources?</text>
+<text x="24" y="229" font-size="16" font-weight="650">638 sources</text>
+<text x="194" y="229" font-size="16" font-weight="650">408 emit a river reach</text>
+<text x="485" y="229" font-size="16" font-weight="650">230 clip at lake entry</text>
+<text x="194" y="256" font-size="15" font-weight="400">393 reach storage or sea</text>
+<text x="485" y="256" font-size="15" font-weight="400">197 have a valid downstream chain</text>
+<text x="24" y="301" font-size="15" font-weight="400">Clipped sources are counted separately. A verified path from the lake outlet does</text>
+<text x="24" y="322" font-size="15" font-weight="400">not establish a visible connection across the bed. Counts can share a downstream path.</text>
+</g></svg>

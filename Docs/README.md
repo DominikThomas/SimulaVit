@@ -100,6 +100,11 @@ The former implementation plan is about 207 KB and mixes architectural contracts
 
 | Document | Role / disposition |
 | --- | --- |
+| [River presentation continuity H3.1](RIVER_PRESENTATION_CONTINUITY_H3_1.md) | Matched native evaluation of shoreline fitting, grade and sediment handoffs. |
+| [Hydrology-preserving terrain refinement H4.1](HYDROLOGY_MULTIRESOLUTION_RESEARCH_H4_1.md) | Four-arm native experiment on adding fine relief around inherited drainage. [Research report](HYDROLOGY_MULTIRESOLUTION_REPORT_H4_1.md) |
+| [Native hydrology validation H3.0](NATIVE_HYDROLOGY_VALIDATION_H3.md) | Native Unity terrain, routing and contact evidence, architecture reassessment and next-stage prompt. |
+| [Independent terrain and hydrology audit H1](INDEPENDENT_TERRAIN_HYDROLOGY_AUDIT.md) | Historical managed terrain and routing experiments with original evidence. |
+| [Guarded post-carve experiment H2](GUARDED_POST_CARVE_EXPERIMENT.md) | Historical managed intervention, rejection and contact evidence. |
 | [GeodesicDrainage](GeodesicDrainage.md) | Historical graph-based stage; active TIN references added. |
 | [GeodesicStaticLakes](GeodesicStaticLakes.md) | Historical graph-lake implementation/results; active TIN lake path linked. |
 | [GeodesicHighResolutionHydrology](GeodesicHighResolutionHydrology.md) | Historical rejected baseline restoration; fix onward pointer through historical filtered routing to TIN. |
