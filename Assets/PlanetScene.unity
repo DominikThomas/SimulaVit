@@ -201,12 +201,51 @@ MonoBehaviour:
       smokeIntensityMultiplier: 1
       smokeTurbulenceStrength: 0.25
       heatDistortionStrength: 0.03
+    enablePerformanceRecording: 0
+    performanceWriteCsv: 1
+    performanceLogSummaryToConsole: 0
+    performanceSummaryIntervalSeconds: 5
+    performanceAppendTimestampToCsvFileName: 1
     showRejectedUphillRiverSegments: 0
     colourRenderedRiversByVisibleTerrainGrade: 0
     showRiverTerminationReasons: 0
+    coastalAudit:
+      enabled: 0
+      overlays: 0
+      maximumDiameterPercent: 0
+      maximumPrimaryOceanEdges: 0
+    coastalCorrection:
+      mode: 0
+      diameter: 0.02
+      distance: 0
+      depth: 0.001
+      barrier: 0.001
+      lift: 0.002
+      cut: 0.0005
+      area: 0.002
+      grade: 0.08
+      oceanEdges: 4
+      blendEdges: 2
+      routeEdges: 8
     initialSpawnCount: 100
-    startPaused: 0
     biology:
+      geodesicAvailability:
+        metabolismMask: 35
+        locomotionMask: 15
+      geodesicPhotosyntheticFounderCount: 0
+      geodesicSaprotrophFounderCount: 0
+      geodesicMethanogenFounderCount: 0
+      geodesicMethanotrophFounderCount: 0
+      geodesicPredation:
+        founderCount: 0
+        candidateBudget: 24
+        captureProbability: 1
+        captureDistance: 0.25
+        captureCooldownSeconds: 1
+        energyPerOxidizedCarbon: 0.3
+        evolutionUnlockSeconds: 0
+        evolutionRequiresMotility: 1
+        collectDiagnostics: 0
       maxPopulation: 50000
       reproductionRate: 0.1
       moveEnergyCostPerSecond: 0.05
@@ -226,6 +265,8 @@ MonoBehaviour:
       hydrogenToFermentationMutationChance: 0.02
       fermentationToMethanogenesisMutationChance: 0.002
       hydrogenToMethanotrophyMutationChance: 0.0015
+      mutationGateMinCH4: 0.001
+      mutationGateMinO2ForAerobes: 0.01
       saprotrophyMutationChance: 0.005
       predatorMutationChance: 0.002
       locomotionMutationChance: 0.01
@@ -290,6 +331,8 @@ MonoBehaviour:
       enableGeodesicChemotaxisABDiagnostics: 0
       geodesicAmoeboidEnergyPerSecond: 0.02
       geodesicFlagellumEnergyPerSecond: 0.04
+    startPaused: 0
+    simulationSpeedMultiplier: 1
     excludeSmallDisconnectedSeas: 0
     minimumOceanComponentAreaFraction: 0.001
     infillExcludedInlandBasins: 0
@@ -314,11 +357,6 @@ MonoBehaviour:
     approximateThermalIntervalSeconds: 2
     geodesicResourceTransportIntervalSeconds: 5
     chemistryTelemetryIntervalSimSeconds: 0
-    enablePerformanceRecording: 0
-    performanceWriteCsv: 1
-    performanceLogSummaryToConsole: 0
-    performanceSummaryIntervalSeconds: 5
-    performanceAppendTimestampToCsvFileName: 1
     atmosphereInventoryPerBar: 1000
     airSeaExchangeHalfLifeSeconds: 300
     geodesicBiologySpawnDelaySeconds: 0
@@ -379,12 +417,51 @@ MonoBehaviour:
       smokeIntensityMultiplier: 1
       smokeTurbulenceStrength: 0.25
       heatDistortionStrength: 0.03
+    enablePerformanceRecording: 0
+    performanceWriteCsv: 1
+    performanceLogSummaryToConsole: 0
+    performanceSummaryIntervalSeconds: 5
+    performanceAppendTimestampToCsvFileName: 1
     showRejectedUphillRiverSegments: 0
     colourRenderedRiversByVisibleTerrainGrade: 0
     showRiverTerminationReasons: 0
+    coastalAudit:
+      enabled: 0
+      overlays: 0
+      maximumDiameterPercent: 0
+      maximumPrimaryOceanEdges: 0
+    coastalCorrection:
+      mode: 0
+      diameter: 0.02
+      distance: 0
+      depth: 0.001
+      barrier: 0.001
+      lift: 0.002
+      cut: 0.0005
+      area: 0.002
+      grade: 0.08
+      oceanEdges: 4
+      blendEdges: 2
+      routeEdges: 8
     initialSpawnCount: 100
-    startPaused: 0
     biology:
+      geodesicAvailability:
+        metabolismMask: 35
+        locomotionMask: 15
+      geodesicPhotosyntheticFounderCount: 0
+      geodesicSaprotrophFounderCount: 0
+      geodesicMethanogenFounderCount: 0
+      geodesicMethanotrophFounderCount: 0
+      geodesicPredation:
+        founderCount: 0
+        candidateBudget: 24
+        captureProbability: 1
+        captureDistance: 0.25
+        captureCooldownSeconds: 1
+        energyPerOxidizedCarbon: 0.3
+        evolutionUnlockSeconds: 0
+        evolutionRequiresMotility: 1
+        collectDiagnostics: 0
       maxPopulation: 50000
       reproductionRate: 0.1
       moveEnergyCostPerSecond: 0.05
@@ -404,6 +481,8 @@ MonoBehaviour:
       hydrogenToFermentationMutationChance: 0.02
       fermentationToMethanogenesisMutationChance: 0.002
       hydrogenToMethanotrophyMutationChance: 0.0015
+      mutationGateMinCH4: 0.001
+      mutationGateMinO2ForAerobes: 0.01
       saprotrophyMutationChance: 0.005
       predatorMutationChance: 0.002
       locomotionMutationChance: 0.01
@@ -468,6 +547,8 @@ MonoBehaviour:
       enableGeodesicChemotaxisABDiagnostics: 0
       geodesicAmoeboidEnergyPerSecond: 0.02
       geodesicFlagellumEnergyPerSecond: 0.04
+    startPaused: 0
+    simulationSpeedMultiplier: 1
     excludeSmallDisconnectedSeas: 0
     minimumOceanComponentAreaFraction: 0.001
     infillExcludedInlandBasins: 0
@@ -492,11 +573,6 @@ MonoBehaviour:
     approximateThermalIntervalSeconds: 2
     geodesicResourceTransportIntervalSeconds: 5
     chemistryTelemetryIntervalSimSeconds: 0
-    enablePerformanceRecording: 0
-    performanceWriteCsv: 1
-    performanceLogSummaryToConsole: 0
-    performanceSummaryIntervalSeconds: 5
-    performanceAppendTimestampToCsvFileName: 1
     atmosphereInventoryPerBar: 1000
     airSeaExchangeHalfLifeSeconds: 300
     geodesicBiologySpawnDelaySeconds: 0
@@ -1250,6 +1326,7 @@ MonoBehaviour:
   geodesicRenderSubdivisionLevel: 7
   geodesicColliderSubdivisionLevel: 6
   geodesicDiagnosticTriangleWarningThreshold: 350000
+  logGenerationDiagnostics: 1
   bypassGeodesicCarvingCache: 0
   validateOptimizedGeodesicShoreDistances: 0
   showGeodesicCellOutlines: 0
@@ -2308,6 +2385,23 @@ MonoBehaviour:
   geodesicFounderMeanIntervalSeconds: 10
   geodesicFounderOngoingEmergence: 0
   geodesicFounderOngoingMeanIntervalSeconds: 300
+  geodesicBiologyAvailability:
+    metabolismMask: 35
+    locomotionMask: 15
+  geodesicPhotosyntheticFounderCount: 0
+  geodesicSaprotrophFounderCount: 0
+  geodesicMethanogenFounderCount: 0
+  geodesicMethanotrophFounderCount: 0
+  geodesicPredation:
+    founderCount: 0
+    candidateBudget: 24
+    captureProbability: 1
+    captureDistance: 0.25
+    captureCooldownSeconds: 1
+    energyPerOxidizedCarbon: 0.3
+    evolutionUnlockSeconds: 0
+    evolutionRequiresMotility: 1
+    collectDiagnostics: 0
   maxPopulation: 30000
   autoStartOnSceneLoad: 1
   baseAgentColor: {r: 1, g: 0.968804, b: 0.6084906, a: 1}
@@ -2508,6 +2602,8 @@ MonoBehaviour:
     maximumTrackedTaxisOrganisms: 2
     trackedTaxisOrganismId: 0
     detailedTaxisLogIntervalRealSeconds: 2
+  logGeodesicBiologyReports: 0
+  logMetabolismReports: 0
   useScentPredation: 1
   dissolvedOrganicLeakEmitPerSecond: 1
   toxicProteolyticWasteEmitPerSecond: 1.5
