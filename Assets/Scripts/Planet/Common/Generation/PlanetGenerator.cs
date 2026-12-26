@@ -994,7 +994,12 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
                 LogStage("base terrain snapshot restore", renderWatch);
                 return;
             }
-            geodesicCurrentRenderTerrainData = ApplyGeodesicTerrainDisplacement(mesh, renderGeometry, renderMapping, false, false, true);
+#if UNITY_EDITOR
+            if (coastalCampaignPreview && AuditMultiresolution != GeodesicMultiresolutionMode.Native)
+                geodesicCurrentRenderTerrainData = BuildMultiresolutionAuditSurface(renderGeometry, renderMapping);
+            else
+#endif
+                geodesicCurrentRenderTerrainData = ApplyGeodesicTerrainDisplacement(mesh, renderGeometry, renderMapping, false, false, true);
             Debug.Log(geodesicCurrentRenderTerrainData.InlandDiagnostics.Describe(inlandElevationMagnitude,
                 GeodesicInlandUplift.DefaultScaleDegrees * Mathf.Deg2Rad, geodesicInlandUplift != null && geodesicInlandUplift.HasCoast), this);
             LogStage("terrain displacement", renderWatch);

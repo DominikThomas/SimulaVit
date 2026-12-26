@@ -25,7 +25,7 @@ public static class CoastalAuditCampaign
     {
         "T0", "T_FINE_HALF", "T_FINE_OFF", "T_CONTINENT_OFF", "T_RIDGE_OFF", "T_WARP_OFF",
         "T_BATHY_OFF", "T_UPLIFT_OFF", "T_SIM_DOWN", "T_RENDER_DOWN",
-        "T_OCTAVES_5", "T_OCTAVES_3", "T_CONTRAST_2", "T_CONTRAST_115"
+        "T_OCTAVES_5", "T_OCTAVES_3", "T_CONTRAST_2", "T_CONTRAST_115", "T_H4_C", "T_H4_D"
     };
     private static readonly Dictionary<string, string> SensitivityPresets = new(StringComparer.Ordinal)
     {
@@ -44,6 +44,8 @@ public static class CoastalAuditCampaign
         public string profile, startedUtc, updatedUtc, revision, sourceFingerprint, unityVersion, sceneHash;
         public string cachePolicy = "Persistent geodesic snapshots bypassed; immutable geometry caches reusable";
         public string warning;
+        public bool captureNativeHydrology;
+        public bool originalRiverPresentation;
         public Experiment[] experiments;
     }
 
@@ -61,6 +63,8 @@ public static class CoastalAuditCampaign
     {
         public string configurationHash, sourceFingerprint, completedUtc;
         public double generationMs, generationIncludingAuditMs;
+        public long managedBeforeBytes, managedAfterBytes, unityAllocatedBeforeBytes, unityAllocatedAfterBytes, sampledPeakUnityBytes;
+        public GeodesicMultiresolutionTerrain.Measurement refinement;
         public GeodesicCoastalAuditResult audit;
     }
 
@@ -139,7 +143,8 @@ public static class CoastalAuditCampaign
         }
     }
 
-    internal static string Create(string profile, string outputRoot, int[] seeds, string[] variants, string definitions = null)
+    internal static string Create(string profile, string outputRoot, int[] seeds, string[] variants, string definitions = null,
+        bool captureNativeHydrology = false, bool originalRiverPresentation = false)
     {
         RequireIdleEditor();
         var sensitivity = ResolveSensitivityVariants(definitions);
@@ -163,6 +168,8 @@ public static class CoastalAuditCampaign
         {
             profile = profile, revision = identity.Revision, sourceFingerprint = identity.Fingerprint,
             unityVersion = Application.unityVersion, sceneHash = identity.SceneHash, startedUtc = Utc(),
+            captureNativeHydrology = captureNativeHydrology,
+            originalRiverPresentation = originalRiverPresentation,
             experiments = (from seed in seeds from variant in variants
                 select new Experiment { seed = seed, variant = variant, globalTerrain = terrainCampaign }).ToArray(),
             warning = BaselineWarning(baseline, world.Planet)
@@ -214,6 +221,16 @@ public static class CoastalAuditCampaign
         planet.CaptureGlobalTerrainAudit = true;
         switch (variant)
         {
+            case "T_H4_C":
+            case "T_H4_D":
+                if (config.geodesicSubdivisionLevel != 6 || planet.geodesicRenderSubdivisionLevel != 7 ||
+                    config.hydrologyTerrainMode != HydrologyTerrainMode.Visible || config.infillExcludedInlandBasins ||
+                    config.coastalCorrection.mode != GeodesicCoastalCorrectionMode.Off ||
+                    (planet.GetComponent<GeodesicRiverSystem>()?.tinFilterStrength ?? 0f) != 0f)
+                    throw new InvalidOperationException("H4.1 requires the matched 6/7 visible, unfiltered, unconditioned profile.");
+                planet.AuditMultiresolution = variant == "T_H4_C" ?
+                    GeodesicMultiresolutionMode.Interpolated : GeodesicMultiresolutionMode.Refined;
+                break;
             case "T_FINE_HALF": planet.geodesicFineDetailAmplitude *= .5f; break;
             case "T_FINE_OFF": planet.geodesicFineDetailAmplitude = 0f; break;
             case "T_OCTAVES_5": planet.geodesicTerrainOctaves = 5; break;
@@ -260,8 +277,8 @@ public static class CoastalAuditCampaign
         return string.Join(" ", warnings);
     }
 
-    internal static void Resume(string directory, Action<bool> batchCompletion = null) =>
-        Start(new Runner(Path.GetFullPath(directory), null, GeodesicCoastalOverlay.None, -1, batchCompletion));
+    internal static void Resume(string directory, Action<bool> batchCompletion = null, NativeHydrologyViews views = null) =>
+        Start(new Runner(Path.GetFullPath(directory), null, GeodesicCoastalOverlay.None, -1, batchCompletion, views));
 
     internal static void Replay(string directory, Experiment experiment, GeodesicCoastalOverlay overlays, int floor) =>
         Start(new Runner(Path.GetFullPath(directory), experiment.Key, overlays, floor, null));
@@ -303,13 +320,15 @@ public static class CoastalAuditCampaign
                 EditorApplication.Exit(0);
                 return;
             }
+            var views = Get("-coastalViewSites") is string viewsPath ? NativeHydrologyViews.Load(viewsPath) : null;
             string directory = Get("-coastalResume") ?? Create(
                 Get("-coastalProfile") ?? throw new ArgumentException("Supply -coastalProfile or -coastalResume."),
                 Get("-coastalOutput") ?? DefaultOutput, ParseSeeds(Get("-coastalSeeds") ?? DefaultSeeds),
                 ParseVariants(Get("-coastalVariants") ?? DefaultVariants),
-                Get("-coastalVariantFile") is string definitionFile ? File.ReadAllText(definitionFile) : null);
+                Get("-coastalVariantFile") is string definitionFile ? File.ReadAllText(definitionFile) : null,
+                args.Contains("-coastalNativeHydrology"), args.Contains("-coastalOriginalRiverPresentation"));
             Debug.Log("[CoastalAuditCampaign] Output " + Path.GetFullPath(directory));
-            Resume(directory, success => EditorApplication.Exit(success ? 0 : 1));
+            Resume(directory, success => EditorApplication.Exit(success ? 0 : 1), views);
         }
         catch (Exception ex) { Debug.LogException(ex); EditorApplication.Exit(1); }
     }
@@ -445,6 +464,7 @@ public static class CoastalAuditCampaign
             {
                 if (Planet == null) return;
                 Planet.CaptureCoastalAuditResult = null;
+                Planet.ObserveAuditMouthFit = null;
                 if (!Transferred) Planet.ReleaseCoastalCampaignPreview();
             }
             finally { if (!Transferred && Scene.IsValid()) EditorSceneManager.ClosePreviewScene(Scene); }
@@ -457,6 +477,7 @@ public static class CoastalAuditCampaign
         private readonly GeodesicCoastalOverlay overlays;
         private readonly int replayFloor;
         private readonly Action<bool> batchCompletion;
+        private readonly NativeHydrologyViews views;
         private readonly FileStream campaignLock;
         private readonly Manifest manifest;
         private readonly Stopwatch work = new Stopwatch();
@@ -465,6 +486,8 @@ public static class CoastalAuditCampaign
         private Experiment current;
         private IEnumerator<PlanetGenerationProgress> stages;
         private GeodesicCoastalAuditResult result;
+        private NativeHydrologyCapture nativeHydrology;
+        private long managedBefore, unityBefore, unityPeak;
         private UnityEngine.Random.State previewRandom;
         private bool cancel;
         internal string DirectoryPath => directory;
@@ -472,11 +495,13 @@ public static class CoastalAuditCampaign
         internal float Fraction => replay != null ? .5f :
             (float)(manifest.experiments.Length - pending.Count - (current == null ? 0 : 1)) / manifest.experiments.Length;
 
-        internal Runner(string directory, string replay, GeodesicCoastalOverlay overlays, int replayFloor, Action<bool> batchCompletion)
+        internal Runner(string directory, string replay, GeodesicCoastalOverlay overlays, int replayFloor, Action<bool> batchCompletion,
+            NativeHydrologyViews views = null)
         {
             RequireIdleEditor();
             this.directory = directory; this.replay = replay; this.overlays = overlays; this.batchCompletion = batchCompletion;
             this.replayFloor = replayFloor;
+            this.views = views;
             manifest = LoadManifest(directory);
             var identity = SourceIdentity.Read();
             if (identity.Fingerprint != manifest.sourceFingerprint || Application.unityVersion != manifest.unityVersion)
@@ -544,6 +569,7 @@ public static class CoastalAuditCampaign
                 {
                     UnityEngine.Random.state = previewRandom;
                     more = stages.MoveNext();
+                    unityPeak = Math.Max(unityPeak, UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong());
                     previewRandom = UnityEngine.Random.state;
                 }
                 finally
@@ -581,12 +607,14 @@ public static class CoastalAuditCampaign
                         result.topologyHash != recorded.audit.topologyHash || result.oceanMaskHash != recorded.audit.oceanMaskHash))
                         Debug.LogWarning($"[CoastalAuditCampaign] Initial fingerprints differ for {other.Key} and {current.Key}. Results will be stored and the spatial pair withheld.");
                 }
-                WriteJson(ResultPath(directory, current), new Measurement
+                if (nativeHydrology != null)
                 {
-                    audit = result, completedUtc = Utc(), configurationHash = current.configurationHash,
-                    sourceFingerprint = manifest.sourceFingerprint, generationIncludingAuditMs = work.Elapsed.TotalMilliseconds,
-                    generationMs = Math.Max(0d, work.Elapsed.TotalMilliseconds - result.auditMs)
-                });
+                    long managedAfter = GC.GetTotalMemory(false);
+                    long unityAfter = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
+                    nativeHydrology.Write(Path.Combine(Path.GetDirectoryName(ResultPath(directory, current)), "native-hydrology.json"), result);
+                    WriteMeasurement(managedAfter, unityAfter);
+                }
+                else WriteMeasurement(GC.GetTotalMemory(false), UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong());
                 current.status = "complete";
                 current.error = null;
                 SaveManifest(directory, manifest);
@@ -609,6 +637,21 @@ public static class CoastalAuditCampaign
             }
         }
 
+        private void WriteMeasurement(long managedAfter, long unityAfter)
+        {
+            string path = ResultPath(directory, current);
+            views?.Capture(current.Key, world.Planet, world.Scene, result, Path.GetDirectoryName(path));
+            WriteJson(path, new Measurement
+            {
+                audit = result, completedUtc = Utc(), configurationHash = current.configurationHash,
+                sourceFingerprint = manifest.sourceFingerprint, generationIncludingAuditMs = work.Elapsed.TotalMilliseconds,
+                generationMs = Math.Max(0d, work.Elapsed.TotalMilliseconds - result.auditMs),
+                managedBeforeBytes = managedBefore, managedAfterBytes = managedAfter,
+                unityAllocatedBeforeBytes = unityBefore, unityAllocatedAfterBytes = unityAfter,
+                sampledPeakUnityBytes = unityPeak, refinement = world.Planet.AuditRefinement
+            });
+        }
+
         private void Begin(Experiment job)
         {
             current = job;
@@ -624,7 +667,11 @@ public static class CoastalAuditCampaign
             world = new World();
             var config = SimulationStartupController.DeserializeSavedConfig(json, world.Defaults);
             if (job.globalTerrain) ConfigureTerrainVariant(job.variant, config, world.Planet);
+            world.Planet.AuditOriginalRiverPresentation = manifest.originalRiverPresentation;
             if (replay != null) config.coastalAudit.overlays = overlays;
+            else if (views != null) config.coastalAudit.overlays = NativeHydrologyViews.Overlays;
+            if (manifest.captureNativeHydrology && replay == null)
+                nativeHydrology = new NativeHydrologyCapture(world.Planet);
             world.Planet.CaptureCoastalAuditResult = value => result = value;
             stages = world.Startup.GenerateCoastalCampaignPlanet(config).GetEnumerator();
             var previousRandom = UnityEngine.Random.state;
@@ -632,6 +679,8 @@ public static class CoastalAuditCampaign
             previewRandom = UnityEngine.Random.state;
             UnityEngine.Random.state = previousRandom;
             work.Reset();
+            managedBefore = GC.GetTotalMemory(false);
+            unityPeak = unityBefore = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
         }
 
         private void ShowReplay()
@@ -664,6 +713,7 @@ public static class CoastalAuditCampaign
             {
                 stages = null;
                 result = null;
+                nativeHydrology = null;
                 current = null;
                 world?.Dispose();
                 world = null;
