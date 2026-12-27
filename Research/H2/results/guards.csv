@@ -1,0 +1,11 @@
+seed,level,sea,deep,nested,persistent,water,noExit,ancestor,before_changed,before_terminal,before_body,before_newUnknown,before_area,final_changed,final_terminal,final_body,final_newUnknown,final_area,changedSelection,outcome,reasons,tie,uncertain,rim,trial
+123456,6,313,575,58,19,26,3,2,0,0,0,0,0,0,0,0,0,0,0,unchanged,,,,,
+123456,7,636,1504,279,8,40,71,2,249,8,0,0,0.0,249,8,0,0,0.0,0,reject,protectedFlow=107339;lostContact=lake:106125/lake:74621,2,2,70,24
+283,6,337,514,64,31,23,14,,20,20,0,0,0.0,20,20,0,0,0.0,0,reject,lostContact=lake:35925,1,,2,1
+283,7,666,1223,316,19,57,103,13,557,12,0,0,0.0,557,12,0,0,0.0,0,reject,protectedFlow=5177/66095/82633/86298/162925;lostNetwork=118290/174466;lostContact=lake:40878/lake:58948/source:118290/source:174466,3,3,123,41
+42,6,456,389,28,8,6,6,,0,0,0,0,0,0,0,0,0,0,0,unchanged,,,,1,
+42,7,809,1180,182,11,55,42,1,397,11,0,0,0.0,841,455,0,0,0.0,0,reject,protectedFlow=90564/90742/96762;lostContact=lake:90564/lake:90616;newBreak=lake:90564,,9,70,34
+987654,6,525,363,33,14,2,,,0,0,0,0,0,0,0,0,0,0,0,unchanged,,,,1,
+987654,7,971,1199,154,11,51,27,1,215,0,0,0,0.0,215,0,0,0,0.0,0,reject,protectedFlow=35797/90411/90414/111454/111493;lostContact=lake:111491,1,7,60,20
+20261209,6,303,579,38,16,14,4,1,28,7,0,0,0.0,28,7,0,0,0.0,0,reject,lostNetwork=51550;lostContact=source:51550,,,2,3
+20261209,7,584,1399,241,14,36,32,3,326,23,0,0,0.0,326,23,0,0,0.0,0,reject,protectedFlow=21892/74958/110138;lostContact=lake:112074,,,83,26

@@ -1,0 +1,45 @@
+{
+  "reference": "20261225-225135-e6c3186b",
+  "closure": "20261225-230517-2b938a18",
+  "jobs": [
+    {
+      "experiment": "123456-T0",
+      "checks": {
+        "tinAuthority": true,
+        "lakeAuthority": true,
+        "deliveryAuthority": true,
+        "surfaceAuthority": true,
+        "mouthAuthority": true,
+        "routes": true,
+        "outletSummary": true,
+        "delivery": true,
+        "minima": true,
+        "configuration": true,
+        "surfaceStages": true,
+        "sourceOutcomes": true,
+        "nativeImages": true
+      },
+      "generation_ms": 80500.16570000001,
+      "source": "nmw531xchg1qFbRhybyJvp3Bleq8bVyr4WTE/vH1UbU="
+    },
+    {
+      "experiment": "283-T0",
+      "checks": {
+        "tinAuthority": true,
+        "lakeAuthority": true,
+        "deliveryAuthority": true,
+        "surfaceAuthority": true,
+        "mouthAuthority": true,
+        "routes": true,
+        "outletSummary": true,
+        "delivery": true,
+        "minima": true,
+        "configuration": true,
+        "surfaceStages": true,
+        "sourceOutcomes": true
+      },
+      "generation_ms": 59530.2323,
+      "source": "nmw531xchg1qFbRhybyJvp3Bleq8bVyr4WTE/vH1UbU="
+    }
+  ]
+}

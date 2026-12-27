@@ -1,0 +1,18 @@
+seed,level,protected,runoffA,runoffB,sameSet,sameTerminal,nextA,nextB,contactA,contactB,chainA,chainB
+123456,7,107339,1.8257783175502318,1.8257783175502318,True,True,lake:106125,lake:33684,Contact,Contact,Contact,Contact
+283,7,5177,0.10459028554974706,0.10459028554974706,True,True,lake:82108,lake:141785,ExtractionAmbiguity,ExtractionAmbiguity,absentSource,absentSource
+283,7,66095,0.025470894135118587,0.025470894135118587,True,True,lake:66009,TrueClosedBasin:basin:66008,ExtractionAmbiguity,Closed,absentSource,absentSource
+283,7,82633,0.01703261312389288,0.01703261312389288,True,True,lake:82636,OceanCoast:edge:82379:82382:0.38290656920527866,ExtractionAmbiguity,ExtractionAmbiguity,absentSource,absentSource
+283,7,86298,0.13762417714976016,0.12322847059231884,False,True,OceanCoast:facet:122266:0.4654877995188977:0.19033247640491793:0.34417972407618436,OceanCoast:facet:122266:0.4654877995188977:0.19033247640491793:0.34417972407618436,ExtractionAmbiguity,ExtractionAmbiguity,absentSource,absentSource
+283,7,162925,0.1149063232837154,0.1149063232837154,True,True,lake:40878,source:326905,ExtractionAmbiguity,ExtractionAmbiguity,absentSource,absentSource
+42,7,90564,0.5434862381794592,0.5434862381794592,True,True,lake:22687,OceanCoast:edge:91566:91583:0.8261121723915572,Contact,Gap,Gap:emitted reach stops outside its rendered ocean,Gap:emitted reach stops outside its rendered ocean
+42,7,90742,0.2682464466759959,0.2682464466759959,True,True,lake:90616,OceanCoast:edge:22738:90668:0.034140462987103604,Contact,Contact,Contact,Contact
+42,7,96762,0.07778250793221679,0.07778250793221679,True,True,lake:1546,source:148084,ExtractionAmbiguity,ExtractionAmbiguity,absentSource,absentSource
+987654,7,35797,0.034796703658245796,0.034796703658245796,True,True,lake:36058,lake:143859,ExtractionAmbiguity,ExtractionAmbiguity,absentSource,absentSource
+987654,7,90411,0.013681891734056631,0.013681891734056631,True,True,lake:22665,OceanCoast:facet:57921:0.18735563695104565:0.5570507678670086:0.2555935951819457,ExtractionAmbiguity,ExtractionAmbiguity,absentSource,absentSource
+987654,7,90414,0.022798406304809657,0.022798406304809657,True,True,lake:22665,OceanCoast:facet:57921:0.18735563695104565:0.5570507678670086:0.2555935951819457,ExtractionAmbiguity,ExtractionAmbiguity,absentSource,absentSource
+987654,7,111454,0.19868689441125117,0.19868689441125117,True,True,lake:111491,TrueClosedBasin:basin:28029,Contact,Closed,Closed,Closed
+987654,7,111493,0.036922173179435545,0.036922173179435545,True,True,lake:111491,TrueClosedBasin:basin:28029,ExtractionAmbiguity,Closed,absentSource,absentSource
+20261209,7,21892,0.09564320968041037,0.09564320968041037,True,True,lake:112074,lake:112152,ExtractionAmbiguity,ExtractionAmbiguity,absentSource,absentSource
+20261209,7,74958,0.05243152155736813,0.05243152155736813,True,True,lake:74950,source:237573,ExtractionAmbiguity,ExtractionAmbiguity,absentSource,absentSource
+20261209,7,110138,0.2688536769227803,0.30151688993296927,False,True,OceanCoast:edge:6969:110077:0.3621972945302083,OceanCoast:edge:6969:110077:0.3621972945302083,Contact,Contact,Contact,Contact

@@ -1,0 +1,322 @@
+seed,level,arm,route,receiver,status,reason,distance
+123456,6,A,lake:5124,lake:20512,Gap,converted lakebed crossing,0.01929714
+123456,6,A,lake:5215,lake:20512,Gap,converted lakebed crossing,0.01929714
+123456,6,A,lake:6853,lake:6850,Gap,converted lakebed crossing,0.10703498
+123456,6,A,lake:8953,lake:463,Gap,converted lakebed crossing,0.11724188
+123456,6,A,lake:20357,lake:5124,Gap,converted lakebed crossing,0.1270967
+123456,6,A,lake:20745,lake:336,Gap,converted lakebed crossing,0.11615386
+123456,6,A,lake:25725,lake:25467,Gap,converted lakebed crossing,0.00052266463
+123456,6,A,lake:26253,lake:8301,Gap,converted lakebed crossing,0.00045057668
+123456,6,A,lake:26332,lake:6628,Gap,converted lakebed crossing,0.070841625
+123456,6,A,lake:26433,lake:8301,Gap,converted lakebed crossing,0.00045057668
+123456,6,A,lake:26685,lake:26638,Gap,converted lakebed crossing,0.38858256
+123456,6,A,lake:26769,lake:26970,Gap,converted lakebed crossing,0.25102553
+123456,6,A,lake:26923,lake:6799,Gap,converted lakebed crossing,0.08790395
+123456,6,A,lake:27108,lake:27343,Gap,converted lakebed crossing,0.00038814134
+123456,6,A,lake:27194,lake:27057,Gap,converted lakebed crossing,0.0003913442
+123456,6,A,lake:27291,lake:27343,Gap,converted lakebed crossing,0.00038814134
+123456,6,A,lake:27742,lake:33684,Gap,converted lakebed crossing,0.62471676
+123456,6,A,lake:28066,lake:27915,Gap,converted lakebed crossing,0.3271209
+123456,6,A,lake:28080,lake:27915,Gap,converted lakebed crossing,0.7169228
+123456,6,A,lake:28100,lake:27915,Gap,converted lakebed crossing,1.2582015
+123456,6,A,lake:28577,lake:28571,Gap,converted lakebed crossing,0.11454702
+123456,6,A,lake:34124,lake:34195,Gap,converted lakebed crossing,0.00047784462
+123456,6,A,lake:35692,lake:8953,Gap,converted lakebed crossing,0.45073244
+123456,6,A,,,issue,"gap,46450",
+123456,6,B,lake:5124,lake:20512,Gap,converted lakebed crossing,0.01929714
+123456,6,B,lake:5215,lake:20512,Gap,converted lakebed crossing,0.01929714
+123456,6,B,lake:6853,lake:6850,Gap,converted lakebed crossing,0.10703498
+123456,6,B,lake:8953,lake:463,Gap,converted lakebed crossing,0.11724188
+123456,6,B,lake:20357,lake:5124,Gap,converted lakebed crossing,0.1270967
+123456,6,B,lake:20745,lake:336,Gap,converted lakebed crossing,0.11615386
+123456,6,B,lake:25725,lake:25467,Gap,converted lakebed crossing,0.00052266463
+123456,6,B,lake:26253,lake:8301,Gap,converted lakebed crossing,0.00045057668
+123456,6,B,lake:26332,lake:6628,Gap,converted lakebed crossing,0.070841625
+123456,6,B,lake:26433,lake:8301,Gap,converted lakebed crossing,0.00045057668
+123456,6,B,lake:26685,lake:26638,Gap,converted lakebed crossing,0.38858256
+123456,6,B,lake:26769,lake:26970,Gap,converted lakebed crossing,0.25102553
+123456,6,B,lake:26923,lake:6799,Gap,converted lakebed crossing,0.08790395
+123456,6,B,lake:27108,lake:27343,Gap,converted lakebed crossing,0.00038814134
+123456,6,B,lake:27194,lake:27057,Gap,converted lakebed crossing,0.0003913442
+123456,6,B,lake:27291,lake:27343,Gap,converted lakebed crossing,0.00038814134
+123456,6,B,lake:27742,lake:33684,Gap,converted lakebed crossing,0.62471676
+123456,6,B,lake:28066,lake:27915,Gap,converted lakebed crossing,0.3271209
+123456,6,B,lake:28080,lake:27915,Gap,converted lakebed crossing,0.7169228
+123456,6,B,lake:28100,lake:27915,Gap,converted lakebed crossing,1.2582015
+123456,6,B,lake:28577,lake:28571,Gap,converted lakebed crossing,0.11454702
+123456,6,B,lake:34124,lake:34195,Gap,converted lakebed crossing,0.00047784462
+123456,6,B,lake:35692,lake:8953,Gap,converted lakebed crossing,0.45073244
+123456,6,B,,,issue,"gap,46450",
+123456,6,C,lake:5124,lake:20512,Gap,converted lakebed crossing,0.01929714
+123456,6,C,lake:5215,lake:20512,Gap,converted lakebed crossing,0.01929714
+123456,6,C,lake:6853,lake:6850,Gap,converted lakebed crossing,0.10703498
+123456,6,C,lake:8953,lake:463,Gap,converted lakebed crossing,0.11724188
+123456,6,C,lake:20357,lake:5124,Gap,converted lakebed crossing,0.1270967
+123456,6,C,lake:20745,lake:336,Gap,converted lakebed crossing,0.11615386
+123456,6,C,lake:25725,lake:25467,Gap,converted lakebed crossing,0.00052266463
+123456,6,C,lake:26253,lake:8301,Gap,converted lakebed crossing,0.00045057668
+123456,6,C,lake:26332,lake:6628,Gap,converted lakebed crossing,0.070841625
+123456,6,C,lake:26433,lake:8301,Gap,converted lakebed crossing,0.00045057668
+123456,6,C,lake:26685,lake:26638,Gap,converted lakebed crossing,0.38858256
+123456,6,C,lake:26769,lake:26970,Gap,converted lakebed crossing,0.25102553
+123456,6,C,lake:26923,lake:6799,Gap,converted lakebed crossing,0.08790395
+123456,6,C,lake:27108,lake:27343,Gap,converted lakebed crossing,0.00038814134
+123456,6,C,lake:27194,lake:27057,Gap,converted lakebed crossing,0.0003913442
+123456,6,C,lake:27291,lake:27343,Gap,converted lakebed crossing,0.00038814134
+123456,6,C,lake:27742,lake:33684,Gap,converted lakebed crossing,0.62471676
+123456,6,C,lake:28066,lake:27915,Gap,converted lakebed crossing,0.3271209
+123456,6,C,lake:28080,lake:27915,Gap,converted lakebed crossing,0.7169228
+123456,6,C,lake:28100,lake:27915,Gap,converted lakebed crossing,1.2582015
+123456,6,C,lake:28577,lake:28571,Gap,converted lakebed crossing,0.11454702
+123456,6,C,lake:34124,lake:34195,Gap,converted lakebed crossing,0.00047784462
+123456,6,C,lake:35692,lake:8953,Gap,converted lakebed crossing,0.45073244
+123456,6,C,,,issue,"gap,46450",
+123456,7,A,lake:20688,lake:81677,Gap,converted lakebed crossing,0.09982519
+123456,7,A,lake:28080,lake:27919,Gap,converted lakebed crossing,0.00010054715
+123456,7,A,lake:33595,lake:134980,Gap,converted lakebed crossing,0.025022993
+123456,7,A,lake:81187,lake:33586,Gap,converted lakebed crossing,0.08478754
+123456,7,A,lake:103906,lake:108376,Gap,converted lakebed crossing,0.00012317844
+123456,7,A,lake:105974,lake:33684,Gap,converted lakebed crossing,6.7405555E-05
+123456,7,A,lake:107152,lake:26970,Gap,converted lakebed crossing,8.6498316E-05
+123456,7,A,lake:110529,lake:33586,Gap,converted lakebed crossing,0.24818702
+123456,7,A,lake:110645,lake:111795,Gap,converted lakebed crossing,0.3513799
+123456,7,A,lake:111536,lake:111795,Gap,converted lakebed crossing,0.12987725
+123456,7,A,lake:111795,lake:27919,Gap,converted lakebed crossing,0.00010054715
+123456,7,A,lake:111936,lake:111795,Gap,converted lakebed crossing,0.3513799
+123456,7,A,corridor:28883,,Gap,emitted reach stops outside its rendered ocean,0
+123456,7,A,corridor:75873,,Gap,emitted reach stops outside its rendered ocean,0
+123456,7,A,corridor:75971,,Gap,emitted reach stops outside its rendered ocean,0
+123456,7,B,lake:20688,lake:81677,Gap,converted lakebed crossing,0.09982519
+123456,7,B,lake:28080,lake:27919,Gap,converted lakebed crossing,0.00010054715
+123456,7,B,lake:33595,lake:134980,Gap,converted lakebed crossing,0.025022993
+123456,7,B,lake:81187,lake:33586,Gap,converted lakebed crossing,0.08478754
+123456,7,B,lake:103906,lake:108376,Gap,converted lakebed crossing,0.00012317844
+123456,7,B,lake:105974,lake:33684,Gap,converted lakebed crossing,6.7405555E-05
+123456,7,B,lake:107152,lake:26970,Gap,converted lakebed crossing,8.6498316E-05
+123456,7,B,lake:110529,lake:33586,Gap,converted lakebed crossing,0.24818702
+123456,7,B,lake:110645,lake:111795,Gap,converted lakebed crossing,0.3513799
+123456,7,B,lake:111536,lake:111795,Gap,converted lakebed crossing,0.12987725
+123456,7,B,lake:111795,lake:27919,Gap,converted lakebed crossing,0.00010054715
+123456,7,B,lake:111936,lake:111795,Gap,converted lakebed crossing,0.3513799
+123456,7,B,corridor:28883,,Gap,emitted reach stops outside its rendered ocean,0
+123456,7,B,corridor:75873,,Gap,emitted reach stops outside its rendered ocean,0
+123456,7,B,corridor:75971,,Gap,emitted reach stops outside its rendered ocean,0
+123456,7,C,lake:20688,lake:81677,Gap,converted lakebed crossing,0.09982519
+123456,7,C,lake:28080,lake:27919,Gap,converted lakebed crossing,0.00010054715
+123456,7,C,lake:33595,lake:134980,Gap,converted lakebed crossing,0.025022993
+123456,7,C,lake:81187,lake:33586,Gap,converted lakebed crossing,0.08478754
+123456,7,C,lake:103906,lake:108376,Gap,converted lakebed crossing,0.00012317844
+123456,7,C,lake:105974,lake:33684,Gap,converted lakebed crossing,6.7405555E-05
+123456,7,C,lake:107152,lake:26970,Gap,converted lakebed crossing,8.6498316E-05
+123456,7,C,lake:110529,lake:33586,Gap,converted lakebed crossing,0.24818702
+123456,7,C,lake:110645,lake:111795,Gap,converted lakebed crossing,0.3513799
+123456,7,C,lake:111536,lake:111795,Gap,converted lakebed crossing,0.12987725
+123456,7,C,lake:111795,lake:27919,Gap,converted lakebed crossing,0.00010054715
+123456,7,C,lake:111936,lake:111795,Gap,converted lakebed crossing,0.3513799
+123456,7,C,corridor:28883,,Gap,emitted reach stops outside its rendered ocean,0
+123456,7,C,corridor:75873,,Gap,emitted reach stops outside its rendered ocean,0
+123456,7,C,corridor:75971,,Gap,emitted reach stops outside its rendered ocean,0
+283,6,A,lake:971,lake:14996,Gap,converted lakebed crossing,0.5372436
+283,6,A,lake:3788,lake:3805,Gap,converted lakebed crossing,0.1434316
+283,6,A,lake:4175,lake:4208,Gap,converted lakebed crossing,0.18753755
+283,6,A,lake:5100,lake:20255,Gap,converted lakebed crossing,0.013339836
+283,6,A,lake:11905,lake:12064,Gap,converted lakebed crossing,0.00043030595
+283,6,A,lake:12159,lake:3021,Gap,converted lakebed crossing,0.00045161293
+283,6,A,lake:12397,lake:12408,Gap,converted lakebed crossing,0.13276191
+283,6,A,lake:12489,lake:12432,Gap,converted lakebed crossing,0.16251202
+283,6,A,lake:13315,lake:13299,Gap,converted lakebed crossing,0.23295704
+283,6,A,lake:13375,lake:13299,Gap,converted lakebed crossing,0.033296622
+283,6,A,lake:15173,lake:14996,Gap,converted lakebed crossing,0.062258817
+283,6,A,lake:15604,lake:988,Gap,converted lakebed crossing,0.00035774102
+283,6,A,lake:17706,lake:17966,Gap,converted lakebed crossing,0.107077956
+283,6,A,lake:22343,lake:94,Gap,converted lakebed crossing,0.0005288965
+283,6,A,lake:22389,lake:21800,Gap,converted lakebed crossing,0.015073355
+283,6,A,,,issue,"crossing,basin=4208 no interior route between the original inlet and outlet",
+283,6,B,lake:971,lake:14996,Gap,converted lakebed crossing,0.5372436
+283,6,B,lake:3788,lake:3805,Gap,converted lakebed crossing,0.1434316
+283,6,B,lake:4175,lake:4208,Gap,converted lakebed crossing,0.18753755
+283,6,B,lake:5100,lake:20255,Gap,converted lakebed crossing,0.013339836
+283,6,B,lake:11905,lake:12064,Gap,converted lakebed crossing,0.00043030595
+283,6,B,lake:12159,lake:3021,Gap,converted lakebed crossing,0.00045161293
+283,6,B,lake:12397,lake:12408,Gap,converted lakebed crossing,0.13276191
+283,6,B,lake:12489,lake:12432,Gap,converted lakebed crossing,0.16251202
+283,6,B,lake:13315,lake:13299,Gap,converted lakebed crossing,0.23295704
+283,6,B,lake:13375,lake:13299,Gap,converted lakebed crossing,0.033296622
+283,6,B,lake:15173,lake:14996,Gap,converted lakebed crossing,0.062258817
+283,6,B,lake:15604,lake:988,Gap,converted lakebed crossing,0.00035774102
+283,6,B,lake:17706,lake:17966,Gap,converted lakebed crossing,0.107077956
+283,6,B,lake:22343,lake:94,Gap,converted lakebed crossing,0.0005288965
+283,6,B,lake:22389,lake:21800,Gap,converted lakebed crossing,0.015073355
+283,6,B,,,issue,"crossing,basin=4208 no interior route between the original inlet and outlet",
+283,6,C,lake:971,lake:14996,Gap,converted lakebed crossing,0.5372436
+283,6,C,lake:3788,lake:3805,Gap,converted lakebed crossing,0.1434316
+283,6,C,lake:4175,lake:4208,Gap,converted lakebed crossing,0.18753755
+283,6,C,lake:5100,lake:20255,Gap,converted lakebed crossing,0.013339836
+283,6,C,lake:11905,lake:12064,Gap,converted lakebed crossing,0.00043030595
+283,6,C,lake:12159,lake:3021,Gap,converted lakebed crossing,0.00045161293
+283,6,C,lake:12397,lake:12408,Gap,converted lakebed crossing,0.13276191
+283,6,C,lake:12489,lake:12432,Gap,converted lakebed crossing,0.16251202
+283,6,C,lake:13315,lake:13299,Gap,converted lakebed crossing,0.23295704
+283,6,C,lake:13375,lake:13299,Gap,converted lakebed crossing,0.033296622
+283,6,C,lake:15173,lake:14996,Gap,converted lakebed crossing,0.062258817
+283,6,C,lake:15604,lake:988,Gap,converted lakebed crossing,0.00035774102
+283,6,C,lake:17706,lake:17966,Gap,converted lakebed crossing,0.107077956
+283,6,C,lake:22343,lake:94,Gap,converted lakebed crossing,0.0005288965
+283,6,C,lake:22389,lake:21800,Gap,converted lakebed crossing,0.015073355
+283,6,C,,,issue,"crossing,basin=4208 no interior route between the original inlet and outlet",
+283,7,A,lake:13301,lake:13299,Gap,converted lakebed crossing,0.00011726811
+283,7,A,lake:53109,lake:13299,Gap,converted lakebed crossing,0.009696332
+283,7,A,lake:62783,,Unresolved,FlatRequiringRouting,0
+283,7,A,lake:67720,lake:67870,Gap,converted lakebed crossing,0.0047123274
+283,7,A,lake:79819,lake:1271,Gap,converted lakebed crossing,0.07425738
+283,7,A,corridor:90143,,Gap,emitted reach stops outside its rendered ocean,0
+283,7,A,corridor:58985,,Gap,emitted reach stops outside its rendered ocean,0
+283,7,A,corridor:58821,,Gap,emitted reach stops outside its rendered ocean,0
+283,7,A,,,issue,"flat,67114",
+283,7,A,,,issue,"climb,129745,-0.87582046,-0.47101757,0.10526623,-0.87260866,-0.4773209,0.10353224,0.00023847910209440215",
+283,7,A,,,issue,"crossing,basin=1271 no interior route between the original inlet and outlet",
+283,7,B,lake:13301,lake:13299,Gap,converted lakebed crossing,0.00011726811
+283,7,B,lake:53109,lake:13299,Gap,converted lakebed crossing,0.009696332
+283,7,B,lake:62783,,Unresolved,FlatRequiringRouting,0
+283,7,B,lake:67720,lake:67870,Gap,converted lakebed crossing,0.0047123274
+283,7,B,lake:79819,lake:1271,Gap,converted lakebed crossing,0.07425738
+283,7,B,corridor:90143,,Gap,emitted reach stops outside its rendered ocean,0
+283,7,B,corridor:58985,,Gap,emitted reach stops outside its rendered ocean,0
+283,7,B,corridor:58821,,Gap,emitted reach stops outside its rendered ocean,0
+283,7,B,,,issue,"flat,67114",
+283,7,B,,,issue,"climb,129745,-0.87582046,-0.47101757,0.10526623,-0.87260866,-0.4773209,0.10353224,0.00023847910209440215",
+283,7,B,,,issue,"crossing,basin=1271 no interior route between the original inlet and outlet",
+283,7,C,lake:13301,lake:13299,Gap,converted lakebed crossing,0.00011726811
+283,7,C,lake:53109,lake:13299,Gap,converted lakebed crossing,0.009696332
+283,7,C,lake:62783,,Unresolved,FlatRequiringRouting,0
+283,7,C,lake:67720,lake:67870,Gap,converted lakebed crossing,0.0047123274
+283,7,C,lake:79819,lake:1271,Gap,converted lakebed crossing,0.07425738
+283,7,C,corridor:90143,,Gap,emitted reach stops outside its rendered ocean,0
+283,7,C,corridor:58985,,Gap,emitted reach stops outside its rendered ocean,0
+283,7,C,corridor:58821,,Gap,emitted reach stops outside its rendered ocean,0
+283,7,C,,,issue,"flat,67114",
+283,7,C,,,issue,"climb,129745,-0.87582046,-0.47101757,0.10526623,-0.87260866,-0.4773209,0.10353224,0.00023847910209440215",
+283,7,C,,,issue,"crossing,basin=1271 no interior route between the original inlet and outlet",
+42,6,A,lake:402,lake:25677,Gap,converted lakebed crossing,4.1462903E-05
+42,6,A,lake:3279,lake:12443,Gap,converted lakebed crossing,0.00036251137
+42,6,A,lake:11651,lake:11662,Gap,converted lakebed crossing,0.0004926381
+42,6,A,lake:11733,lake:11662,Gap,converted lakebed crossing,0.3550106
+42,6,A,lake:11943,lake:2643,Gap,converted lakebed crossing,0.2045412
+42,6,B,lake:402,lake:25677,Gap,converted lakebed crossing,4.1462903E-05
+42,6,B,lake:3279,lake:12443,Gap,converted lakebed crossing,0.00036251137
+42,6,B,lake:11651,lake:11662,Gap,converted lakebed crossing,0.0004926381
+42,6,B,lake:11733,lake:11662,Gap,converted lakebed crossing,0.3550106
+42,6,B,lake:11943,lake:2643,Gap,converted lakebed crossing,0.2045412
+42,6,C,lake:402,lake:25677,Gap,converted lakebed crossing,4.1462903E-05
+42,6,C,lake:3279,lake:12443,Gap,converted lakebed crossing,0.00036251137
+42,6,C,lake:11651,lake:11662,Gap,converted lakebed crossing,0.0004926381
+42,6,C,lake:11733,lake:11662,Gap,converted lakebed crossing,0.3550106
+42,6,C,lake:11943,lake:2643,Gap,converted lakebed crossing,0.2045412
+42,7,A,network:46,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,A,lake:22687,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,A,lake:63972,lake:64171,Gap,converted lakebed crossing,0.21764724
+42,7,A,lake:102598,,Unresolved,FlatRequiringRouting,0
+42,7,A,corridor:11260,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,A,corridor:12554,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,A,corridor:39178,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,A,corridor:43716,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,A,corridor:101895,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,A,corridor:94972,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,A,,,issue,"climb,158570,0.80452734,0.35883617,-0.47325724,0.80976593,0.3535464,-0.46827787,0.00044253188122311826",
+42,7,A,,,issue,"crossing,basin=64171 no interior route between the original inlet and outlet",
+42,7,B,network:45,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,B,lake:63972,lake:64171,Gap,converted lakebed crossing,0.21764724
+42,7,B,lake:90564,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,B,lake:102598,,Unresolved,FlatRequiringRouting,0
+42,7,B,corridor:11260,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,B,corridor:12554,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,B,corridor:39178,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,B,corridor:43716,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,B,corridor:101895,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,B,corridor:94972,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,B,,,issue,"climb,158570,0.80452734,0.35883617,-0.47325724,0.80976593,0.3535464,-0.46827787,0.00044253188122311826",
+42,7,B,,,issue,"crossing,basin=64171 no interior route between the original inlet and outlet",
+42,7,C,network:46,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,C,lake:22687,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,C,lake:63972,lake:64171,Gap,converted lakebed crossing,0.21764724
+42,7,C,lake:102598,,Unresolved,FlatRequiringRouting,0
+42,7,C,corridor:11260,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,C,corridor:12554,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,C,corridor:39178,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,C,corridor:43716,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,C,corridor:101895,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,C,corridor:94972,,Gap,emitted reach stops outside its rendered ocean,0
+42,7,C,,,issue,"climb,158570,0.80452734,0.35883617,-0.47325724,0.80976593,0.3535464,-0.46827787,0.00044253188122311826",
+42,7,C,,,issue,"crossing,basin=64171 no interior route between the original inlet and outlet",
+987654,6,A,lake:18504,lake:19294,Gap,converted lakebed crossing,0.00038459428
+987654,6,B,lake:18504,lake:19294,Gap,converted lakebed crossing,0.00038459428
+987654,6,C,lake:18504,lake:19294,Gap,converted lakebed crossing,0.00038459428
+987654,7,A,lake:18504,lake:76951,Gap,converted lakebed crossing,0.016239785
+987654,7,A,lake:77004,,Gap,emitted reach stops outside its rendered ocean,0
+987654,7,A,corridor:20719,,Gap,emitted reach stops outside its rendered ocean,0
+987654,7,A,corridor:79724,,Gap,emitted reach stops outside its rendered ocean,0
+987654,7,A,corridor:102739,,Gap,emitted reach stops outside its rendered ocean,0
+987654,7,B,lake:18504,lake:76951,Gap,converted lakebed crossing,0.016239785
+987654,7,B,lake:77004,,Gap,emitted reach stops outside its rendered ocean,0
+987654,7,B,corridor:20719,,Gap,emitted reach stops outside its rendered ocean,0
+987654,7,B,corridor:79724,,Gap,emitted reach stops outside its rendered ocean,0
+987654,7,B,corridor:102739,,Gap,emitted reach stops outside its rendered ocean,0
+987654,7,C,lake:18504,lake:76951,Gap,converted lakebed crossing,0.016239785
+987654,7,C,lake:77004,,Gap,emitted reach stops outside its rendered ocean,0
+987654,7,C,corridor:20719,,Gap,emitted reach stops outside its rendered ocean,0
+987654,7,C,corridor:79724,,Gap,emitted reach stops outside its rendered ocean,0
+987654,7,C,corridor:102739,,Gap,emitted reach stops outside its rendered ocean,0
+20261209,6,A,lake:1900,lake:29622,Gap,converted lakebed crossing,0.022186015
+20261209,6,A,lake:2304,lake:9156,Gap,converted lakebed crossing,0.00041424335
+20261209,6,A,lake:7097,lake:7191,Gap,converted lakebed crossing,0.00045737578
+20261209,6,A,lake:28174,lake:7191,Gap,converted lakebed crossing,0.00045737578
+20261209,6,A,lake:29292,lake:28174,Gap,converted lakebed crossing,0.00045693072
+20261209,6,A,lake:33045,lake:33074,Gap,converted lakebed crossing,0.00040741495
+20261209,6,A,lake:36963,lake:37248,Gap,converted lakebed crossing,0.001311164
+20261209,6,B,lake:1900,lake:29622,Gap,converted lakebed crossing,0.022186015
+20261209,6,B,lake:2304,lake:9156,Gap,converted lakebed crossing,0.00041424335
+20261209,6,B,lake:7097,lake:7191,Gap,converted lakebed crossing,0.00045737578
+20261209,6,B,lake:28174,lake:7191,Gap,converted lakebed crossing,0.00045737578
+20261209,6,B,lake:29292,lake:28174,Gap,converted lakebed crossing,0.00045693072
+20261209,6,B,lake:33045,lake:33074,Gap,converted lakebed crossing,0.00040741495
+20261209,6,B,lake:36963,lake:37248,Gap,converted lakebed crossing,0.001311164
+20261209,6,C,lake:1900,lake:29622,Gap,converted lakebed crossing,0.022186015
+20261209,6,C,lake:2304,lake:9156,Gap,converted lakebed crossing,0.00041424335
+20261209,6,C,lake:7097,lake:7191,Gap,converted lakebed crossing,0.00045737578
+20261209,6,C,lake:28174,lake:7191,Gap,converted lakebed crossing,0.00045737578
+20261209,6,C,lake:29292,lake:28174,Gap,converted lakebed crossing,0.00045693072
+20261209,6,C,lake:33045,lake:33074,Gap,converted lakebed crossing,0.00040741495
+20261209,6,C,lake:36963,lake:37248,Gap,converted lakebed crossing,0.001311164
+20261209,7,A,network:56,,Gap,emitted reach stops outside its rendered ocean,0
+20261209,7,A,lake:30094,lake:120164,Gap,converted lakebed crossing,0.13150686
+20261209,7,A,lake:117154,lake:148010,Gap,converted lakebed crossing,8.539546E-05
+20261209,7,A,lake:120274,lake:119065,Gap,converted lakebed crossing,0.05612834
+20261209,7,A,lake:128481,,Unresolved,FlatRequiringRouting,0
+20261209,7,A,lake:140915,,Unresolved,FlatRequiringRouting,0
+20261209,7,A,lake:145691,lake:36265,Gap,converted lakebed crossing,6.225054E-05
+20261209,7,A,corridor:89293,,Gap,emitted reach stops outside its rendered ocean,0
+20261209,7,A,corridor:125642,,Gap,emitted reach stops outside its rendered ocean,0
+20261209,7,A,corridor:144476,,Gap,emitted reach stops outside its rendered ocean,0
+20261209,7,A,,,issue,"climb,208761,-0.040636238,-0.77273357,-0.6334284,-0.03557249,-0.76811594,-0.6393219,0.00040531933223952876",
+20261209,7,B,network:56,,Gap,emitted reach stops outside its rendered ocean,0
+20261209,7,B,lake:30094,lake:120164,Gap,converted lakebed crossing,0.13150686
+20261209,7,B,lake:117154,lake:148010,Gap,converted lakebed crossing,8.539546E-05
+20261209,7,B,lake:120274,lake:119065,Gap,converted lakebed crossing,0.05612834
+20261209,7,B,lake:128481,,Unresolved,FlatRequiringRouting,0
+20261209,7,B,lake:140915,,Unresolved,FlatRequiringRouting,0
+20261209,7,B,lake:145691,lake:36265,Gap,converted lakebed crossing,6.225054E-05
+20261209,7,B,corridor:89293,,Gap,emitted reach stops outside its rendered ocean,0
+20261209,7,B,corridor:125642,,Gap,emitted reach stops outside its rendered ocean,0
+20261209,7,B,corridor:144476,,Gap,emitted reach stops outside its rendered ocean,0
+20261209,7,B,,,issue,"climb,208761,-0.040636238,-0.77273357,-0.6334284,-0.03557249,-0.76811594,-0.6393219,0.00040531933223952876",
+20261209,7,C,network:56,,Gap,emitted reach stops outside its rendered ocean,0
+20261209,7,C,lake:30094,lake:120164,Gap,converted lakebed crossing,0.13150686
+20261209,7,C,lake:117154,lake:148010,Gap,converted lakebed crossing,8.539546E-05
+20261209,7,C,lake:120274,lake:119065,Gap,converted lakebed crossing,0.05612834
+20261209,7,C,lake:128481,,Unresolved,FlatRequiringRouting,0
+20261209,7,C,lake:140915,,Unresolved,FlatRequiringRouting,0
+20261209,7,C,lake:145691,lake:36265,Gap,converted lakebed crossing,6.225054E-05
+20261209,7,C,corridor:89293,,Gap,emitted reach stops outside its rendered ocean,0
+20261209,7,C,corridor:125642,,Gap,emitted reach stops outside its rendered ocean,0
+20261209,7,C,corridor:144476,,Gap,emitted reach stops outside its rendered ocean,0
+20261209,7,C,,,issue,"climb,208761,-0.040636238,-0.77273357,-0.6334284,-0.03557249,-0.76811594,-0.6393219,0.00040531933223952876",

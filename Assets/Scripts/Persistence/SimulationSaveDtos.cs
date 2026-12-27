@@ -5,7 +5,7 @@ using UnityEngine;
 [Serializable]
 public class SimulationSaveFile
 {
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 4;
 
     public int schemaVersion = CurrentSchemaVersion;
     public string applicationVersion;
@@ -14,9 +14,20 @@ public class SimulationSaveFile
     public SimulationClockSnapshot clock;
     public SunSkySnapshot sun;
     public PlanetGeneratorSnapshot planetGenerator;
+    public PlanetGridMetadata grid;
     public PlanetResourceMapSnapshot resourceMap;
     public ReplicatorPopulationSnapshot population;
     public SimulationSaveDiagnostics diagnostics;
+}
+
+[Serializable]
+public class PlanetGridMetadata
+{
+    public PlanetGridType gridType = PlanetGridType.LegacyCubeSphere;
+    public int cubeSphereResolution;
+    public int geodesicSubdivisionLevel;
+    public int gridTopologyVersion = 1;
+    public string gridTopologyHash;
 }
 
 [Serializable]
@@ -47,6 +58,9 @@ public class SunSkySnapshot
     public float seasonalPhaseOffset;
     public bool northernSummerAtPhaseZero;
     public float accumulatedOrbitAngle;
+    // Older snapshots only contain the float angle. A precise offset requires the paired clock.
+    public bool preciseOrbitOffsetAvailable;
+    public double preciseOrbitOffsetDegrees;
     public bool skyboxSnapshotAvailable;
     public float skyboxRotation;
     public SerializableColor sunColor;
@@ -60,6 +74,12 @@ public class PlanetGeneratorSnapshot
     public int resolution;
     public float radius;
     public float seaLevel;
+    public int masterSeed;
+    public int generationVersion;
+    public bool usePlanetSeedForTerrain;
+    public int customTerrainSeed;
+    public bool usePlanetSeedForVisuals;
+    public int customVisualSeed;
 }
 
 [Serializable]
@@ -193,6 +213,8 @@ public class ReplicatorSnapshot
     public float optimalTempMin;
     public float optimalTempMax;
     public float lethalTempMargin;
+    public float coldTemperatureExposureSeconds;
+    public float heatTemperatureExposureSeconds;
     public float starveCo2Seconds;
     public float starveH2sSeconds;
     public float starveH2Seconds;
@@ -210,6 +232,10 @@ public class ReplicatorSnapshot
     public float nextSenseTime;
     public float movementSeed;
     public float size;
+    public ReplicatorVisualState visualGrowth;
+    public GeodesicMovementSnapshot geodesicMovement;
+    public bool hasGeodesicHabitat;
+    public int geodesicCellIndex;
     public SerializableColor color;
     public int currentOceanLayerIndex;
     public int preferredOceanLayerIndex;

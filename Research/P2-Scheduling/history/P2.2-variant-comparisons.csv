@@ -1,0 +1,61 @@
+case,left,right,scientific_trace_exact,final_state_exact,first_phase,first_step
+grouping,A-g1,A-g2,False,True,step-input,2
+grouping,A-g1,A-g5,False,True,step-input,2
+grouping,A-g1,A-g10,False,True,step-input,2
+grouping,A-g1,A-g20,False,False,step-input,2
+grouping,A-g1,A-g50,False,False,step-input,2
+grouping,A-g1,A-g100,False,False,step-input,2
+replay,A-g100,A-replay100,True,True,,
+grouping,B-g1,B-g2,True,True,,
+grouping,B-g1,B-g5,True,True,,
+grouping,B-g1,B-g10,True,True,,
+grouping,B-g1,B-g20,False,False,resource-tick,150
+grouping,B-g1,B-g50,False,False,thermal-midpoint,60
+grouping,B-g1,B-g100,False,False,thermal-midpoint,60
+replay,B-g100,B-replay100,True,True,,
+grouping,CR-g1,CR-g2,False,True,step-input,2
+grouping,CR-g1,CR-g5,False,True,step-input,2
+grouping,CR-g1,CR-g10,False,True,step-input,2
+grouping,CR-g1,CR-g20,False,True,step-input,2
+grouping,CR-g1,CR-g50,False,True,step-input,2
+grouping,CR-g1,CR-g100,False,True,step-input,2
+replay,CR-g100,CR-replay100,True,True,,
+grouping,CT-g1,CT-g2,False,True,step-input,2
+grouping,CT-g1,CT-g5,False,True,step-input,2
+grouping,CT-g1,CT-g10,False,True,step-input,2
+grouping,CT-g1,CT-g20,False,True,step-input,2
+grouping,CT-g1,CT-g50,False,True,step-input,2
+grouping,CT-g1,CT-g100,False,True,step-input,2
+replay,CT-g100,CT-replay100,True,True,,
+grouping,DR-g1,DR-g2,True,True,,
+grouping,DR-g1,DR-g5,True,True,,
+grouping,DR-g1,DR-g10,True,True,,
+grouping,DR-g1,DR-g20,True,True,,
+grouping,DR-g1,DR-g50,True,True,,
+grouping,DR-g1,DR-g100,True,True,,
+replay,DR-g100,DR-replay100,True,True,,
+grouping,DT-g1,DT-g2,True,True,,
+grouping,DT-g1,DT-g5,True,True,,
+grouping,DT-g1,DT-g10,True,True,,
+grouping,DT-g1,DT-g20,True,True,,
+grouping,DT-g1,DT-g50,True,True,,
+grouping,DT-g1,DT-g100,True,True,,
+replay,DT-g100,DT-replay100,True,True,,
+off-boundary dawn,A-offset-dawn1,A-offset-dawn100,False,False,step-input,2
+off-boundary dawn,DR-offset-dawn1,DR-offset-dawn100,True,True,,
+off-boundary dawn,DT-offset-dawn1,DT-offset-dawn100,True,True,,
+reference order,A-g1,A-manual,False,True,resource-tick,300
+reference order with exchange,A-climate-dusk1,A-climate-manual,False,False,resource-tick,300
+environment order,CR-g1,CT-g1,False,True,resource-tick,300
+combined order,DR-g1,DT-g1,False,True,resource-tick,300
+order with exchange,DR-offset-dawn100,DT-offset-dawn100,False,False,resource-tick,300
+resource-first with exchange,A-climate-dusk1,DR-climate-dusk100,False,True,step-input,1
+thermal-first with exchange,A-climate-manual,DT-climate-dusk100,False,True,step-input,1
+pause and speed switch,DR-offset-dawn100,DR-offset-dawn-switch,True,True,,
+sun renderer,DR-offset-dawn100,DR-offset-dawn-visible,True,True,,
+sun controller stopped,DR-offset-dawn100,DR-offset-dawn-visuals-stopped,True,True,,
+different timestep,DR-g1,DR-h60,False,False,step-input,1
+solar-only effect,A-g100,B-g100,False,True,step-input,1
+step-only effect,A-g100,CR-g100,False,False,step-input,61
+dawn crossing,CR-dawn-crossing1,CR-dawn-crossing100,False,False,step-input,6
+dawn crossing,DR-dawn-crossing1,DR-dawn-crossing100,True,True,,

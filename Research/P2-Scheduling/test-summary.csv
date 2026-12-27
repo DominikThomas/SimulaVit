@@ -1,0 +1,8 @@
+suite,status,total,passed,failed,skipped,explicitNotSelected
+null-initial,passed,1,1,0,0,0
+null-age-screen,passed,3,3,0,0,0
+null-matrix,passed,2,2,0,0,0
+null-final-demand,passed,1,1,0,0,0
+player,passed,6,6,0,0,0
+editmode,passed,952,938,0,9,5
+playmode,passed,160,115,0,12,33
