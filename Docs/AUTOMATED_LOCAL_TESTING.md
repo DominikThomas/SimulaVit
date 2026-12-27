@@ -47,6 +47,10 @@ Both entries remain explicit and produce one capture with zero pairs. For intera
 
 Use the unfiltered `EditMode` and `PlayMode` commands for ordinary regression. Explicit cases remain listed in NUnit XML as unselected. The [final verification report](GEODESIC_PERFORMANCE_INTEGRATION_READINESS.md) records the current full-suite results and expected river failure signature.
 
+## Geodesic scheduler activation
+
+Run `./Research/P2-Scheduling/reproduce.ps1 -Stage ActivationNull` and `-Stage ActivationPlayer` for the default startup and rollback smoke. The tests cover the supported owner and legacy clock/solar restore paths. Run each context separately. [Commands and evidence](../Research/P2-Scheduling/README.md)
+
 ## Comparable work
 
 The normal scheduler changes both authoritative delta and the simulated time separating environmental updates when frame timing changes. Headless mode selects the ordinary step cap as an explicit timestep. `ReplicatorManager.Update` invokes the production pipeline once each Unity frame, with the selected multiplier's steps in the same order. Unity continues running its regular component updates. Resource transport and surface temperature use their usual absolute-clock cursors, tick intervals and backlog rules. The production pipeline owns founder scheduling, movement accumulators and biology ordering. The recorder measures elapsed wall time independently of these steps.

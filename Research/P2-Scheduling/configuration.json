@@ -1,0 +1,99 @@
+{
+  "branch": "codex/implement-geodesic-planet-prototype-mode",
+  "revision": "e9b706e5d38689d4d154d4a66c31321688588599",
+  "unity": "6000.3.29f1 (96d2fe17529c)",
+  "seed": 283,
+  "production_default": "LegacyFrame",
+  "candidate": "FixedDemand",
+  "requested_budget_ms": 8,
+  "step_max": 100,
+  "source_receipts": {
+    "Assets/Scripts/Biology/Replicators/GeodesicBiologyRuntime.FounderEmergence.cs": {
+      "before": "bce10bca699e6ca1e697268c4f0abcebc6674d71056d8f689c0d93272501ba8c",
+      "after": "793668ae3bc222199dc4725ccc11bbce85f2e89f06612853f9d35fa3e6404c1d"
+    },
+    "Assets/Scripts/Biology/Replicators/GeodesicBiologyRuntime.Locomotion.cs": {
+      "before": "c81cde2f526f3f740bf368ff688de0650f398c36e4d2b3ad251c656cfc48fd38",
+      "after": "1b51bddbc1d12d85af2338929695f8fb384e992b7653d57ad13e569abe2b4683"
+    },
+    "Assets/Scripts/Biology/Replicators/GeodesicBiologyRuntime.Methanogenesis.cs": {
+      "before": "e3cacdf14aa01995f41dbab7c60d267b95d9750029ac501b4f090d4204f5421f",
+      "after": "3ee1faa40cbf93d19de9b702a84b4ed9595eced914b8c986a043603f8594e511"
+    },
+    "Assets/Scripts/Biology/Replicators/GeodesicBiologyRuntime.Methanotrophy.cs": {
+      "before": "93094c4bca2f33f3f7087e8f18e72a8d25525e511bc3c96dd45ed8ab667de011",
+      "after": "c675fbaf0cf67448a77737c5ca5ac0f7e12408f26eacc753ba312e667549956a"
+    },
+    "Assets/Scripts/Biology/Replicators/GeodesicBiologyRuntime.Photosynthesis.cs": {
+      "before": "27e62b97ebaef7f4d3b54c5dd1ee96d2c22df4b2684d10ec3a48f0363b3ae2e3",
+      "after": "c40bf4568df53e765b19f5b6bedd3f221e0f04780e5e7fabd02cef982644952c"
+    },
+    "Assets/Scripts/Biology/Replicators/GeodesicBiologyRuntime.Predation.cs": {
+      "before": "f44f130f6df16a3aabece358e53ab7d8c9526c21e9d31897fb084b08e6af809e",
+      "after": "90e89e5f1bf931f48b52698f532e0bd46db0b8f1fa8b2a0e546df299cc4732ca"
+    },
+    "Assets/Scripts/Biology/Replicators/GeodesicBiologyRuntime.Saprotrophy.cs": {
+      "before": "02f3b35fde20d51c843052f3f7685e035191d94a02c030d016df8821d04c6307",
+      "after": "b66bcd394d1b9ef7962feeec904522a3b28e9f627488affbc0234a45895ddbb1"
+    },
+    "Assets/Scripts/Biology/Replicators/GeodesicBiologyRuntime.cs": {
+      "before": "fbf245acb2eedd6fb51e6c91a875b5e0751bc69ba2e0c1ef38ce156ff1317f84",
+      "after": "77e311e66228fa087610ee2a0ea7e939919cd33ceb0e128157648115676fdabe"
+    },
+    "Assets/Scripts/Biology/Replicators/ReplicatorManager.cs": {
+      "before": "18c59880c000c2ff895b19faac6005b45931405bbbe7909723d4ccbaf310223a",
+      "after": "d3d4709b15d9ed07763d1eb5b63baf041b3e7555a5adbe6b7431af05393ef268"
+    },
+    "Assets/Scripts/Biology/Replicators/ReplicatorPopulationState.cs": {
+      "before": "3ea90c5a84fc8b52e395af25687f6267d4314a441e1730c17229a215f05ad49b",
+      "after": "3f3799b90a3f9441817461d4364891173d5372f46a3b35252b9ef582738d8047"
+    },
+    "Assets/Scripts/Core/Simulation/GeodesicStepPublication.cs": {
+      "before": "2423667e7387219f0e3330979f2cc298312affeda4f11974c2b602d965d41cb4",
+      "after": "ce1168758106b6d71c56c8c99f6565eab7ab43c9f5e23ca25ccad276bfd41dc7"
+    },
+    "Assets/Scripts/Core/Simulation/ReplicatorSimulationPipeline.cs": {
+      "before": "0a1005986fe68ac45d4ea5cce1d0d41788887c011220368b3a5a1055f2291ba7",
+      "after": "e7262ca431315e8804a245e897e5f7f5f71bccea773ecf5a46eee36fdaad1bdc"
+    },
+    "Assets/Scripts/Core/Time/SunSkyRotator.cs": {
+      "before": "7fb7e290bb3fc24fade4faf34dd2e59d9150010e80b3acf19e5b988b79a061ef",
+      "after": "08423aad3d6e69c49289cd6d2c5169d09d11f54475df8fcae8e252d089ca5150"
+    },
+    "Assets/Scripts/Persistence/SimulationSaveDtos.cs": {
+      "before": "da5c17e524d452a0f73be238c85b3dc74cc1c7e2d6f98ef740a45c4dab9d0c9a",
+      "after": "dc4f86a78b1ce106de813f51663f5cf06377f7a67b9ab322d67b6a365c5011e6"
+    },
+    "Assets/Tests/PlayMode/GeodesicClockIntegrationTests.cs": {
+      "before": null,
+      "after": "1a4d817484052ea32c4c01d75b7b8bc984e87031e7036b234709d349c53e520e"
+    },
+    "Assets/Tests/PlayMode/GeodesicClockIntegrationTests.cs.meta": {
+      "before": null,
+      "after": "dd568384d7bb2590fef56cc13742ebdcc94de7e60ea2156cc1ff3234ba6cea56"
+    },
+    "Assets/Tests/PlayMode/GeodesicStepSchedulingTests.cs": {
+      "before": "6970bfd88fc00293c857341ab5903bbe816e96d6f70e6400123768d493396030",
+      "after": "8d88432a5d941476584935b049a5c78979be4efab66fe7fed4c657c3d5f4b72f"
+    },
+    "Docs/GEODESIC_CLOCK_ACTIVATION_PROMPT.md": {
+      "before": null,
+      "after": "3cdd705d18ec0eebf0116e777ec3933a120001b97baf997255525585d339d780"
+    },
+    "Docs/GEODESIC_PERFORMANCE_ROADMAP.md": {
+      "before": "d8bdeecc41613cb2b24d10446c550f003d1898b1c3b0a45baab2a2eebaba4ab8",
+      "after": "d8d021630d742b610eeb5b23fae83c8198d98edac8a3267e48fbd889b8b5325d"
+    },
+    "Docs/GEODESIC_SIMULATION_SCHEDULING.md": {
+      "before": "0b958cbe1f063e37e18089a09fc1b3397c575eea559b76775b4233b6799079e3",
+      "after": "cd339bb3defa93ed14026fef229919599373b2e68728f008b3d017b00cc11b49"
+    },
+    "Docs/PROJECT_STATUS_AND_NEXT_STEPS.md": {
+      "before": "d30a2477fa71067f33e397d2c5a2057d545697568579e2efe09fddea52ab3b34",
+      "after": "ca3adae7a0ed19440e215986598adba3c474f170cc96ab0ae528dfb5f139060d"
+    }
+  },
+  "patch": "73e0c004dfca03f4959da89aa4714f8d1a3aa30318ff220a0c5bcd9f0331a017",
+  "startup_files": 12,
+  "startup_files_equal": true
+}

@@ -481,12 +481,12 @@ public sealed partial class GeodesicStepSchedulingTests
         cameraFrames++;
     }
 
-    private IEnumerator StartWorld(GeodesicThermalModel model, GeodesicSchedulingMode mode, bool mixed,
-        int subdivision, PlanetGridType gridType = PlanetGridType.GeodesicIcosphere)
+    private IEnumerator StartWorld(GeodesicThermalModel model, GeodesicSchedulingMode? mode, bool mixed,
+        int subdivision, PlanetGridType gridType = PlanetGridType.GeodesicIcosphere, bool useBenchmarkStep = true)
     {
         UnityEngine.Random.InitState(283);
         DiagnosticId.SetValue(null, 0L);
-        manager.SelectGeodesicScheduling(mode);
+        if (mode.HasValue) manager.SelectGeodesicScheduling(mode.Value);
         planet.geodesicRenderSubdivisionLevel = subdivision;
         planet.geodesicColliderSubdivisionLevel = subdivision;
         planet.geodesicOceanRenderSubdivisionLevel = subdivision;
@@ -540,14 +540,14 @@ public sealed partial class GeodesicStepSchedulingTests
         }
         Assert.That(manager.SimulationStepCount, Is.Zero);
         Assert.That(manager.hydrogenToFermentationMutationChance, Is.EqualTo(.02f));
-        clock.UseBenchmarkFixedStep = true;
+        clock.UseBenchmarkFixedStep = useBenchmarkStep;
         biology = Read<GeodesicBiologyRuntime>(manager, "geodesicBiology");
         packed = Read<ReplicatorPopulationState>(manager, "populationState");
         agents = Read<List<Replicator>>(manager, "agents");
         if (gridType == PlanetGridType.GeodesicIcosphere)
         {
             Assert.That(manager.IsInitializedForSimulation && thermal.ActiveThermalModel == model, Is.True);
-            Assert.That(clock.OwnsGeodesicEnvironment, Is.EqualTo(mode != GeodesicSchedulingMode.LegacyFrame));
+            Assert.That(clock.OwnsGeodesicEnvironment, Is.EqualTo(manager.GeodesicScheduling != GeodesicSchedulingMode.LegacyFrame));
             if (mixed)
                 Assert.That(agents.Count(a => a.metabolism == MetabolismType.Photosynthesis), Is.EqualTo(4), "Production startup founder selection");
         }

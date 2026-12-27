@@ -13,3 +13,7 @@ The [migration roadmap](../Docs/GEODESIC_MIGRATION_ROADMAP.md) records the curre
 Historical manifests identify the source and scene used for each native capture. The archived timings describe those runs. Use the same profile and campaign arguments for replay. The closeout used a focused 46-test EditMode run. [Test evidence](verification.json)
 
 Full Unity logs, NUnit XML, per-job meshes and audits, raw screenshot sets, profile hash checks and incomplete attempts remain local under the ignored `work/` directory. Links to those files in the reports are local references. The retained tables and image comparisons are available from a fresh checkout. Unity project caches, builds, recovery scenes, user settings and original ZIPs are outside the evidence archive.
+
+## Geodesic scheduling
+
+The [P2 scheduling archive](P2-Scheduling/README.md) preserves the decision and reproduction evidence through default activation, including the native rollback smoke.

@@ -1,0 +1,404 @@
+{
+  "approximate": {
+    "initial_exact": true,
+    "differing_rows": 35,
+    "first_rows": [
+      [
+        252,
+        {
+          "hash": [
+            "83A862570B1573C4AD2A5689FB2990A3980E7EBB53FED21A0B9197AB07398BB2",
+            "17EDCEC0F9CE022D487EC21CA303502FD696282F7E1495B00E0E7CF20EFB7831"
+          ]
+        }
+      ],
+      [
+        253,
+        {
+          "hash": [
+            "B07E7858FC809858FEA8C960F5ECC7111B76009F94934EE26193F154B6FF4189",
+            "E7DB54E56545D8B50D5FFA776B1BA50CDE06FAF46C976211F00C515ADA8BF6B2"
+          ]
+        }
+      ],
+      [
+        254,
+        {
+          "hash": [
+            "7BC94834DFED81869BE9CFE31921598EA2A92FC3EE6A1754ED28B6ADCE2D492E",
+            "64FAA07D851E696417E8B6C43316C1B3FBC60536B22DC4C56A3B979FAB31BA5D"
+          ]
+        }
+      ],
+      [
+        255,
+        {
+          "hash": [
+            "B349136FA504D8C85D64E42FEFFD38BC61F70FF42A7CB4B5FF500B1E28A3B6A4",
+            "B0E6A2B0B1F2B3D43CE8D9001AF296D08CA00FA5DDA0362FF107C28D56C4A6E4"
+          ]
+        }
+      ],
+      [
+        256,
+        {
+          "hash": [
+            "F7B9F05AA2D4CDBCE413E13023745760649357BBA17953DBA811D99658C58984",
+            "4E4D4AD6731094C18EE9DA0421376E5E3903BEC42AD5BB8DE69EB4F61123DC08"
+          ]
+        }
+      ],
+      [
+        257,
+        {
+          "hash": [
+            "128B6ED8FDD02EC5181401DAC6F3F45B7C5C01C2FD3DC338A5F732ABED8641CF",
+            "79FA422F86D35C84F3A66849879565FD5A1EEC2CEAA196942B3FD125C1FF9395"
+          ]
+        }
+      ],
+      [
+        258,
+        {
+          "hash": [
+            "6DB51BA3F9033BCBAA3C8BE8D610A74F736CC024BE8BE087494C1435977F74FF",
+            "C9E54E6B62F3A841F5559519BD6E7BFE2FE18F77CE9E592517460245057679ED"
+          ]
+        }
+      ],
+      [
+        259,
+        {
+          "hash": [
+            "76215CB1B6FA74FC89ABBEF33FB97D8D1EBE244650E1E3E7A310EF0245F90A04",
+            "5127154BB2A8A8ED9A7E474BF2A9FCF47CCA491C0E82F1F23B8BCD6C27846E64"
+          ]
+        }
+      ],
+      [
+        260,
+        {
+          "hash": [
+            "D1822A7ECC6957F42085EABA1280B58E73AB168D9D7143C3B63A5857CF611B1E",
+            "B9FF54D81865A74CDFF6F18C77E5E48E8363E819AA9D1EBB3B4FFB1453A18A6B"
+          ]
+        }
+      ],
+      [
+        261,
+        {
+          "hash": [
+            "17A2BEBB836A8FB51FDA0D3557D9C6EAEF88A1B5B2523BDBFBC920605DBC6E5D",
+            "B57B3D04919F8605161342E908C597D96C38668F2B5F41124C04C1EF711BCCAD"
+          ]
+        }
+      ],
+      [
+        262,
+        {
+          "hash": [
+            "C7515B339B4FE6A6069B55202973AD440FF04DD9733213634B0BA1232FEF70D0",
+            "D0BCB8592BBAF3A65BBEE516349DA650D5B2A247C87E3F876C2CA97567CF4C31"
+          ]
+        }
+      ],
+      [
+        263,
+        {
+          "hash": [
+            "534D07B3A2DD3656F05C890C1CF442954511CD99C5C51E4A3EFDB011A31708E8",
+            "097A9E64296A31C436282DBE1AFABCEDF0B6CC60AEF0E75BA4549A73A7212EC6"
+          ]
+        }
+      ]
+    ],
+    "differing_discrete_rows": 0,
+    "final_hash_exact": true,
+    "operands": [
+      {
+        "step": 250,
+        "remaining": {},
+        "slots": [],
+        "left_slot_count": 29,
+        "right_slot_count": 29
+      },
+      {
+        "step": 251,
+        "remaining": {},
+        "slots": [],
+        "left_slot_count": 29,
+        "right_slot_count": 29
+      },
+      {
+        "step": 252,
+        "remaining": {},
+        "slots": [
+          {
+            "slot": 11,
+            "heat_exposure": [
+              "3EC3FBE5",
+              "3EC3FBE6"
+            ]
+          }
+        ],
+        "left_slot_count": 29,
+        "right_slot_count": 29
+      },
+      {
+        "step": 253,
+        "remaining": {},
+        "slots": [
+          {
+            "slot": 11,
+            "heat_exposure": [
+              "3ED48D60",
+              "3ED48D62"
+            ]
+          }
+        ],
+        "left_slot_count": 29,
+        "right_slot_count": 29
+      },
+      {
+        "step": 254,
+        "remaining": {},
+        "slots": [
+          {
+            "slot": 11,
+            "heat_exposure": [
+              "3EE51EDB",
+              "3EE51EDE"
+            ]
+          }
+        ],
+        "left_slot_count": 29,
+        "right_slot_count": 29
+      }
+    ]
+  },
+  "implicit": {
+    "initial_exact": true,
+    "differing_rows": 443,
+    "first_rows": [
+      [
+        158,
+        {
+          "hash": [
+            "660269C0D79163A64003FAC6BC084EBD511724BE1DB5333BBE0FDD5581EDBE05",
+            "BAF03988D5FD0B175ED4E91FE2685AE837489A00A782454C5C62D9482F164E4F"
+          ]
+        }
+      ],
+      [
+        159,
+        {
+          "hash": [
+            "0E61EB6C9E45AAC148BF8BDBC70640C46C8BA638132FA6CDEB6D7E6D9A60336C",
+            "602658951816D76859DA73A42F1808414059C2D989E968FEDFC6CA5E78CDF434"
+          ]
+        }
+      ],
+      [
+        160,
+        {
+          "hash": [
+            "F52EE0A0F5D9D85BA502966171AAF0ACEF48714915E61F39B40C1E53D1BCD297",
+            "B42F4936A2073658211DDF5CC0869112FD4A252E4AC9788FF21FA3172C0E9C5E"
+          ]
+        }
+      ],
+      [
+        161,
+        {
+          "hash": [
+            "876BC4CD721AABB826F7B0EECFD8B08A33483E4D38B47E59254A510DA5CD42B6",
+            "A2A3E3764A7DA8DB254B74C9C95840582232DA1884CA5B81C89249378C67D860"
+          ]
+        }
+      ],
+      [
+        162,
+        {
+          "hash": [
+            "B20419398B32A19F020BC41E6D0649E5C54491231AA78928405B61E8D39A7400",
+            "72CE6B0C29EAD14F47D41A0C739B699ADE4A91077A46981C45DE7D8E34852B58"
+          ]
+        }
+      ],
+      [
+        163,
+        {
+          "hash": [
+            "7279076B3DFF6DB1D19B32151753203D6B51339F009DD26B1C72AB3927CBD853",
+            "85EE7C6BA5D01A4BE3D743446B921E5D7342DEEE53C29EB4DAEF42EE9BDA0E29"
+          ]
+        }
+      ],
+      [
+        164,
+        {
+          "hash": [
+            "0616914063F5B890AA74EB8AA9D99F79392BCFB5271F9DA485D72A9E5B3E50C2",
+            "0CE1B231B7B6BC4A8DEB424BF633EB958C24EA7128D99185298CF09EBC60C6D9"
+          ]
+        }
+      ],
+      [
+        165,
+        {
+          "hash": [
+            "C27CCC1C905FAA4842CF57C72534FCDDF6898C493DF47A806FFBAB95BB75C0F1",
+            "CC3999F6C019DE5296D6F303D938E8043136A5044D1D2D3775E3FD49217BD393"
+          ]
+        }
+      ],
+      [
+        166,
+        {
+          "hash": [
+            "A3E690DCF1BFF169861F51ED91F15028004CA39B7CE2F13C17176CC55C5479B0",
+            "16C6A6A2438C73B63B42EBC8B6C6A0E4B71EA24AA9B0EAEBADC272934C0240C3"
+          ]
+        }
+      ],
+      [
+        167,
+        {
+          "hash": [
+            "67EAA91FF1846775C7273E51838BE30F8372B20D2C442CEC6307BF8D5D806448",
+            "149E432672743479A7D4DEBA6E6875A99C0D2DAB80186AB29AF76E9D29B2BBB8"
+          ]
+        }
+      ],
+      [
+        168,
+        {
+          "hash": [
+            "BBDDA7881B66CBE6578DFB12926EDFFA8E556CB9A89DD362C8B83E4DFA87EBAE",
+            "DB62F4514D8B85CC07DA50DFC412812F1A787E5F1041E83446663A90188C5F96"
+          ]
+        }
+      ],
+      [
+        169,
+        {
+          "hash": [
+            "4FCCEE22AB587E15C7CA88DAD7FEBF744451BB3B00A2B8422972D54DA974316E",
+            "C96B5F7B6BFA7FA14C2D207AFE8B6FEBADE445BC99636775F5199E5A60DB8536"
+          ]
+        }
+      ]
+    ],
+    "differing_discrete_rows": 0,
+    "final_hash_exact": false,
+    "operands": [
+      {
+        "step": 156,
+        "remaining": {},
+        "slots": [],
+        "left_slot_count": 12,
+        "right_slot_count": 12
+      },
+      {
+        "step": 157,
+        "remaining": {},
+        "slots": [],
+        "left_slot_count": 12,
+        "right_slot_count": 12
+      },
+      {
+        "step": 158,
+        "remaining": {},
+        "slots": [
+          {
+            "slot": 8,
+            "temperature": [
+              "438FC093",
+              "438FC094"
+            ],
+            "desired": [
+              "3FD8C61486318520",
+              "3FD8C617063185C0"
+            ],
+            "actual": [
+              "3FD8C613E94A4777",
+              "3FD8C615794A480D"
+            ],
+            "energy": [
+              "42001C45",
+              "42001C46"
+            ],
+            "store": [
+              "3D234FA8",
+              "3D234FA9"
+            ]
+          }
+        ],
+        "left_slot_count": 12,
+        "right_slot_count": 12
+      },
+      {
+        "step": 159,
+        "remaining": {},
+        "slots": [
+          {
+            "slot": 8,
+            "temperature": [
+              "438FC093",
+              "438FC094"
+            ],
+            "desired": [
+              "3FD8C61486318520",
+              "3FD8C617063185C0"
+            ],
+            "actual": [
+              "3FD8C613E94A4777",
+              "3FD8C615794A480D"
+            ],
+            "energy": [
+              "42001BE3",
+              "42001BE4"
+            ],
+            "store": [
+              "3D234FA8",
+              "3D234FA9"
+            ]
+          }
+        ],
+        "left_slot_count": 12,
+        "right_slot_count": 12
+      },
+      {
+        "step": 160,
+        "remaining": {},
+        "slots": [
+          {
+            "slot": 8,
+            "temperature": [
+              "438FC093",
+              "438FC094"
+            ],
+            "desired": [
+              "3FD8C61486318520",
+              "3FD8C617063185C0"
+            ],
+            "actual": [
+              "3FD8C613E94A4777",
+              "3FD8C615794A480D"
+            ],
+            "energy": [
+              "42001B81",
+              "42001B82"
+            ],
+            "store": [
+              "3D234FA8",
+              "3D234FA9"
+            ]
+          }
+        ],
+        "left_slot_count": 12,
+        "right_slot_count": 12
+      }
+    ]
+  }
+}

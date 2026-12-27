@@ -1,0 +1,89 @@
+{
+  "approved_default": "FixedDemand",
+  "branch": "codex/implement-geodesic-planet-prototype-mode",
+  "baseline_revision": "e9b706e5d38689d4d154d4a66c31321688588599",
+  "unity": "6000.3.29f1 (96d2fe17529c)",
+  "tested_step_seconds": 0.03333333507180214,
+  "step_block_target_ms": 8,
+  "maximum_steps_per_frame": 100,
+  "retained_choices": [
+    "LegacyFrame",
+    "AuthoritativeStep"
+  ],
+  "startup_files": {
+    "count": 12,
+    "all_sha256_match": true,
+    "matches_p25_receipts": true,
+    "sorted_digest_set_sha256": "abab9038f8396f9871e5f823cd021b8f506e6337ffeff30ae26d666dd1bdd7bf"
+  },
+  "null_editor": {
+    "total": 3,
+    "passed": 3,
+    "failed": 0,
+    "skipped": 0,
+    "explicitNotSelected": 0,
+    "default": {
+      "mode": "FixedDemand",
+      "h_float_text": "0.0333333351",
+      "steps": 300,
+      "resource_ticks": 2,
+      "thermal_ticks": 5,
+      "precise_solar_restore": true
+    },
+    "rollback": {
+      "mode": "LegacyFrame",
+      "steps": 14640,
+      "resource_ticks": 1,
+      "thermal_ticks": 2,
+      "graphics": "Null",
+      "camera_frames": 0
+    }
+  },
+  "windows_player": {
+    "total": 3,
+    "passed": 3,
+    "failed": 0,
+    "skipped": 0,
+    "explicitNotSelected": 0,
+    "default": {
+      "mode": "FixedDemand",
+      "h_float_text": "0.0333333351",
+      "steps": 301,
+      "resource_ticks": 2,
+      "thermal_ticks": 5,
+      "precise_solar_restore": true
+    },
+    "rollback": {
+      "mode": "LegacyFrame",
+      "steps": 2600,
+      "resource_ticks": 1,
+      "thermal_ticks": 2,
+      "graphics": "Direct3D11",
+      "camera_frames": 403
+    }
+  },
+  "ordinary_play_mode": {
+    "total": 161,
+    "passed": 116,
+    "failed": 0,
+    "skipped": 12,
+    "explicitNotSelected": 33,
+    "default": {
+      "mode": "FixedDemand",
+      "h_float_text": "0.0333333351",
+      "steps": 300,
+      "resource_ticks": 2,
+      "thermal_ticks": 5,
+      "precise_solar_restore": true
+    },
+    "rollback": {
+      "mode": "LegacyFrame",
+      "steps": 12860,
+      "resource_ticks": 1,
+      "thermal_ticks": 2,
+      "graphics": "Direct3D11",
+      "camera_frames": 0
+    }
+  },
+  "integration_revision": "c69bc99f51fde7dba60332834f09dd37b9c174a3"
+}

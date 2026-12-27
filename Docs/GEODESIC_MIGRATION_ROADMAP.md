@@ -6,7 +6,7 @@ B4 was updated for B2.5 on **2026-11-24** and B5 for the B2.6 source implementat
 
 ## Current sequence
 
-The independent **P2.0 performance audit** is the next research task after hydrology closeout. Development priorities are Unity acceptance of the existing methanogenesis implementation and continued restoration of pre-geodesic biogeochemical evolution. The historical phase sequences below retain their original scope. [Project status](PROJECT_STATUS_AND_NEXT_STEPS.md) · [Performance roadmap](GEODESIC_PERFORMANCE_ROADMAP.md)
+The scheduling work that followed the P2.0 audit is closed. `FixedDemand` is the approved geodesic default. The next development priority is native Unity acceptance of the existing methanogenesis implementation, followed by continued restoration of pre-geodesic biogeochemical evolution. The historical phase sequences below retain their original scope. [Project status](PROJECT_STATUS_AND_NEXT_STEPS.md) · [Performance roadmap](GEODESIC_PERFORMANCE_ROADMAP.md)
 
 H3.1's presentation corrections are accepted. H4.1 completed with Recommendation A, retain the native generator. The interpolation and refinement arms remain Editor research controls. The deferred hydrology work covers shore and bed contacts, fitted grade, uncovered active flow components and basin spill sensitivity. Hydrology-aware terrain generation remains an open research direction. Static lithospheric plate modeling is an optional future concept. [H3.1 continuity](RIVER_PRESENTATION_CONTINUITY_H3_1.md) · [H4.1 report](HYDROLOGY_MULTIRESOLUTION_REPORT_H4_1.md)
 

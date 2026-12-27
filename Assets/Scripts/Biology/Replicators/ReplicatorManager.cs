@@ -752,7 +752,7 @@ public class ReplicatorManager : MonoBehaviour
     private GeodesicFounderSpawnSchedule geodesicFounderSpawnSchedule;
     private bool isInitialized;
     private GeodesicBiologyRuntime geodesicBiology;
-    private GeodesicSchedulingMode geodesicSchedulingMode;
+    private GeodesicSchedulingMode geodesicSchedulingMode = GeodesicSchedulingMode.FixedDemand;
     internal GeodesicSchedulingMode GeodesicScheduling => geodesicSchedulingMode;
     internal bool UsesFixedGeodesicClock => geodesicSchedulingMode == GeodesicSchedulingMode.FixedDemand
         && planetGenerator != null && planetGenerator.CurrentGridType == PlanetGridType.GeodesicIcosphere;

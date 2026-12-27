@@ -2,11 +2,21 @@
 
 The [Geodesic migration roadmap](GEODESIC_MIGRATION_ROADMAP.md) tracks migration milestones. The [Geodesic performance roadmap](GEODESIC_PERFORMANCE_ROADMAP.md) tracks optimization baselines and acceptance.
 
-## Current checkpoint · Hydrology closeout
+## Current checkpoint · Geodesic scheduling closed
+
+P2.1 demonstrated that changing the number of fixed-h biology steps in a render frame changes the inputs and state organisms experience. P2.2 selected combined step-time sunlight and authoritative environment publication, with resources before thermal on ties. P2.3 integrates that selection as an internal geodesic startup option. The Null Editor and rendered Windows Player each passed exact fixed-step grouping checks. P2.4 matched the archived Null Editor scientific traces with a demand-paced 1/30 s step and reproduced the long-age movement and solar failures. The project requires exact replay within a supported execution context at identical scientific inputs. Cross-context exact comparison remains a diagnostic for analyzing first divergent operands. [Scheduling contract](GEODESIC_SIMULATION_SCHEDULING.md)
+
+The approved `FixedDemand` policy is the default for newly initialized geodesic worlds. It uses demand-paced 1/30 s steps, an 8 ms step-block target, a 100-step count guard, double passive deadlines and reduced physical solar phase. Both native contexts passed exact same-context replay. The documented cross-context rounding, indivisible-step latency, legacy float solar quantization and long-run ordinal limit are accepted operating limitations. Activation, owner restoration and legacy rollback passed in the Null-device Editor and rendered Windows Player. All 12 startup files retained their original hashes. [P2.5 report](../Research/P2-Scheduling/P2.5-REPORT.md) · [Activation receipt](../Research/P2-Scheduling/activation.json)
+
+For an internal rollback, return to the menu and select `GeodesicSchedulingMode.LegacyFrame` through `SelectGeodesicScheduling` before initializing a new world. `AuthoritativeStep` remains the P2.3 reference. Repository rollback can revert the activation commit while retaining the scheduler integration and reference selections. [Scheduler contract](GEODESIC_SIMULATION_SCHEDULING.md)
+
+The next development priority is native Unity acceptance of methanogenesis, followed by continued restoration of pre-geodesic biogeochemical evolution. [Methanogenesis acceptance](GeodesicMethanogenesis.md) · [Migration roadmap](GEODESIC_MIGRATION_ROADMAP.md)
+
+## Hydrology closeout
 
 H3.1 lake outlet and river presentation corrections are accepted. H4.1 completed the four-arm, five-seed Unity comparison and selected Recommendation A, retain native production terrain generation. Interpolation and bounded refinement remain Editor research controls. Remaining shoreline gaps, fitted grades, sediment crossings, unresolved flow components and basin storage sensitivity are documented and deferred. Hydrology-aware terrain generation remains a research direction, with static lithospheric plates as a separate optional concept. [H3.1 evidence](RIVER_PRESENTATION_CONTINUITY_H3_1.md) · [H4.1 decision](HYDROLOGY_MULTIRESOLUTION_REPORT_H4_1.md)
 
-The **independent P2.0 performance audit** is the next research task. Upcoming development priorities are Unity acceptance of the implemented methanogenesis pathway and continued restoration of pre-geodesic biogeochemical evolution. [Migration roadmap](GEODESIC_MIGRATION_ROADMAP.md) · [Methanogenesis](GeodesicMethanogenesis.md)
+The independent P2.0 performance audit followed hydrology closeout and led to the scheduling investigation. [Performance roadmap](GEODESIC_PERFORMANCE_ROADMAP.md)
 
 ## December 8 performance integration
 

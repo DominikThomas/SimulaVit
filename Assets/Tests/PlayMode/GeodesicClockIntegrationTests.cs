@@ -14,6 +14,82 @@ public sealed partial class GeodesicStepSchedulingTests
 {
     private const float ClockStep = ReplicatorSimulationPipeline.BenchmarkStepSeconds;
 
+    [UnityTest, Timeout(90000)]
+    public IEnumerator ActivatedDefaultAndLegacyRollback()
+    {
+        yield return LoadScene();
+        yield return StartWorld(GeodesicThermalModel.ApproximateEcologicalProfiles, null, true, 2, useBenchmarkStep: false);
+        Assert.That(manager.GeodesicScheduling, Is.EqualTo(GeodesicSchedulingMode.FixedDemand));
+        Assert.That(packed.PrecisePassiveWanderDeadline, Is.Not.Null);
+        Assert.That(packed.PrecisePassiveVerticalDeadline, Is.Not.Null);
+        Assert.That(clock.FixedStepBudgetOverrideMilliseconds, Is.Null);
+        Assert.That(resource.UsesStepPublication && thermal.UsesStepPublication, Is.True);
+
+        int fixedSteps = 0;
+        bool resourceFirst = false;
+        stepObserver = step =>
+        {
+            Assert.That(step, Is.EqualTo(ClockStep));
+            fixedSteps++;
+        };
+        thermalObserver = _ =>
+        {
+            double deadline = thermal.ThermalIntegrationCursorTime + thermal.ActiveUpdateIntervalSeconds;
+            if (deadline != 10d) return;
+            Assert.That(resource.ResourceIntegrationCursorTime, Is.EqualTo(deadline));
+            resourceFirst = true;
+        };
+        clock.GeodesicStepCompleted += stepObserver;
+        thermal.SurfaceTemperatureTickCommitted += thermalObserver;
+        yield return AdvanceThroughNativeFrames(10d);
+        Assert.That(fixedSteps, Is.EqualTo(manager.SimulationStepCount));
+        Assert.That(resourceFirst, Is.True, "Resource publication precedes the tied thermal tick");
+        Assert.That(Read<int>(ocean, "duplicateOrStaleCallbackCount"), Is.Zero);
+
+        var clockSnapshot = clock.CaptureClockSnapshot();
+        var sunSnapshot = sun.CaptureSnapshot();
+        Assert.That(sunSnapshot.preciseOrbitOffsetAvailable, Is.True);
+        string direction = VectorBits(sun.GetPlanetToSunDirectionWorldAtSimulationTime(clockSnapshot.simulationTimeSeconds));
+        Assert.That(sun.ApplySnapshot(sunSnapshot, clockSnapshot), Is.True);
+        Assert.That(VectorBits(sun.GetPlanetToSunDirectionWorldAtSimulationTime(clockSnapshot.simulationTimeSeconds)),
+            Is.EqualTo(direction));
+        TestContext.WriteLine(FormattableString.Invariant(
+            $"Default={manager.GeodesicScheduling}, h={ClockStep:R}, steps={fixedSteps}, resource={resource.CompletedTransportTicks}, thermal={thermal.SurfaceTemperatureTickSequence}, preciseSolarRestore=True"));
+        ReturnToMenu();
+        Assert.That(packed.PrecisePassiveWanderDeadline, Is.Null);
+        Assert.That(clock.ResidualWallDemandSeconds, Is.Zero);
+        Assert.That(clock.AbandonedWallDemandSeconds, Is.Zero);
+        yield return null;
+
+        yield return StartWorld(GeodesicThermalModel.ApproximateEcologicalProfiles, GeodesicSchedulingMode.LegacyFrame, false, 2,
+            useBenchmarkStep: false);
+        Assert.That(manager.GeodesicScheduling, Is.EqualTo(GeodesicSchedulingMode.LegacyFrame));
+        Assert.That(resource.UsesStepPublication || thermal.UsesStepPublication, Is.False);
+        Assert.That(packed.PrecisePassiveWanderDeadline, Is.Null);
+        Assert.That(sun.CaptureSnapshot().preciseOrbitOffsetAvailable, Is.False);
+        yield return AdvanceThroughNativeFrames(5.1d);
+        Assert.That(resource.CompletedTransportTicks, Is.GreaterThanOrEqualTo(1));
+        Assert.That(thermal.SurfaceTemperatureTickSequence, Is.GreaterThanOrEqualTo(2));
+        Assert.That(clock.AbandonedWallDemandSeconds, Is.Zero);
+        TestContext.WriteLine(FormattableString.Invariant(
+            $"Rollback={manager.GeodesicScheduling}, steps={manager.SimulationStepCount}, resource={resource.CompletedTransportTicks}, thermal={thermal.SurfaceTemperatureTickSequence}, graphics={SystemInfo.graphicsDeviceType}, cameraFrames={cameraFrames}"));
+        if (HasGraphics && !Application.isEditor) Assert.That(cameraFrames, Is.GreaterThan(0));
+    }
+
+    private IEnumerator AdvanceThroughNativeFrames(double target)
+    {
+        var timeout = Stopwatch.StartNew();
+        manager.SetSimulationTiming(20);
+        while (manager.SimulationTimeSeconds < target)
+        {
+            Assert.That(timeout.Elapsed.TotalSeconds, Is.LessThan(20d), "PlanetScene clock advances on native frames");
+            yield return null;
+            Assert.That(clock.SimulationStepsExecutedThisFrame, Is.LessThanOrEqualTo(100));
+        }
+        manager.SetSimulationTiming(0);
+        yield return null;
+    }
+
     private void RequireIntegratedValidation()
     {
         if (Environment.GetEnvironmentVariable("SIMULAVIT_P25") != "1")
