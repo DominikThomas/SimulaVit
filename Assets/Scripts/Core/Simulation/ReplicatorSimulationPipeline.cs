@@ -41,6 +41,17 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
     private int consecutiveClampedFrames;
     private bool warnedSustainedDeltaClamping;
     internal bool UseBenchmarkFixedStep { get; set; }
+    private bool UsesFixedDemand => OwnsGeodesicEnvironment && replicatorManager.UsesFixedGeodesicClock;
+    internal double ResidualWallDemandSeconds { get; private set; }
+    internal double AbandonedWallDemandSeconds { get; private set; }
+    private bool focusLost;
+    private const int MaximumFixedStepsPerFrame = 100;
+    // Validation may change the budget without changing the scientific step sequence.
+    internal double? FixedStepBudgetOverrideMilliseconds { get; set; }
+    private const double FixedStepBudgetMilliseconds = 8d;
+    private GeodesicStepPublication stepPublication;
+    internal bool OwnsGeodesicEnvironment => stepPublication != null;
+    internal event Action<float> GeodesicStepCompleted;
     internal const float BenchmarkStepSeconds = 1f / 30f;
 
     public int SimulationStepsPerFrame => simulationStepsPerFrame;
@@ -92,8 +103,22 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
 #endif
     }
 
+    internal void OwnGeodesicEnvironment(GeodesicOceanResourceField resource, GeodesicSurfaceTemperatureField thermal)
+    {
+        ReleaseGeodesicEnvironment();
+        stepPublication = new GeodesicStepPublication(resource, thermal);
+    }
+
+    internal void ReleaseGeodesicEnvironment()
+    {
+        stepPublication?.Dispose();
+        stepPublication = null;
+        ResidualWallDemandSeconds = AbandonedWallDemandSeconds = 0d;
+    }
+
     private void OnDestroy()
     {
+        ReleaseGeodesicEnvironment();
 #if UNITY_EDITOR
         EditorApplication.pauseStateChanged -= OnEditorPauseStateChanged;
 #endif
@@ -101,6 +126,7 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
 
     private void OnApplicationFocus(bool hasFocus)
     {
+        focusLost = !hasFocus;
         if (!hasFocus)
         {
             pauseDetected = true;
@@ -138,7 +164,9 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
 
     public void ResetClockForNewSimulation()
     {
+        ResidualWallDemandSeconds = AbandonedWallDemandSeconds = 0d;
         simulationTimeSeconds = 0d;
+        stepPublication?.ResetIfClockRegressed(simulationTimeSeconds);
         discardNextFrameDelta = true;
         ResetFrameTiming();
     }
@@ -151,6 +179,7 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
             return;
         }
 
+        ResidualWallDemandSeconds = AbandonedWallDemandSeconds = 0d;
         simulationTimeSeconds = System.Math.Max(0d, snapshot.simulationTimeSeconds);
         simulationStepsPerFrame = Mathf.Max(0, snapshot.simulationStepsPerFrame);
         simulationSpeedMultiplier = simulationStepsPerFrame;
@@ -158,6 +187,7 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
         discardNextFrameDelta = true;
         ResetFrameTiming();
         replicatorManager?.ApplyClockSnapshot(snapshot);
+        stepPublication?.ResetIfClockRegressed(simulationTimeSeconds);
     }
 
     public SimulationClockSnapshot CaptureClockSnapshot()
@@ -176,7 +206,9 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
         };
     }
 
-    public void RunFrame()
+    public void RunFrame() => RunFrame(Time.unscaledDeltaTime);
+
+    internal void RunFrame(float unscaledDeltaTime)
     {
         if (replicatorManager == null)
         {
@@ -185,12 +217,15 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
             return;
         }
 
-        pauseDetected = IsApplicationPauseDetected();
+        stepPublication?.BeginFrame();
+        bool fixedDemand = UsesFixedDemand && !UseBenchmarkFixedStep;
+        pauseDetected = IsApplicationPauseDetected() || (fixedDemand && (focusLost || _runtimePaused));
         shouldAdvanceSimulation = simulationStepsPerFrame > 0 && !pauseDetected;
 
         if (!shouldAdvanceSimulation)
         {
             ResetFrameTiming();
+            stepPublication?.FinishFrame(simulationTimeSeconds);
             if (replicatorManager.IsInitializedForSimulation
                 && !pauseDetected
                 && replicatorManager.enableRendering)
@@ -208,16 +243,24 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
         {
             discardNextFrameDelta = false;
             ResetFrameTiming();
+            stepPublication?.FinishFrame(simulationTimeSeconds);
             return;
         }
 
-        rawRenderedFrameDelta = Time.unscaledDeltaTime;
+        rawRenderedFrameDelta = unscaledDeltaTime;
         frameDeltaTime = rawRenderedFrameDelta;
         simulationSpeedMultiplier = simulationStepsPerFrame;
         simulationDeltaTime = UseBenchmarkFixedStep ? BenchmarkStepSeconds : Mathf.Min(rawRenderedFrameDelta, Mathf.Max(0.001f, maximumSimulationStepDeltaSeconds));
         simulationStepDeltaClamped = !UseBenchmarkFixedStep && simulationDeltaTime + 1e-7f < rawRenderedFrameDelta;
-        frameSimulationDeltaTime = (float)((double)simulationDeltaTime * simulationStepsPerFrame);
-        simulationStepsExecutedThisFrame = replicatorManager.IsInitializedForSimulation ? simulationStepsPerFrame : 0;
+        int steps = simulationStepsPerFrame;
+        if (fixedDemand)
+        {
+            simulationDeltaTime = BenchmarkStepSeconds;
+            simulationStepDeltaClamped = false;
+            steps = PlanFixedFrame(rawRenderedFrameDelta);
+        }
+        frameSimulationDeltaTime = (float)((double)simulationDeltaTime * steps);
+        simulationStepsExecutedThisFrame = replicatorManager.IsInitializedForSimulation ? steps : 0;
         effectiveSimulationTimeAdvanceThisFrame = frameSimulationDeltaTime;
         if (simulationStepDeltaClamped)
         {
@@ -234,9 +277,21 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
         {
             using (SimulationMarker.Auto())
             {
-                for (int i = 0; i < simulationStepsPerFrame; i++)
+                double milliseconds = fixedDemand ? FixedStepBudgetOverrideMilliseconds ?? FixedStepBudgetMilliseconds : 0d;
+                long budget = (long)(milliseconds * System.Diagnostics.Stopwatch.Frequency / 1000d);
+                long started = budget > 0 ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+                for (int i = 0; i < steps; i++)
                 {
                     RunSimulationStep(simulationDeltaTime);
+                    if (budget <= 0 || System.Diagnostics.Stopwatch.GetTimestamp() - started < budget)
+                        continue;
+
+                    int completed = i + 1;
+                    AbandonedWallDemandSeconds += (steps - completed) * (double)BenchmarkStepSeconds;
+                    simulationStepsExecutedThisFrame = completed;
+                    frameSimulationDeltaTime = effectiveSimulationTimeAdvanceThisFrame =
+                        (float)(completed * (double)BenchmarkStepSeconds);
+                    break;
                 }
             }
         }
@@ -248,6 +303,7 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
             simulationTimeSeconds += frameSimulationDeltaTime;
         }
 
+        stepPublication?.FinishFrame(simulationTimeSeconds);
         if (replicatorManager.IsInitializedForSimulation
             && replicatorManager.enableRendering)
         {
@@ -269,6 +325,17 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
         }
     }
 
+    private int PlanFixedFrame(float wallSeconds)
+    {
+        if (!float.IsFinite(wallSeconds) || wallSeconds <= 0f) return 0;
+        double demand = ResidualWallDemandSeconds + (double)wallSeconds * simulationStepsPerFrame;
+        double whole = System.Math.Floor(demand / BenchmarkStepSeconds);
+        int execute = (int)System.Math.Min(whole, MaximumFixedStepsPerFrame);
+        ResidualWallDemandSeconds = demand - whole * BenchmarkStepSeconds;
+        AbandonedWallDemandSeconds += (whole - execute) * BenchmarkStepSeconds;
+        return execute;
+    }
+
     private void ResetFrameTiming()
     {
         simulationSpeedMultiplier = simulationStepsPerFrame;
@@ -286,6 +353,7 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
     private void OnApplicationPause(bool paused)
     {
         _runtimePaused = paused;
+        if (UsesFixedDemand) discardNextFrameDelta = true;
     }
 
     private bool IsApplicationPauseDetected()
@@ -304,6 +372,8 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
 
         if (replicatorManager.RunGeodesicBiologyStep(stepDeltaTime))
         {
+            stepPublication?.PublishDue(simulationTimeSeconds);
+            GeodesicStepCompleted?.Invoke(stepDeltaTime);
             return;
         }
 

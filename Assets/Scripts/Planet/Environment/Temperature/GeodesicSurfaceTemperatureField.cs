@@ -210,7 +210,7 @@ public sealed class GeodesicSurfaceTemperatureField : MonoBehaviour
 
     private void Update()
     {
-        if (!initialized || !enableGeodesicSurfaceTemperature || planetGenerator.CurrentGridType != PlanetGridType.GeodesicIcosphere) return;
+        if (UsesStepPublication || !initialized || !enableGeodesicSurfaceTemperature || planetGenerator.CurrentGridType != PlanetGridType.GeodesicIcosphere) return;
         using var performanceScope = UpdateMarker.Auto();
         ResolveClockOnly();
         if (simulationClock == null) return;
@@ -232,17 +232,18 @@ public sealed class GeodesicSurfaceTemperatureField : MonoBehaviour
         int guard = Mathf.Max(1, maximumThermalTicksPerFrame);
         while (thermalIntegrationCursorTime + interval <= target + 1e-9d && thermalTicksCurrentRenderedFrame < guard)
         {
-            double midpoint = thermalIntegrationCursorTime + interval * 0.5d;
-            TickTemperature((float)interval, midpoint);
-            thermalIntegrationCursorTime += interval;
-            totalSimulationSecondsConsumedByThermalTicks += interval;
-            thermalTicksCurrentRenderedFrame++;
+            CommitThermalEpoch(interval);
         }
         if (thermalIntegrationCursorTime + interval <= target + 1e-9d && !warnedThermalBacklogGuard)
         {
             warnedThermalBacklogGuard = true;
             UnityEngine.Debug.LogWarning("[GeodesicTemperature] Emergency thermal catch-up guard reached; backlog is retained and will be processed on later frames.", this);
         }
+        PublishThermalFrameDiagnostics(target, interval);
+    }
+
+    private void PublishThermalFrameDiagnostics(double target, double interval)
+    {
         if (thermalTicksCurrentRenderedFrame > 0 && Time.unscaledTimeAsDouble >= nextDiagnosticSnapshotUnscaledTime)
         {
             using var diagnosticScope = DiagnosticsMarker.Auto();
@@ -257,6 +258,50 @@ public sealed class GeodesicSurfaceTemperatureField : MonoBehaviour
         currentSunOrbitTime = sunDirectionProvider != null ? sunDirectionProvider.CurrentOrbitTimeSeconds : target;
         currentSunPhase01 = sunDirectionProvider != null ? sunDirectionProvider.GetDayPhase01AtSimulationTime(target) : 0f;
         maximumSolarAngularAdvancePerThermalTickDegrees = sunDirectionProvider != null ? Mathf.Abs(sunDirectionProvider.orbitDegreesPerSecond * (float)interval) : 0f;
+    }
+
+    internal bool UsesStepPublication { get; set; }
+    private double ScheduledInterval => Math.Max(0.01d, activeUpdateIntervalSeconds);
+    internal int ScheduledCatchUpLimit => Mathf.Max(1, maximumThermalTicksPerFrame);
+    internal double NextScheduledDeadline => initialized && enableGeodesicSurfaceTemperature
+        ? thermalIntegrationCursorTime + ScheduledInterval : double.PositiveInfinity;
+
+    private void CommitThermalEpoch(double interval)
+    {
+        double midpoint = thermalIntegrationCursorTime + interval * 0.5d;
+        TickTemperature((float)interval, midpoint);
+        thermalIntegrationCursorTime += interval;
+        totalSimulationSecondsConsumedByThermalTicks += interval;
+        thermalTicksCurrentRenderedFrame++;
+    }
+
+    internal void PublishScheduledEpoch() => CommitThermalEpoch(ScheduledInterval);
+
+    internal void BeginScheduledFrame()
+    {
+        thermalTicksCurrentRenderedFrame = 0;
+        thermalSimSecondsProcessedThisFrame = 0f;
+    }
+
+    internal void ResetScheduledClockIfRegressed(double target)
+    {
+        if (target >= lastObservedAuthoritativeSimulationTime) return;
+        thermalIntegrationCursorTime = lastObservedAuthoritativeSimulationTime = currentAuthoritativeSimulationTime = target;
+        unconsumedThermalRemainderSeconds = 0d;
+    }
+
+    internal void FinishScheduledFrame(double target)
+    {
+        if (!initialized || !enableGeodesicSurfaceTemperature) return;
+        if (!warnedThermalBacklogGuard && NextScheduledDeadline <= target + GeodesicStepPublication.DueEpsilon)
+        {
+            warnedThermalBacklogGuard = true;
+            UnityEngine.Debug.LogWarning("[GeodesicTemperature] Step publication backlog retained for the next authoritative boundary.", this);
+        }
+        currentAuthoritativeSimulationTime = target;
+        totalAuthoritativeSimulationSecondsReceived += target - lastObservedAuthoritativeSimulationTime;
+        lastObservedAuthoritativeSimulationTime = target;
+        PublishThermalFrameDiagnostics(target, ScheduledInterval);
     }
 
     /// <summary>Assigns startup parameters without allocating or rebuilding runtime field state.</summary>
@@ -382,6 +427,24 @@ public sealed class GeodesicSurfaceTemperatureField : MonoBehaviour
     public float GetCellInsolationCosine(int cellIndex)
     {
         if (topology == null || cellIndex < 0 || cellIndex >= topology.CellCount || !TryGetSunDirection(out Vector3 sun)) return 0f;
+        return GetCellInsolationCosineInDirection(cellIndex, sun);
+    }
+
+    internal bool HasSimulationTimeSun => sunDirectionProvider != null &&
+        sunDirectionProvider.scaleRotationWithSimulationSpeed &&
+        simulationClock != null && sunDirectionProvider.replicatorManager == simulationClock;
+
+    internal bool TryGetSimulationTimeSun(double time, out Vector3 direction)
+    {
+        direction = Vector3.zero;
+        if (!HasSimulationTimeSun) return false;
+        direction = sunDirectionProvider.GetPlanetToSunDirectionWorldAtSimulationTime(time);
+        return direction.sqrMagnitude > 1e-6f;
+    }
+
+    internal float GetCellInsolationCosineInDirection(int cellIndex, Vector3 sun)
+    {
+        if (topology == null || (uint)cellIndex >= (uint)topology.CellCount) return 0f;
         Vector3 normalWorld = transform.TransformDirection(topology.CellDirections[cellIndex]).normalized;
         return Mathf.Max(0f, Vector3.Dot(normalWorld, sun));
     }

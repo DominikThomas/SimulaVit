@@ -180,7 +180,7 @@ public sealed partial class GeodesicBiologyRuntime
                 int packed = SpawnPassiveFounder(site, random, agents, state, founderMinLife, founderMaxLife,
                     ReplicatorManager.MethanogenRenderColor, founderBiomassTarget, methaneTemperatureRange, methaneLethalMargin,
                     true, MetabolismType.Methanogenesis);
-                InitializePassiveSchedulesAtSpawn(state, packed, passiveMovementTime);
+                InitializeCurrentPassiveSchedules(state, packed);
             }
             Debug.Log($"[GeodesicMethanogenFounders] placed={count}/{pendingMethanogenFounders} cell={cell} layer={layer}");
             pendingMethanogenFounders = 0;

@@ -672,6 +672,16 @@ public class ReplicatorManager : MonoBehaviour
             loadedAgents.Add(loaded);
         }
 
+        if (simulationPipeline != null && simulationPipeline.OwnsGeodesicEnvironment &&
+            planetGenerator != null && planetGenerator.CurrentGridType == PlanetGridType.LegacyCubeSphere)
+        {
+            // The supported legacy save route has regenerated the planet already.
+            simulationPipeline.ReleaseGeodesicEnvironment();
+            geodesicBiology?.Clear();
+            geodesicBiology = null;
+            geodesicFounderSpawnSchedule.Clear();
+        }
+
         agents.Clear();
         populationState.Reset();
         movementDiagnostics.Reset();
@@ -742,6 +752,17 @@ public class ReplicatorManager : MonoBehaviour
     private GeodesicFounderSpawnSchedule geodesicFounderSpawnSchedule;
     private bool isInitialized;
     private GeodesicBiologyRuntime geodesicBiology;
+    private GeodesicSchedulingMode geodesicSchedulingMode;
+    internal GeodesicSchedulingMode GeodesicScheduling => geodesicSchedulingMode;
+    internal bool UsesFixedGeodesicClock => geodesicSchedulingMode == GeodesicSchedulingMode.FixedDemand
+        && planetGenerator != null && planetGenerator.CurrentGridType == PlanetGridType.GeodesicIcosphere;
+
+    internal void SelectGeodesicScheduling(GeodesicSchedulingMode mode)
+    {
+        if (isInitialized && mode != geodesicSchedulingMode)
+            throw new InvalidOperationException("Select geodesic scheduling before initializing the world.");
+        geodesicSchedulingMode = mode;
+    }
     private SimulationPerformanceAnalyzer performanceAnalyzer;
     private Func<float, float, float, MetabolismType, Color> geodesicColorResolver;
     private Action<MetabolismType, DeathCause> geodesicDeathRecorder;
@@ -918,6 +939,7 @@ public class ReplicatorManager : MonoBehaviour
     {
         ResetHudMeasurement();
         ResolvePlanetResourceMapReference();
+        simulationPipeline?.ReleaseGeodesicEnvironment();
         geodesicBiology?.ReleasePassiveMovementStorage();
         geodesicBiology = null;
 
@@ -925,7 +947,7 @@ public class ReplicatorManager : MonoBehaviour
         {
             enabled = true;
             ClearPopulation();
-            geodesicBiology = new GeodesicBiologyRuntime();
+            geodesicBiology = new GeodesicBiologyRuntime { UsePrecisePassiveMovement = UsesFixedGeodesicClock };
             geodesicBiology.SetAccountingDiagnostics(biologyDiagnostics);
             var availability = geodesicBiologyAvailability.Normalized();
             bool scheduleFounders = spawnInitialPopulation && availability.AllowsFounders;
@@ -942,6 +964,15 @@ public class ReplicatorManager : MonoBehaviour
                 geodesicBiology = null;
                 isInitialized = false;
                 return false;
+            }
+            if (geodesicSchedulingMode != GeodesicSchedulingMode.LegacyFrame)
+            {
+                var resources = planetGenerator.GetComponent<GeodesicOceanResourceField>();
+                var thermal = planetGenerator.GetComponent<GeodesicSurfaceTemperatureField>();
+                simulationPipeline.OwnGeodesicEnvironment(resources, thermal);
+                geodesicBiology.UseSimulationTimeSun = true;
+                if (!thermal.HasSimulationTimeSun)
+                    Debug.LogWarning("[GeodesicScheduling] The sun is missing or uses wall time. Biological light uses the published direction and remains frame dependent.", this);
             }
             ApplyGeodesicRuntimeControls();
             // The runtime's initial vent batch contains only hydrogenotrophs.
@@ -1069,6 +1100,7 @@ public class ReplicatorManager : MonoBehaviour
     {
         ResetHudMeasurement();
         isInitialized = false;
+        simulationPipeline?.ReleaseGeodesicEnvironment();
         geodesicBiology?.Clear();
         geodesicBiology = null;
         ClearPopulation();
@@ -1162,7 +1194,7 @@ public class ReplicatorManager : MonoBehaviour
     private void ApplyGeodesicRuntimeControls()
     {
         using var performanceScope = GeodesicControlSyncMarker.Auto();
-        geodesicBiology.SetLocomotionContext(enableGeodesicChemotacticSteering, simulationTimeSeconds);
+        geodesicBiology.SetLocomotionContext(enableGeodesicChemotacticSteering, SimulationTimeSeconds);
         geodesicBiology.SetBiologyReportsEnabled(logGeodesicBiologyReports);
         geodesicBiology.SetVisualGrowthSettings(visualGrowthSettings);
         geodesicColorResolver ??= CalculateAgentColor;
@@ -2681,6 +2713,7 @@ public class ReplicatorManager : MonoBehaviour
 
     void OnDestroy()
     {
+        simulationPipeline?.ReleaseGeodesicEnvironment();
         geodesicBiology?.ReleasePassiveMovementStorage();
         movementSystem.Dispose();
     }

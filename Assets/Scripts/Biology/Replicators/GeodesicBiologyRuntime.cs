@@ -108,6 +108,22 @@ public sealed partial class GeodesicBiologyRuntime
     private long competitionPairs;
     private float lastBiologyStepSeconds;
     private float passiveMovementTime;
+    private double precisePassiveMovementTime;
+    internal bool UsePrecisePassiveMovement { get; set; }
+
+    // Owned by the packed population of the current world and allocated before spawning.
+    private void InitializePrecisePassiveMovement(ReplicatorPopulationState state)
+    {
+        state.PrecisePassiveWanderDeadline = new double[state.NextPassiveWanderUpdateTime.Length];
+        state.PrecisePassiveVerticalDeadline = new double[state.NextPassiveVerticalDriftTime.Length];
+        precisePassiveMovementTime = passiveMovementTime;
+    }
+
+    private void SetPassiveMovementOrigin(double time)
+    {
+        precisePassiveMovementTime = Math.Max(0d, time);
+        passiveMovementTime = (float)precisePassiveMovementTime;
+    }
     private float passiveKinematicsAccumulator;
     private float reactionAccumulator;
     private long movementUpdates, continuousKinematicUpdates, horizontalBoundaryCrossings;
@@ -295,6 +311,7 @@ public sealed partial class GeodesicBiologyRuntime
         bool logBiologyReports = false, GeodesicBiologyAvailability? startupAvailability = null)
     {
         Clear();
+        if (UsePrecisePassiveMovement) InitializePrecisePassiveMovement(state);
         SetBiologyReportsEnabled(logBiologyReports);
         planet = generator;
         resources = generator != null ? generator.GetComponent<GeodesicOceanResourceField>() : null;
@@ -353,7 +370,7 @@ public sealed partial class GeodesicBiologyRuntime
         RecordCappedFounderEvents(requestedFounders-allowed);
         requestedFounders = allowed;
         emergencePlacementTime = emergenceScheduledTime = spawnSimulationTime;
-        passiveMovementTime = (float)Math.Max(0d, spawnSimulationTime);
+        SetPassiveMovementOrigin(spawnSimulationTime);
         var random = new System.Random(biologySeed);
         var visualRandom = new System.Random(biologySeed ^ 0x3419A7D);
         int firstFounder = state.Count;
@@ -361,8 +378,23 @@ public sealed partial class GeodesicBiologyRuntime
             founderMinLife, founderMaxLife, founderColor, founderBiomassTarget,
             founderHydrogenTemperatureRange, founderLethalMargin, true);
         for (int i = firstFounder; i < firstFounder + spawned; i++)
-            InitializePassiveSchedulesAtSpawn(state, i, passiveMovementTime);
+            InitializeCurrentPassiveSchedules(state, i);
         return spawned;
+    }
+
+    private void InitializeCurrentPassiveSchedules(ReplicatorPopulationState state, int index)
+    {
+        if (state.PrecisePassiveWanderDeadline == null)
+        {
+            InitializePassiveSchedulesAtSpawn(state, index, passiveMovementTime);
+            return;
+        }
+
+        uint seed = MovementSeedBits(state.MovementSeed[index]);
+        state.PrecisePassiveWanderDeadline[index] = precisePassiveMovementTime
+            + SampleWanderInterval(ref state.PassiveTargetWanderRate[index], seed, ref state.PassiveWanderSequence[index]);
+        state.PrecisePassiveVerticalDeadline[index] = precisePassiveMovementTime
+            + SampleVerticalInterval(seed, state.PassiveMovementSequence[index]++);
     }
 
     public static void InitializePassiveSchedulesAtSpawn(ReplicatorPopulationState state, int index, float spawnTime)
@@ -546,6 +578,7 @@ public sealed partial class GeodesicBiologyRuntime
             temperatureTelemetry.Initialize(grid, resources, biologySeed);
         }
         AdvanceChemotaxisABStep(dt);
+        sampledStepSun = false;
         bool observeAccounting = accountingDiagnostics != null && accountingDiagnostics.Enabled;
         if (observeAccounting) accountingDiagnostics.AdvanceObservedTime(dt);
         RefreshTemperatureCache();
@@ -1095,7 +1128,7 @@ public sealed partial class GeodesicBiologyRuntime
             }
             // Initialize all newborn transport from the separated world position. Steering memory is not inherited.
             EnsurePassiveKinematicState(childIndex, state, planet.transform.worldToLocalMatrix);
-            InitializePassiveSchedulesAtSpawn(state, childIndex, passiveMovementTime);
+            InitializeCurrentPassiveSchedules(state, childIndex);
             if (animatedDivision)
             {
                 Vector3 childLocal = planet.transform.InverseTransformPoint(state.Position[childIndex]);
@@ -1304,7 +1337,14 @@ public sealed partial class GeodesicBiologyRuntime
     private void RunGeodesicMovement(float dt, List<Replicator> agents, ReplicatorPopulationState state)
     {
         if (!(dt > 0f) || state.Count == 0) return;
-        passiveMovementTime += dt;
+        bool precise = state.PrecisePassiveWanderDeadline != null;
+        if (precise)
+        {
+            precisePassiveMovementTime += dt;
+            passiveMovementTime = (float)precisePassiveMovementTime;
+        }
+        else passiveMovementTime += dt;
+        double now = precise ? precisePassiveMovementTime : passiveMovementTime;
         float kinematicsDt = ConsumeFixedInterval(ref passiveKinematicsAccumulator, dt, PassiveKinematicsIntervalSeconds);
         LastMovementKinematicsSeconds = kinematicsDt;
         Matrix4x4 worldToLocal = planet.transform.worldToLocalMatrix;
@@ -1317,24 +1357,23 @@ public sealed partial class GeodesicBiologyRuntime
             for (int i = 0; i < state.Count; i++)
             {
                 if (state.Locomotion[i] != LocomotionType.PassiveDrift) continue;
-                bool uninitialized = !(state.NextPassiveWanderUpdateTime[i] > 0f);
-                if (!uninitialized && passiveMovementTime < state.NextPassiveWanderUpdateTime[i]) continue;
+                double deadline = precise ? state.PrecisePassiveWanderDeadline[i] : state.NextPassiveWanderUpdateTime[i];
+                bool uninitialized = !(deadline > 0d);
+                if (!uninitialized && now < deadline) continue;
                 uint sequence = state.PassiveWanderSequence[i];
                 uint seed = MovementSeedBits(state.MovementSeed[i]);
                 int safety = 0;
                 if (uninitialized)
                 {
-                    RefreshPassiveWanderTarget(ref state.PassiveTargetWanderRate[i],
-                        ref state.NextPassiveWanderUpdateTime[i], seed, ref sequence, passiveMovementTime);
+                    deadline = RefreshWanderDeadline(state, i, seed, ref sequence, now, precise);
                     wanderStateRefreshes++;
                 }
-                while (passiveMovementTime >= state.NextPassiveWanderUpdateTime[i] && safety++ < 4)
+                while (now >= deadline && safety++ < 4)
                 {
-                    RefreshPassiveWanderTarget(ref state.PassiveTargetWanderRate[i],
-                        ref state.NextPassiveWanderUpdateTime[i], seed, ref sequence,
-                        state.NextPassiveWanderUpdateTime[i]);
+                    deadline = RefreshWanderDeadline(state, i, seed, ref sequence, deadline, precise);
                     wanderStateRefreshes++;
                 }
+                if (precise) state.PrecisePassiveWanderDeadline[i] = deadline;
                 state.PassiveWanderSequence[i] = sequence;
             }
         }
@@ -1362,14 +1401,23 @@ public sealed partial class GeodesicBiologyRuntime
             {
                 if (state.Locomotion[i] != LocomotionType.PassiveDrift) continue;
                 state.PreferredOceanLayerIndex[i] = state.CurrentOceanLayerIndex[i];
-                bool uninitialized = !(state.NextPassiveVerticalDriftTime[i] > 0f);
-                if (!uninitialized && passiveMovementTime < state.NextPassiveVerticalDriftTime[i]) continue;
+                double deadline = precise ? state.PrecisePassiveVerticalDeadline[i] : state.NextPassiveVerticalDriftTime[i];
+                bool uninitialized = !(deadline > 0d);
+                if (!uninitialized && now < deadline) continue;
                 uint seed = MovementSeedBits(state.MovementSeed[i]);
                 uint sequence = state.PassiveMovementSequence[i];
                 if (uninitialized)
-                    state.NextPassiveVerticalDriftTime[i] = passiveMovementTime + SampleVerticalInterval(seed, sequence++);
+                {
+                    float interval = SampleVerticalInterval(seed, sequence++);
+                    if (precise) deadline = now + interval;
+                    else
+                    {
+                        state.NextPassiveVerticalDriftTime[i] = passiveMovementTime + interval;
+                        deadline = state.NextPassiveVerticalDriftTime[i];
+                    }
+                }
                 int eventSafety = 0;
-                while (passiveMovementTime >= state.NextPassiveVerticalDriftTime[i] && eventSafety++ < 4)
+                while (now >= deadline && eventSafety++ < 4)
                 {
                     int cell = state.GeodesicCellIndex[i];
                     int layer = state.CurrentOceanLayerIndex[i];
@@ -1380,8 +1428,15 @@ public sealed partial class GeodesicBiologyRuntime
                         state.CurrentOceanLayerIndex[i] = targetLayer;
                         verticalTransitions++;
                     }
-                    state.NextPassiveVerticalDriftTime[i] += SampleVerticalInterval(seed, sequence++);
+                    float interval = SampleVerticalInterval(seed, sequence++);
+                    if (precise) deadline += interval;
+                    else
+                    {
+                        state.NextPassiveVerticalDriftTime[i] += interval;
+                        deadline = state.NextPassiveVerticalDriftTime[i];
+                    }
                 }
+                if (precise) state.PrecisePassiveVerticalDeadline[i] = deadline;
                 state.PassiveMovementSequence[i] = sequence;
             }
         }
@@ -1513,13 +1568,28 @@ public sealed partial class GeodesicBiologyRuntime
         return (tangentA * Mathf.Cos(angle) + tangentB * Mathf.Sin(angle)).normalized;
     }
 
+    private static double RefreshWanderDeadline(ReplicatorPopulationState state, int index,
+        uint seed, ref uint sequence, double from, bool precise)
+    {
+        if (precise)
+            return from + SampleWanderInterval(ref state.PassiveTargetWanderRate[index], seed, ref sequence);
+        RefreshPassiveWanderTarget(ref state.PassiveTargetWanderRate[index],
+            ref state.NextPassiveWanderUpdateTime[index], seed, ref sequence, (float)from);
+        return state.NextPassiveWanderUpdateTime[index];
+    }
+
     public static void RefreshPassiveWanderTarget(ref float targetRate, ref float nextUpdateTime,
         uint seed, ref uint sequence, float scheduleFromTime)
+    {
+        nextUpdateTime = scheduleFromTime + SampleWanderInterval(ref targetRate, seed, ref sequence);
+    }
+
+    private static float SampleWanderInterval(ref float targetRate, uint seed, ref uint sequence)
     {
         targetRate = (ToUnitFloat(Hash(seed, sequence++)) * 2f - 1f)
             * PassiveMaximumWanderRateRadiansPerSecond;
         float interval01 = ToUnitFloat(Hash(seed, sequence++));
-        nextUpdateTime = scheduleFromTime + Mathf.Lerp(PassiveWanderMinimumIntervalSeconds,
+        return Mathf.Lerp(PassiveWanderMinimumIntervalSeconds,
             PassiveWanderMaximumIntervalSeconds, interval01);
     }
 
@@ -1912,6 +1982,7 @@ public sealed partial class GeodesicBiologyRuntime
         lastDeathCell = lastDeathLayer = -1; lastRecycledDeathCause = DeathCause.Unknown;
         births=deaths=starvationDeaths=lifespanDeaths=zeroAchieved=resourceLimited=invalidHabitats=invalidBiologicalStates=zeroTemperaturePerformance=temperatureSamples=biologySteps=agentEvaluations=habitatSamples=oceanTemperatureReads=photosyntheticLightReads=resourceInventoryReads=competitionPairs=movementUpdates=wanderStateRefreshes=continuousKinematicUpdates=horizontalBoundaryCrossings=verticalTransitions=landBoundaryRejections=invalidLayerCorrections=0;
         maintenancePaid = diagnosticElapsed = temperatureSum = performanceSum = 0d;
+        precisePassiveMovementTime = 0d;
         LastMovementKinematicsSeconds = lastBiologyStepSeconds = passiveMovementTime = passiveKinematicsAccumulator = reactionAccumulator = 0f;
         hydrogenotrophyConfigLogged = false; hydrogenPrecisionRejected = 0; biologySeed = 0;
         founderMinLife = founderMaxLife = founderBiomassTarget = founderLethalMargin = 0f;

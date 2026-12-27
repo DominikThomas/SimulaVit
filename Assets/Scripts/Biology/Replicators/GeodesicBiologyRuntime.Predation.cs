@@ -263,7 +263,7 @@ public sealed partial class GeodesicBiologyRuntime
             int packed = SpawnPassiveFounder(site, predationFounderRandom, agents, state, founderMinLife, founderMaxLife,
                 Color.red, founderBiomassTarget, predationTemperatureRange, predationLethalMargin, true, MetabolismType.Predation);
             state.PassiveVisualRadius[packed] = local.magnitude;
-            InitializePassiveSchedulesAtSpawn(state, packed, passiveMovementTime);
+            InitializeCurrentPassiveSchedules(state, packed);
             predatorFoundersPlaced++;
             if (predatorFoundersPlaced == predatorFoundersRequested)
                 Debug.Log($"[GeodesicPredatorFounders] placed={predatorFoundersPlaced}/{predatorFoundersRequested}");

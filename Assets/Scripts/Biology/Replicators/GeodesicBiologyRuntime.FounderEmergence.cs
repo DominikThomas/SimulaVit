@@ -109,7 +109,7 @@ public sealed partial class GeodesicBiologyRuntime
             emergencePlacementTime = simulationTime; emergenceScheduledTime = due;
             // An empty runtime has not advanced its movement clock during environmental warmup.
             // Once populated, preserve that clock and every existing organism's scheduled movement.
-            if (state.Count == 0) passiveMovementTime = (float)Math.Max(0d, simulationTime);
+            if (state.Count == 0) SetPassiveMovementOrigin(simulationTime);
             int packed = SpawnFounderAtVent(emergenceVents[selected].outlet, emergenceTraitsRandom, emergenceVisualRandom,
                 agents, state, founderMinLife, founderMaxLife, founderColor, founderBiomassTarget,
                 founderHydrogenTemperatureRange, founderLethalMargin, true);
@@ -131,7 +131,7 @@ public sealed partial class GeodesicBiologyRuntime
                 emergenceVents[selected].initialPlacementFailures = 0;
                 emergenceVents[selected].initialRetryTime = 0d;
             }
-            InitializePassiveSchedulesAtSpawn(state, packed, passiveMovementTime);
+            InitializeCurrentPassiveSchedules(state, packed);
         }
     }
 

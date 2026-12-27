@@ -248,7 +248,7 @@ public sealed class GeodesicOceanResourceField : MonoBehaviour
 
     private void Update()
     {
-        if (!initialized || simulationClock == null) return;
+        if (UsesStepPublication || !initialized || simulationClock == null) return;
         if (planetGenerator == null || planetGenerator.CurrentGridType != PlanetGridType.GeodesicIcosphere) return;
         using var performanceScope = UpdateMarker.Auto();
         double target = Math.Max(0d, simulationClock.SimulationTimeSeconds);
@@ -259,14 +259,59 @@ public sealed class GeodesicOceanResourceField : MonoBehaviour
         int ticks = 0, guard = Mathf.Max(1, maximumTransportTicksPerFrame);
         while (transportIntegrationCursorTime + interval <= target + 1e-9d && ticks < guard)
         {
-            TickResources((float)interval);
-            transportIntegrationCursorTime += interval; completedTransportTicks++; ticks++;
+            CommitTransportEpoch(interval);
+            ticks++;
         }
         if (transportIntegrationCursorTime + interval <= target + 1e-9d && !warnedTransportBacklog)
         { warnedTransportBacklog = true; Debug.LogWarning("[GeodesicOceanResourceTransport] Catch-up guard reached; backlog retained.", this); }
         unconsumedTransportRemainderSeconds = Math.Max(0d, target - transportIntegrationCursorTime);
         resourceTicksExecutedThisFrame = ticks; resourceSimSecondsProcessedThisFrame = (float)(ticks * interval);
         TicksPerFrameCounter.Value = ticks; SimSecondsPerFrameCounter.Value = resourceSimSecondsProcessedThisFrame; BacklogCounter.Value = (float)unconsumedTransportRemainderSeconds;
+    }
+
+    internal bool UsesStepPublication { get; set; }
+    internal int ScheduledCatchUpLimit => Mathf.Max(1, maximumTransportTicksPerFrame);
+    internal double NextScheduledDeadline => initialized ? transportIntegrationCursorTime + TransportIntervalSeconds : double.PositiveInfinity;
+
+    private void CommitTransportEpoch(double interval)
+    {
+        TickResources((float)interval);
+        transportIntegrationCursorTime += interval; completedTransportTicks++;
+    }
+
+    internal void PublishScheduledEpoch()
+    {
+        CommitTransportEpoch(TransportIntervalSeconds);
+        resourceTicksExecutedThisFrame++;
+    }
+
+    internal void BeginScheduledFrame()
+    {
+        resourceTicksExecutedThisFrame = 0;
+        resourceSimSecondsProcessedThisFrame = 0f;
+    }
+
+    internal void ResetScheduledClockIfRegressed(double target)
+    {
+        if (target >= lastObservedSimulationTime) return;
+        transportIntegrationCursorTime = lastObservedSimulationTime = target;
+        unconsumedTransportRemainderSeconds = 0d;
+    }
+
+    internal void FinishScheduledFrame(double target)
+    {
+        if (!initialized) return;
+        if (!warnedTransportBacklog && NextScheduledDeadline <= target + GeodesicStepPublication.DueEpsilon)
+        {
+            warnedTransportBacklog = true;
+            Debug.LogWarning("[GeodesicOceanResourceTransport] Step publication backlog retained for the next authoritative boundary.", this);
+        }
+        lastObservedSimulationTime = target;
+        unconsumedTransportRemainderSeconds = Math.Max(0d, target - transportIntegrationCursorTime);
+        resourceSimSecondsProcessedThisFrame = resourceTicksExecutedThisFrame * TransportIntervalSeconds;
+        TicksPerFrameCounter.Value = resourceTicksExecutedThisFrame;
+        SimSecondsPerFrameCounter.Value = resourceSimSecondsProcessedThisFrame;
+        BacklogCounter.Value = (float)unconsumedTransportRemainderSeconds;
     }
 
     public void SetStartupConcentrations(float co2, float o2, float ch4, float fe2)

@@ -107,7 +107,7 @@ public sealed partial class GeodesicBiologyRuntime
             int packed = SpawnPassiveFounder(site, random, agents, state, founderMinLife, founderMaxLife,
                 Color.blue, founderBiomassTarget, saprotrophyTemperatureRange, saprotrophyLethalMargin,
                 true, MetabolismType.Saprotrophy);
-            InitializePassiveSchedulesAtSpawn(state, packed, passiveMovementTime);
+            InitializeCurrentPassiveSchedules(state, packed);
         }
         Debug.Log($"[GeodesicSaprotrophFounders] placed={count}/{pendingSaprotrophFounders} cell={site.cell} layer={site.layer}");
         pendingSaprotrophFounders = 0;

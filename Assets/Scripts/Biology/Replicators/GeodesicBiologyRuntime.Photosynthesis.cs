@@ -22,8 +22,26 @@ public sealed partial class GeodesicBiologyRuntime
         photosynthesisLethalMargin = lethalMargin;
     }
 
-    private float GetPhotosyntheticLight(int cell, int layer) => surfaceTemperature != null
-        ? ResolvePhotosyntheticLight(surfaceTemperature.GetCellInsolationCosine(cell), layer) : 0f;
+    internal bool UseSimulationTimeSun { get; set; }
+    private bool sampledStepSun;
+    private bool validStepSun;
+    private Vector3 stepSun;
+
+    private float GetPhotosyntheticLight(int cell, int layer)
+    {
+        if (surfaceTemperature == null) return 0f;
+        if (UseSimulationTimeSun)
+        {
+            if (!sampledStepSun)
+            {
+                validStepSun = surfaceTemperature.TryGetSimulationTimeSun(abSimulationTime, out stepSun);
+                sampledStepSun = true;
+            }
+            if (validStepSun)
+                return ResolvePhotosyntheticLight(surfaceTemperature.GetCellInsolationCosineInDirection(cell, stepSun), layer);
+        }
+        return ResolvePhotosyntheticLight(surfaceTemperature.GetCellInsolationCosine(cell), layer);
+    }
 
     private bool TryMutatePhotosyntheticChild(Replicator child)
     {
@@ -68,8 +86,10 @@ public sealed partial class GeodesicBiologyRuntime
             || !float.IsFinite(co2PerTick) || !(co2PerTick > 0f) || !float.IsFinite(energyPerCO2) || !(energyPerCO2 > 0f)
             || !float.IsFinite(maximumStore) || !(maximumStore > 0f)) return 0;
 
-        // Startup resets the visible sun while its normal LateUpdate is suspended.
-        surfaceTemperature.SynchronizeSunDirection();
+        // Founder selection can run before the first visual sun update.
+        sampledStepSun = false;
+        if (!UseSimulationTimeSun || !surfaceTemperature.HasSimulationTimeSun)
+            surfaceTemperature.SynchronizeSunDirection();
         var candidates = new List<FounderPosition>();
         for (int cell = 0; cell < grid.CellCount; cell++)
         {
@@ -100,7 +120,7 @@ public sealed partial class GeodesicBiologyRuntime
             int packed = SpawnPassiveFounder(placement, random, agents, state, founderMinLife, founderMaxLife,
                 Color.green, founderBiomassTarget, photosynthesisTemperatureRange, photosynthesisLethalMargin,
                 true, MetabolismType.Photosynthesis);
-            InitializePassiveSchedulesAtSpawn(state, packed, passiveMovementTime);
+            InitializeCurrentPassiveSchedules(state, packed);
         }
         return count;
     }

@@ -75,8 +75,10 @@ public class ReplicatorPopulationState
     public float[] PassiveWanderRate = new float[0];
     public float[] PassiveTargetWanderRate = new float[0];
     public float[] NextPassiveWanderUpdateTime = new float[0];
+    internal double[] PrecisePassiveWanderDeadline;
     public uint[] PassiveWanderSequence = new uint[0];
     public float[] NextPassiveVerticalDriftTime = new float[0];
+    internal double[] PrecisePassiveVerticalDeadline;
     public float[] PassiveVisualRadius = new float[0];
     // Transport direction/tangent/radius above are shared by passive and active geodesic movement.
     public GeodesicActiveMovementState[] ActiveMovement = new GeodesicActiveMovementState[0];
@@ -147,6 +149,7 @@ public class ReplicatorPopulationState
     {
         AdvanceStructuralVersion();
         Count = 0;
+        PrecisePassiveWanderDeadline = PrecisePassiveVerticalDeadline = null;
     }
 
     public void CopyToRenderState(int index, Replicator agent)
@@ -400,8 +403,10 @@ public class ReplicatorPopulationState
         PassiveWanderRate[dstIndex] = PassiveWanderRate[srcIndex];
         PassiveTargetWanderRate[dstIndex] = PassiveTargetWanderRate[srcIndex];
         NextPassiveWanderUpdateTime[dstIndex] = NextPassiveWanderUpdateTime[srcIndex];
+        if (PrecisePassiveWanderDeadline != null) PrecisePassiveWanderDeadline[dstIndex] = PrecisePassiveWanderDeadline[srcIndex];
         PassiveWanderSequence[dstIndex] = PassiveWanderSequence[srcIndex];
         NextPassiveVerticalDriftTime[dstIndex] = NextPassiveVerticalDriftTime[srcIndex];
+        if (PrecisePassiveVerticalDeadline != null) PrecisePassiveVerticalDeadline[dstIndex] = PrecisePassiveVerticalDeadline[srcIndex];
         PassiveVisualRadius[dstIndex] = PassiveVisualRadius[srcIndex];
         ActiveMovement[dstIndex] = ActiveMovement[srcIndex];
         Size[dstIndex] = Size[srcIndex];
@@ -445,8 +450,10 @@ public class ReplicatorPopulationState
         PassiveWanderRate[index] = 0f;
         PassiveTargetWanderRate[index] = 0f;
         NextPassiveWanderUpdateTime[index] = 0f;
+        if (PrecisePassiveWanderDeadline != null) PrecisePassiveWanderDeadline[index] = 0d;
         PassiveWanderSequence[index] = 0;
         NextPassiveVerticalDriftTime[index] = 0f;
+        if (PrecisePassiveVerticalDeadline != null) PrecisePassiveVerticalDeadline[index] = 0d;
         PassiveVisualRadius[index] = 0f;
         ActiveMovement[index] = default;
     }
@@ -507,8 +514,10 @@ public class ReplicatorPopulationState
         Array.Resize(ref PassiveWanderRate, newCapacity);
         Array.Resize(ref PassiveTargetWanderRate, newCapacity);
         Array.Resize(ref NextPassiveWanderUpdateTime, newCapacity);
+        if (PrecisePassiveWanderDeadline != null) Array.Resize(ref PrecisePassiveWanderDeadline, newCapacity);
         Array.Resize(ref PassiveWanderSequence, newCapacity);
         Array.Resize(ref NextPassiveVerticalDriftTime, newCapacity);
+        if (PrecisePassiveVerticalDeadline != null) Array.Resize(ref PrecisePassiveVerticalDeadline, newCapacity);
         Array.Resize(ref PassiveVisualRadius, newCapacity);
         Array.Resize(ref ActiveMovement, newCapacity);
         Array.Resize(ref Size, newCapacity);

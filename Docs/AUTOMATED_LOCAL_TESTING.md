@@ -21,7 +21,7 @@ Run the launcher from PowerShell 7 on Windows. The project pins Unity **6000.3.2
 
 `-Results` also accepts an NUnit XML or the actual campaign directory, including historical campaigns. It reads the stored artifacts without launching Unity. The parser self-check writes small fixtures under the ignored results root.
 
-EditMode runs use `-batchmode -nographics`. Ordinary PlayMode keeps a graphics device for rendering-dependent fixtures. Windows Player uses Unity Test Framework's `StandaloneWindows64` target and collects its test results. Leave the graphics window running and undisturbed for a rendered comparison. [Unity Editor command-line options](https://docs.unity.com/en-us/engine/6000.3/manual/unity-editor/command-line-arguments/editor)
+EditMode runs use `-batchmode -nographics`. Ordinary PlayMode keeps a graphics device for rendering-dependent fixtures. Editor PlayMode accepts `-NullGraphics` for explicitly selected compatible correctness and fixed-work fixtures. Windows Player uses Unity Test Framework's `StandaloneWindows64` target and collects its test results. Leave the graphics window running and undisturbed for a rendered comparison. [Unity Editor command-line options](https://docs.unity.com/en-us/engine/6000.3/manual/unity-editor/command-line-arguments/editor)
 
 Unfiltered suites select the test platform. An assembly-name filter can opt into explicit tests in Test Framework 1.6. The benchmark launcher instead sends a single anchored full-method filter, for example `^GeodesicPerformanceBenchmarkTests\.RunP2b_A10000_Basic$`. This exact leaf matches the explicit test in the installed framework. A fixture-level filter does not provide the same selection. The launcher omits `-quit` so the Test Framework owns exit and result writing.
 

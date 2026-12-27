@@ -98,6 +98,8 @@ public class SunSkyRotator : MonoBehaviour
     private Quaternion initialRotation;
     private float accumulatedOrbitAngle;
     private double orbitAngleOffsetDegrees;
+    private bool UseReducedSolarPhase => scaleRotationWithSimulationSpeed
+        && replicatorManager != null && replicatorManager.UsesFixedGeodesicClock;
     private Vector3 initialOrbitForward;
 
     private Material originalSkybox;
@@ -182,7 +184,9 @@ public class SunSkyRotator : MonoBehaviour
             northernSummerAtPhaseZero = snapshot.northernSummerAtPhaseZero;
             accumulatedOrbitAngle = snapshot.accumulatedOrbitAngle;
             orbitAngleOffsetDegrees = clockSnapshot != null
-                ? accumulatedOrbitAngle - clockSnapshot.simulationTimeSeconds * orbitDegreesPerSecond
+                ? snapshot.preciseOrbitOffsetAvailable && double.IsFinite(snapshot.preciseOrbitOffsetDegrees)
+                    ? snapshot.preciseOrbitOffsetDegrees
+                    : accumulatedOrbitAngle - clockSnapshot.simulationTimeSeconds * orbitDegreesPerSecond
                 : accumulatedOrbitAngle;
             sunColor = snapshot.sunColor.ToColor();
             sunEmissionIntensity = snapshot.sunEmissionIntensity;
@@ -228,6 +232,8 @@ public class SunSkyRotator : MonoBehaviour
             seasonalPhaseOffset = seasonalPhaseOffset,
             northernSummerAtPhaseZero = northernSummerAtPhaseZero,
             accumulatedOrbitAngle = accumulatedOrbitAngle,
+            preciseOrbitOffsetAvailable = UseReducedSolarPhase,
+            preciseOrbitOffsetDegrees = UseReducedSolarPhase ? orbitAngleOffsetDegrees : 0d,
             skyboxSnapshotAvailable = runtimeSkybox != null && runtimeSkybox.HasFloat("_Rotation"),
             skyboxRotation = GetCurrentSkyboxRotation(),
             sunColor = new SerializableColor(sunColor),
@@ -502,22 +508,47 @@ public class SunSkyRotator : MonoBehaviour
     }
 
     /// <summary>Pure ephemeris query; does not mutate the visible sun transform or orbit state.</summary>
-    public Vector3 GetPlanetToSunDirectionWorldAtSimulationTime(double simulationTimeSeconds)
+    public Vector3 GetPlanetToSunDirectionWorldAtSimulationTime(double simulationTimeSeconds) =>
+        GetTimeIndexedDirection(simulationTimeSeconds, UseReducedSolarPhase);
+
+    private Vector3 GetTimeIndexedDirection(double simulationTimeSeconds, bool reducePhase)
     {
         EnsureEphemerisBasis();
         Vector3 axis = GetOrbitAxis();
-        float orbitAngle = (float)GetOrbitAngleDegreesAtSimulationTime(simulationTimeSeconds);
+        double fullAngle = GetOrbitAngleDegreesAtSimulationTime(simulationTimeSeconds);
+        float orbitAngle = (float)(reducePhase ? PositiveRemainder(fullAngle, 360d) : fullAngle);
         Quaternion orbitRotation = Quaternion.AngleAxis(orbitAngle, axis);
         if (!keepOrbitOnEquator) return -(orbitRotation * initialRotation * Vector3.forward).normalized;
         Vector3 orbitForward = orbitRotation * initialOrbitForward;
         Vector3 east = Vector3.Cross(axis, orbitForward);
         if (east.sqrMagnitude < 0.0001f) { east = Vector3.Cross(axis, Vector3.right); if (east.sqrMagnitude < 0.0001f) east = Vector3.Cross(axis, Vector3.forward); }
-        Quaternion declinationRotation = Quaternion.AngleAxis(-GetSeasonalDeclinationDegrees(orbitAngle), east.normalized);
+        float declination = reducePhase ? GetReducedDeclination(fullAngle) : GetSeasonalDeclinationDegrees(orbitAngle);
+        Quaternion declinationRotation = Quaternion.AngleAxis(-declination, east.normalized);
         return -(declinationRotation * orbitForward).normalized;
     }
 
+    private static double PositiveRemainder(double value, double period)
+    {
+        double phase = value % period;
+        return phase < 0d ? phase + period : phase;
+    }
+
+    private float GetReducedDeclination(double fullAngle)
+    {
+        if (!enableSeasons || !float.IsFinite(GetYearLengthSeconds()) || GetYearLengthSeconds() <= 0f)
+            return 0f;
+        double yearDegrees = 360d * yearLengthInDays;
+        double phase = PositiveRemainder(fullAngle, yearDegrees) / (360d * Math.Max(1f, yearLengthInDays));
+        double radians = phase * (2d * Math.PI) + seasonalPhaseOffset;
+        double wave = northernSummerAtPhaseZero ? Math.Cos(radians) : Math.Sin(radians);
+        return (float)(Mathf.Clamp(axisTiltDegrees, 0f, 90f) * wave);
+    }
+
     public double GetOrbitAngleDegreesAtSimulationTime(double simulationTimeSeconds) => orbitAngleOffsetDegrees + Math.Max(0d, simulationTimeSeconds) * orbitDegreesPerSecond;
-    public float GetDayPhase01AtSimulationTime(double simulationTimeSeconds) => Mathf.Repeat((float)(GetOrbitAngleDegreesAtSimulationTime(simulationTimeSeconds) / 360d), 1f);
+    public float GetDayPhase01AtSimulationTime(double simulationTimeSeconds) =>
+        UseReducedSolarPhase
+            ? (float)(PositiveRemainder(GetOrbitAngleDegreesAtSimulationTime(simulationTimeSeconds), 360d) / 360d)
+            : Mathf.Repeat((float)(GetOrbitAngleDegreesAtSimulationTime(simulationTimeSeconds) / 360d), 1f);
     public double CurrentOrbitTimeSeconds => replicatorManager != null ? replicatorManager.SimulationTimeSeconds : (orbitDegreesPerSecond > 0f ? accumulatedOrbitAngle / orbitDegreesPerSecond : 0d);
 
     private void EnsureEphemerisBasis()

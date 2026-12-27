@@ -147,7 +147,7 @@ public sealed partial class GeodesicBiologyRuntime
         state.ActiveMovement[index] = default;
         // Position and growth state are retained; the next active tick learns from this habitat.
         EnsurePassiveKinematicState(index, state, planet.transform.worldToLocalMatrix);
-        if (type == LocomotionType.PassiveDrift) InitializePassiveSchedulesAtSpawn(state, index, passiveMovementTime);
+        if (type == LocomotionType.PassiveDrift) InitializeCurrentPassiveSchedules(state, index);
     }
 
     private void SetHydrogenotrophMovementInputs(float co2, float h2, bool inhibition, float comfort, float stress, float floor)

@@ -4,6 +4,7 @@ param(
     [Parameter(ParameterSetName = 'Correctness')]
     [ValidateSet('EditMode', 'PlayMode', 'WindowsPlayer')][string]$Suite = 'EditMode',
     [Parameter(ParameterSetName = 'Correctness')][string]$Filter,
+    [Parameter(ParameterSetName = 'Correctness')][switch]$NullGraphics,
     [Parameter(ParameterSetName = 'Benchmark', Mandatory)]
     [ValidatePattern('^Run[A-Za-z0-9_]+$')][string]$Benchmark,
     [Parameter(ParameterSetName = 'Benchmark')]
@@ -57,6 +58,7 @@ $isBenchmark = $PSCmdlet.ParameterSetName -eq 'Benchmark'
 $isHeadless = $isBenchmark -and $Environment -eq 'Headless'
 $platform = if ($Suite -eq 'WindowsPlayer' -or ($isBenchmark -and $UseWindowsPlayer)) { 'StandaloneWindows64' }
     elseif ($isBenchmark) { 'PlayMode' } else { $Suite }
+if ($NullGraphics -and $platform -ne 'PlayMode') { throw '-NullGraphics requires Editor PlayMode.' }
 if ($platform -eq 'StandaloneWindows64') {
     if ($isHeadless) { throw 'Headless benchmarks use Editor PlayMode with the Null graphics device.' }
     $playerSupport = Join-Path (Split-Path -Parent $UnityEditor) 'Data/PlaybackEngines/WindowsStandaloneSupport'
@@ -71,7 +73,7 @@ $campaignRoot = Join-Path $directory 'campaigns'
 
 $arguments = @('-batchmode', '-projectPath', $project, '-runTests', '-testPlatform', $platform,
     '-testResults', $xmlPath, '-logFile', $logPath)
-if ($isHeadless -or (!$isBenchmark -and $Suite -eq 'EditMode')) { $arguments += '-nographics' }
+if ($isHeadless -or $NullGraphics -or (!$isBenchmark -and $Suite -eq 'EditMode')) { $arguments += '-nographics' }
 if ($isBenchmark) {
     $testName = "GeodesicPerformanceBenchmarkTests.$Benchmark"
     $arguments += @('-testFilter', ('^' + [regex]::Escape($testName) + '$'))

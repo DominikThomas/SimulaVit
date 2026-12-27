@@ -58,6 +58,9 @@ public class SunSkySnapshot
     public float seasonalPhaseOffset;
     public bool northernSummerAtPhaseZero;
     public float accumulatedOrbitAngle;
+    // Older snapshots only contain the float angle. A precise offset requires the paired clock.
+    public bool preciseOrbitOffsetAvailable;
+    public double preciseOrbitOffsetDegrees;
     public bool skyboxSnapshotAvailable;
     public float skyboxRotation;
     public SerializableColor sunColor;
