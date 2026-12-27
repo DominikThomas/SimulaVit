@@ -55,6 +55,14 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
     internal const float BenchmarkStepSeconds = 1f / 30f;
     internal double FixedBiologicalStepSeconds { get; private set; } = BenchmarkStepSeconds;
     private double fixedClockCompensation;
+    private double presentationClockOrigin;
+
+    // Sample after RunFrame. Interpolate through the last completed interval using
+    // retained demand. Discarded whole demand can never move the rendered time ahead.
+    internal double SolarPresentationTimeSeconds => UsesFixedDemand && !UseBenchmarkFixedStep
+        ? Math.Clamp(simulationTimeSeconds - FixedBiologicalStepSeconds + ResidualWallDemandSeconds,
+            presentationClockOrigin, simulationTimeSeconds)
+        : simulationTimeSeconds;
 
     public int SimulationStepsPerFrame => simulationStepsPerFrame;
     public float SimulationSpeedMultiplier => simulationSpeedMultiplier;
@@ -122,6 +130,7 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
         FixedBiologicalStepSeconds = BenchmarkStepSeconds;
         ResidualWallDemandSeconds = AbandonedWallDemandSeconds = 0d;
         fixedClockCompensation = 0d;
+        presentationClockOrigin = simulationTimeSeconds;
     }
 
     private void OnDestroy()
@@ -174,7 +183,7 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
     {
         ResidualWallDemandSeconds = AbandonedWallDemandSeconds = 0d;
         fixedClockCompensation = 0d;
-        simulationTimeSeconds = 0d;
+        simulationTimeSeconds = presentationClockOrigin = 0d;
         stepPublication?.ResetIfClockRegressed(simulationTimeSeconds);
         discardNextFrameDelta = true;
         ResetFrameTiming();
@@ -190,7 +199,7 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
 
         ResidualWallDemandSeconds = AbandonedWallDemandSeconds = 0d;
         fixedClockCompensation = 0d;
-        simulationTimeSeconds = System.Math.Max(0d, snapshot.simulationTimeSeconds);
+        simulationTimeSeconds = presentationClockOrigin = System.Math.Max(0d, snapshot.simulationTimeSeconds);
         simulationStepsPerFrame = Mathf.Max(0, snapshot.simulationStepsPerFrame);
         simulationSpeedMultiplier = simulationStepsPerFrame;
         pauseDetected = snapshot.pauseDetected;

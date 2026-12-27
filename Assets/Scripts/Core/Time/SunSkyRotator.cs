@@ -71,9 +71,9 @@ public class SunSkyRotator : MonoBehaviour
     [Tooltip("Emit one compact lighting report after initialization and warnings when synchronization is invalid.")]
     public bool logSunLightingDiagnostics;
     [Min(0.01f)] public float angularMismatchWarningDegrees = 1f;
-    [SerializeField, Tooltip("Read-only: physical directional light synchronized with the visible sun.")] private Light currentDirectionalLight;
-    [SerializeField, Tooltip("Read-only: planet-to-sun direction in world space.")] private Vector3 planetToSunDirectionWorld;
-    [SerializeField, Tooltip("Read-only: direction in which sunlight rays travel in world space.")] private Vector3 sunToPlanetDirectionWorld;
+    [SerializeField, Tooltip("Read-only: render directional light synchronized with the visible sun.")] private Light currentDirectionalLight;
+    [SerializeField, Tooltip("Read-only: presented planet-to-sun direction in world space.")] private Vector3 planetToSunDirectionWorld;
+    [SerializeField, Tooltip("Read-only: presented sunlight ray direction in world space.")] private Vector3 sunToPlanetDirectionWorld;
     [SerializeField, Tooltip("Read-only: angular difference between expected ray direction and the light transform forward.")] private float lightDirectionAngularError;
     [SerializeField, Tooltip("Read-only: whether the terrain shader consumes the URP main light.")] private bool terrainMainLightSupport;
     [SerializeField, Tooltip("Read-only: whether the ocean shader consumes the URP main light.")] private bool oceanMainLightSupport;
@@ -86,10 +86,16 @@ public class SunSkyRotator : MonoBehaviour
     [SerializeField, Tooltip("Read-only geometric central-disc visibility factor.")] private float visibleDiscFactor;
     [SerializeField, Tooltip("Read-only after-horizon glow factor.")] private float glowFactor;
 
-    public Vector3 PlanetToSunDirectionWorld => planetToSunDirectionWorld;
-    public Vector3 SunToPlanetDirectionWorld => sunToPlanetDirectionWorld;
+    // Clock-coupled scientific consumers never read the disc or the render Light.
+    public Vector3 PlanetToSunDirectionWorld => UseReducedSolarPhase
+        ? GetPlanetToSunDirectionWorldAtSimulationTime(replicatorManager.SimulationTimeSeconds)
+        : publishedPlanetToSunDirectionWorld;
+    public Vector3 SunToPlanetDirectionWorld => -PlanetToSunDirectionWorld;
     public Light CurrentDirectionalLight => currentDirectionalLight;
-    public bool IsSunDirectionValid { get; private set; }
+    public bool IsSunDirectionValid => UseReducedSolarPhase
+        ? float.IsFinite(orbitDegreesPerSecond) : isPublishedDirectionValid;
+    private bool isPublishedDirectionValid;
+    private Vector3 publishedPlanetToSunDirectionWorld;
     public float LightDirectionAngularError => lightDirectionAngularError;
     public bool TerrainMainLightSupport => terrainMainLightSupport;
     public bool OceanMainLightSupport => oceanMainLightSupport;
@@ -106,6 +112,7 @@ public class SunSkyRotator : MonoBehaviour
     private Material runtimeSkybox;
     private float initialSkyboxRotation;
     private float currentSkyboxRotation;
+    private double fixedSkyboxPhaseOffset;
 
     private GameObject generatedSunObject;
     private Material runtimeSunMaterial;
@@ -135,6 +142,7 @@ public class SunSkyRotator : MonoBehaviour
         ResolveReplicatorManagerReference();
         ResolvePlanetRadius();
         SetupSkybox();
+        fixedSkyboxPhaseOffset = initialSkyboxRotation;
         CreateSunVisual();
         UpdateSunVisualPosition();
         UpdateSunVisualAppearance();
@@ -162,6 +170,7 @@ public class SunSkyRotator : MonoBehaviour
         orbitAngleOffsetDegrees = -simulationTime * orbitDegreesPerSecond;
         transform.rotation = initialRotation;
         currentSkyboxRotation = initialSkyboxRotation;
+        fixedSkyboxPhaseOffset = initialSkyboxRotation;
         ApplySkyboxRotation(currentSkyboxRotation);
         CacheInitialOrbitForward();
         UpdateSunVisualPosition();
@@ -193,9 +202,7 @@ public class SunSkyRotator : MonoBehaviour
             currentSkyboxRotation = snapshot.skyboxSnapshotAvailable
                 ? snapshot.skyboxRotation
                 : CalculateSkyboxRotationForOrbitAngle(accumulatedOrbitAngle);
-            ApplySkyboxRotation(currentSkyboxRotation);
-            UpdateSunVisualPosition();
-            UpdateSunVisualAppearance();
+            RestoreSolarPresentation(clockSnapshot);
             DynamicGI.UpdateEnvironment();
             return true;
         }
@@ -206,9 +213,7 @@ public class SunSkyRotator : MonoBehaviour
             orbitAngleOffsetDegrees = 0d;
             transform.rotation = Quaternion.AngleAxis(accumulatedOrbitAngle, GetOrbitAxis()) * initialRotation;
             currentSkyboxRotation = CalculateSkyboxRotationForOrbitAngle(accumulatedOrbitAngle);
-            ApplySkyboxRotation(currentSkyboxRotation);
-            UpdateSunVisualPosition();
-            UpdateSunVisualAppearance();
+            RestoreSolarPresentation(clockSnapshot);
             DynamicGI.UpdateEnvironment();
             Debug.LogWarning("Sun/sky save snapshot unavailable; reconstructed orbit phase from simulation time.", this);
             return false;
@@ -217,12 +222,30 @@ public class SunSkyRotator : MonoBehaviour
         return false;
     }
 
+    private void RestoreSolarPresentation(SimulationClockSnapshot clockSnapshot)
+    {
+        ApplySkyboxRotation(currentSkyboxRotation);
+        if (UseReducedSolarPhase)
+        {
+            double time = clockSnapshot?.simulationTimeSeconds ?? replicatorManager.SimulationTimeSeconds;
+            fixedSkyboxPhaseOffset = currentSkyboxRotation
+                - GetOrbitAngleDegreesAtSimulationTime(time) * skyboxRotationMultiplier;
+        }
+        // A legacy save can be applied while the geodesic world is still being
+        // replaced. Retain the snapshot pose until the next rendered frame.
+        UpdateSunVisualPosition();
+        UpdateSunVisualAppearance();
+    }
+
     public SunSkySnapshot CaptureSnapshot()
     {
+        bool precise = UseReducedSolarPhase;
+        double time = precise ? replicatorManager.SimulationTimeSeconds : 0d;
         return new SunSkySnapshot
         {
             available = true,
-            rotation = new SerializableQuaternion(transform.rotation),
+            rotation = new SerializableQuaternion(precise
+                ? RotationForSunRays(-GetPlanetToSunDirectionWorldAtSimulationTime(time)) : transform.rotation),
             orbitDegreesPerSecond = orbitDegreesPerSecond,
             orbitAxis = new SerializableVector3(orbitAxis),
             keepOrbitOnEquator = keepOrbitOnEquator,
@@ -231,11 +254,11 @@ public class SunSkyRotator : MonoBehaviour
             yearLengthInDays = yearLengthInDays,
             seasonalPhaseOffset = seasonalPhaseOffset,
             northernSummerAtPhaseZero = northernSummerAtPhaseZero,
-            accumulatedOrbitAngle = accumulatedOrbitAngle,
-            preciseOrbitOffsetAvailable = UseReducedSolarPhase,
-            preciseOrbitOffsetDegrees = UseReducedSolarPhase ? orbitAngleOffsetDegrees : 0d,
+            accumulatedOrbitAngle = precise ? (float)GetOrbitAngleDegreesAtSimulationTime(time) : accumulatedOrbitAngle,
+            preciseOrbitOffsetAvailable = precise,
+            preciseOrbitOffsetDegrees = precise ? orbitAngleOffsetDegrees : 0d,
             skyboxSnapshotAvailable = runtimeSkybox != null && runtimeSkybox.HasFloat("_Rotation"),
-            skyboxRotation = GetCurrentSkyboxRotation(),
+            skyboxRotation = precise && rotateSkybox ? GetFixedSkyboxRotation(time) : GetCurrentSkyboxRotation(),
             sunColor = new SerializableColor(sunColor),
             sunEmissionIntensity = sunEmissionIntensity
         };
@@ -243,6 +266,8 @@ public class SunSkyRotator : MonoBehaviour
 
     void Update()
     {
+        if (UseReducedSolarPhase) return;
+
         float dt = GetSimulationDeltaTime();
         Vector3 axis = GetOrbitAxis();
 
@@ -296,9 +321,35 @@ public class SunSkyRotator : MonoBehaviour
 
     void LateUpdate()
     {
+        if (UseReducedSolarPhase)
+        {
+            PresentFixedSolarTime(replicatorManager.SolarPresentationTimeSeconds);
+            return;
+        }
+
         BillboardSunVisual();
         SynchronizePhysicalLight(false);
     }
+
+    private void PresentFixedSolarTime(double time)
+    {
+        Vector3 rays = -GetTimeIndexedDirection(time, reducePhase: true);
+        transform.rotation = RotationForSunRays(rays);
+        if (rotateSkybox && runtimeSkybox != null && runtimeSkybox.HasFloat("_Rotation"))
+            ApplySkyboxRotation(GetFixedSkyboxRotation(time));
+        UpdateSunVisualPosition();
+        UpdateSunVisualAppearance();
+        SynchronizePhysicalLight(false);
+    }
+
+    private static Quaternion RotationForSunRays(Vector3 rays)
+    {
+        Vector3 up = Mathf.Abs(Vector3.Dot(rays, Vector3.up)) < 0.98f ? Vector3.up : Vector3.forward;
+        return Quaternion.LookRotation(rays, up);
+    }
+
+    private float GetFixedSkyboxRotation(double time) =>
+        (float)PositiveRemainder(fixedSkyboxPhaseOffset + GetOrbitAngleDegreesAtSimulationTime(time) * skyboxRotationMultiplier, 360d);
 
     void ResolvePhysicalLight()
     {
@@ -333,22 +384,20 @@ public class SunSkyRotator : MonoBehaviour
     internal void SynchronizePhysicalLight(bool initializationReport)
     {
         Vector3 center = planetCenter != null ? planetCenter.position : Vector3.zero;
-        if (generatedSunObject == null)
-        {
-            IsSunDirectionValid = false;
-            return;
-        }
-
-        Vector3 planetToSun = generatedSunObject.transform.position - center;
-        IsSunDirectionValid = planetToSun.sqrMagnitude > DirectionEpsilon;
-        if (!IsSunDirectionValid) return;
+        Vector3 planetToSun = generatedSunObject != null ? generatedSunObject.transform.position - center : Vector3.zero;
+        bool valid = planetToSun.sqrMagnitude > DirectionEpsilon;
+        // The legacy and uncoupled paths retain their last published input.
+        // Never put an interpolated direction into their fallback cache.
+        bool publishLegacyDirection = !UseReducedSolarPhase;
+        if (publishLegacyDirection) isPublishedDirectionValid = valid;
+        if (!valid) return;
 
         planetToSunDirectionWorld = planetToSun.normalized;
+        if (publishLegacyDirection) publishedPlanetToSunDirectionWorld = planetToSunDirectionWorld;
         sunToPlanetDirectionWorld = -planetToSunDirectionWorld;
         if (currentDirectionalLight != null)
         {
-            Vector3 up = Mathf.Abs(Vector3.Dot(sunToPlanetDirectionWorld, Vector3.up)) < 0.98f ? Vector3.up : Vector3.forward;
-            currentDirectionalLight.transform.rotation = Quaternion.LookRotation(sunToPlanetDirectionWorld, up);
+            currentDirectionalLight.transform.rotation = RotationForSunRays(sunToPlanetDirectionWorld);
             lightDirectionAngularError = Vector3.Angle(sunToPlanetDirectionWorld, currentDirectionalLight.transform.forward);
         }
         else
@@ -385,7 +434,7 @@ public class SunSkyRotator : MonoBehaviour
         Renderer oceanRenderer = ocean != null ? ocean.GetComponent<Renderer>() : null;
         string terrainMaterial = terrainRenderer != null && terrainRenderer.sharedMaterial != null ? $"{terrainRenderer.sharedMaterial.name}/{terrainRenderer.sharedMaterial.shader.name}" : "<none>";
         string oceanMaterial = oceanRenderer != null && oceanRenderer.sharedMaterial != null ? $"{oceanRenderer.sharedMaterial.name}/{oceanRenderer.sharedMaterial.shader.name}" : "<none>";
-        Debug.Log($"[SunLighting] planetToSunWS={planetToSunDirectionWorld}, sunRayWS={sunToPlanetDirectionWorld}, lightForward={(currentDirectionalLight != null ? currentDirectionalLight.transform.forward.ToString() : "<none>")}, angularError={lightDirectionAngularError:F3}, directionalLight={(currentDirectionalLight != null ? currentDirectionalLight.name : "<none>")}, renderSettingsSun={(RenderSettings.sun != null ? RenderSettings.sun.name : "<none>")}, terrain={terrainMaterial}, terrainMainLight={terrainMainLightSupport}, ocean={oceanMaterial}, oceanMainLight={oceanMainLightSupport}", this);
+        Debug.Log($"[SunLighting] visiblePlanetToSunWS={planetToSunDirectionWorld}, sunRayWS={sunToPlanetDirectionWorld}, lightForward={(currentDirectionalLight != null ? currentDirectionalLight.transform.forward.ToString() : "<none>")}, angularError={lightDirectionAngularError:F3}, directionalLight={(currentDirectionalLight != null ? currentDirectionalLight.name : "<none>")}, renderSettingsSun={(RenderSettings.sun != null ? RenderSettings.sun.name : "<none>")}, terrain={terrainMaterial}, terrainMainLight={terrainMainLightSupport}, ocean={oceanMaterial}, oceanMainLight={oceanMainLightSupport}", this);
     }
 
     void CacheInitialOrbitForward()
@@ -566,7 +615,9 @@ public class SunSkyRotator : MonoBehaviour
 
     float GetSeasonalDeclinationDegrees()
     {
-        return GetSeasonalDeclinationDegrees(accumulatedOrbitAngle);
+        return UseReducedSolarPhase
+            ? GetReducedDeclination(GetOrbitAngleDegreesAtSimulationTime(replicatorManager.SimulationTimeSeconds))
+            : GetSeasonalDeclinationDegrees(accumulatedOrbitAngle);
     }
 
     float GetSeasonalDeclinationDegrees(float orbitAngleDegrees)

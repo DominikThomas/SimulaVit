@@ -60,3 +60,26 @@ The ecology fixture uses three seeds and samples 20, 240, 480 and 960 simulated 
 The subdivision-6 fixture stages 0, 1,000, 5,000, 10,000 and 30,000 organisms on identical seeded initial worlds. Each preset gets a 10 simulated second matched-work window and fresh 180-frame windows at requested 1×, 10× and 100×. It checks actual camera callbacks in a graphical Player. The capture records completed steps, throughput, demand loss, frame tails, GC allocations and the simulation, lifecycle, reaction, movement, chemistry, transport and thermal markers. Profiler counters unavailable in the current device are written as `-1`. Markers can be nested. Use per-epoch costs and epoch counts to assess environment work. Live windows measure completed work under the production 8 ms and 100-step policy. Matched windows use the explicit fixed-work override.
 
 Locate the `biological-timestep` CSV directory in the Unity test output or the temporary cache location printed by the fixtures. Before changing the default, compare the rendered Windows live windows for throughput and frame tails, repeat any noisy or representative captures, and review the matched-age ecological trajectories and controlled fixtures. No threshold or balance parameter has been adjusted to favor a candidate.
+
+## Solar presentation at larger timesteps
+
+In PlanetScene the apparent rotation comes from the orbiting directional sun and the skybox. The planet root, colliders and organism coordinates use the same stationary world basis. The sun disc, its horizon occultation and color, and skybox material `_Rotation` previously advanced on completed clock steps. The directional Light followed the disc. Geodesic terrain, ocean and lake shaders and atmospheric scattering use the URP main light for the terminator, shadows and scattering. Temperature and inventory overlays still display their own simulation data at their existing cadences.
+
+FixedDemand supplies the solar renderer with the last completed time minus one step plus the scheduler's retained fractional demand. The sample stays between the clock's initialization or restoration time and the completed age. The first interval primes this buffer. At steady speed the display can lag authority by up to one step. The fractional demand advances presentation across render frames with zero completed steps. Pause and focus loss hold the sample, and resume uses the next accepted delta. With several completed steps in one frame, presentation uses the latest completed interval. Abandoned whole-step demand does not contribute, and an overloaded frame can still leave a visible gap. Fixed-work benchmark mode displays its explicit completed age.
+
+The sun evaluates the existing double-precision day and year ephemeris at the presentation sample each rendered frame. The disc, Directional Light and skybox share that sample. Physical light queries, clock and sun snapshots, photosynthesis, thermal epoch forcing and ecology use authoritatively indexed solar time. The planet and collider transforms remain shared with picking, placement and overlays.
+
+### Windows validation
+
+```powershell
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Suite PlayMode -NullGraphics -Filter 'GeodesicStepSchedulingTests\.(SolarPresentationBetweenCompletedSteps|BiologicalTimestepReplayAndEpochs)$' -TimeoutSeconds 500
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Suite WindowsPlayer -Filter 'GeodesicStepSchedulingTests\.(SolarPresentationBetweenCompletedSteps|BiologicalTimestepReplayAndEpochs)$' -TimeoutSeconds 700
+
+$env:SIMULAVIT_SOLAR_TIMING = '1'
+.\Tools\Testing\Run-SimulaVitTests.ps1 -Suite WindowsPlayer -Filter 'GeodesicStepSchedulingTests\.SolarPresentationNativeTiming$' -TimeoutSeconds 720
+Remove-Item Env:SIMULAVIT_SOLAR_TIMING
+```
+
+The timing fixture writes `solar-frame-timing.csv` with frame wall time, synchronous simulation-call time, completed age and steps, discarded demand, presented age, and sun direction change. It covers 1/30, 0.2, 0.5 and 1 s at 1×, 10× and 100× with the solar component active and disabled. At 1× after priming, check that short frames with unchanged authoritative age still advance the presented angle. Compare frame P50, P95 and maximum durations with simulation-call time and demand loss. Compare simulated age gained per wall second between the two runs while accounting for the different completed work during overload. Repeat representative performance runs on the target machine before treating small differences as measured regressions.
+
+In an interactive rendered Player, start at 0.5 s and 1× and watch a moving shadow or terminator with the planet limb and sun disc both visible. Check terrain, ocean and atmosphere together, then pan the camera across the limb and pick cells and organisms near the coast. Repeat at 1/30, 0.2 and 1 s. Pause, change speed to 10× and 100×, lose and regain focus, and return to Startup and start another world. Cloud verification covers source syntax and independent interpolation arithmetic. Native appearance, frame timing and throughput are pending on Windows.

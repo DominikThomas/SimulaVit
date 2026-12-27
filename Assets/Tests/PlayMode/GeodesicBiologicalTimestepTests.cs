@@ -52,6 +52,7 @@ public sealed partial class GeodesicStepSchedulingTests
                     };
                     clock.GeodesicStepCompleted += stepObserver;
                     manager.enableRendering = arm == 1 && HasGraphics;
+                    sun.enabled = arm == 1;
                     for (int frame = 0; manager.SimulationStepCount < targetSteps; frame++)
                     {
                         Assert.That(frame, Is.LessThan(targetSteps * 3));
@@ -76,6 +77,7 @@ public sealed partial class GeodesicStepSchedulingTests
                     string hash = AuthorityHash(true);
                     if (arm == 0) reference = hash;
                     else Assert.That(hash, Is.EqualTo(reference), $"h={h:R} model={model}");
+                    sun.enabled = true;
                     ReturnToMenu();
                     manager.enabled = true;
                     yield return null;

@@ -527,6 +527,8 @@ public class ReplicatorManager : MonoBehaviour
         hudPresenter.PerformanceAnalyzer = analyzer;
     }
     public double SimulationTimeSeconds => simulationPipeline != null ? simulationPipeline.SimulationTimeSeconds : simulationTimeSeconds;
+    internal double SolarPresentationTimeSeconds => simulationPipeline != null
+        ? simulationPipeline.SolarPresentationTimeSeconds : simulationTimeSeconds;
     public bool IsInitializedForSimulation => isInitialized;
 
 
