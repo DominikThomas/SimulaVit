@@ -144,6 +144,8 @@ public class SimulationStartupConfig
     [Range(0f, 1f)] public float minimumLakeDepth = GeodesicLakeBasins.DefaultMinimumDepth;
 
     [Header("Advanced Environment Timing")]
+    [Tooltip("Fixed simulation timestep. Smaller steps provide finer biological resolution at higher CPU cost.")]
+    public float geodesicBiologicalStepSeconds = ReplicatorSimulationPipeline.BenchmarkStepSeconds;
     [Tooltip("Fixed simulated-time interval used only by ApproximateEcologicalProfiles temperature updates.")]
     public float approximateThermalIntervalSeconds = 2f;
     [Tooltip("Fixed simulated-time interval used by Geodesic dissolved-ocean resource transport.")]

@@ -1028,6 +1028,8 @@ public sealed class GeodesicPerformanceBenchmarkTests
                 resolved.planetSeed = settings.seed;
                 resolved.useRandomSeed = false;
                 resolved.startPaused = false;
+                // The historical headless campaign and its evidence schema require the reference h.
+                if (headless) resolved.geodesicBiologicalStepSeconds = ReplicatorSimulationPipeline.BenchmarkStepSeconds;
                 resolved.simulationSpeedMultiplier = CaptureSpeed(definition, overrides?.speedMultiplier ?? 0);
                 resolved.enablePerformanceRecording = true;
                 resolved.performanceWriteCsv = true;

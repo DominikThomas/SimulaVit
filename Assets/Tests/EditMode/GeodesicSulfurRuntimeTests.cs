@@ -270,7 +270,7 @@ public sealed class GeodesicSulfurRuntimeTests
             GeodesicReactionTestPipeline.React(runtime, State, MaxStore, observe, Co2Need, H2SNeed, Energy, .02f, .12f);
 
         public void Lifecycle(float rate, float split) => Invoke(runtime, "RunLifecycle", 1f, agents, State,
-            0f, rate, true, .2f, .5f, 2f, split, 10, null, false, false);
+            0f, rate, true, .2f, .5f, 2f, split, 10, null, false, false, null);
 
         public void AssertCleanAccounting()
         {

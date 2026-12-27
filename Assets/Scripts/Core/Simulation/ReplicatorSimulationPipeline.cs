@@ -53,6 +53,8 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
     internal bool OwnsGeodesicEnvironment => stepPublication != null;
     internal event Action<float> GeodesicStepCompleted;
     internal const float BenchmarkStepSeconds = 1f / 30f;
+    internal double FixedBiologicalStepSeconds { get; private set; } = BenchmarkStepSeconds;
+    private double fixedClockCompensation;
 
     public int SimulationStepsPerFrame => simulationStepsPerFrame;
     public float SimulationSpeedMultiplier => simulationSpeedMultiplier;
@@ -103,17 +105,23 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
 #endif
     }
 
-    internal void OwnGeodesicEnvironment(GeodesicOceanResourceField resource, GeodesicSurfaceTemperatureField thermal)
+    internal void OwnGeodesicEnvironment(GeodesicOceanResourceField resource, GeodesicSurfaceTemperatureField thermal,
+        float fixedBiologicalStepSeconds)
     {
         ReleaseGeodesicEnvironment();
         stepPublication = new GeodesicStepPublication(resource, thermal);
+        // Keep the validated float reference. The other presets are defined in decimal tenths.
+        FixedBiologicalStepSeconds = fixedBiologicalStepSeconds == BenchmarkStepSeconds
+            ? BenchmarkStepSeconds : Math.Round(fixedBiologicalStepSeconds * 10d) / 10d;
     }
 
     internal void ReleaseGeodesicEnvironment()
     {
         stepPublication?.Dispose();
         stepPublication = null;
+        FixedBiologicalStepSeconds = BenchmarkStepSeconds;
         ResidualWallDemandSeconds = AbandonedWallDemandSeconds = 0d;
+        fixedClockCompensation = 0d;
     }
 
     private void OnDestroy()
@@ -165,6 +173,7 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
     public void ResetClockForNewSimulation()
     {
         ResidualWallDemandSeconds = AbandonedWallDemandSeconds = 0d;
+        fixedClockCompensation = 0d;
         simulationTimeSeconds = 0d;
         stepPublication?.ResetIfClockRegressed(simulationTimeSeconds);
         discardNextFrameDelta = true;
@@ -180,6 +189,7 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
         }
 
         ResidualWallDemandSeconds = AbandonedWallDemandSeconds = 0d;
+        fixedClockCompensation = 0d;
         simulationTimeSeconds = System.Math.Max(0d, snapshot.simulationTimeSeconds);
         simulationStepsPerFrame = Mathf.Max(0, snapshot.simulationStepsPerFrame);
         simulationSpeedMultiplier = simulationStepsPerFrame;
@@ -250,16 +260,18 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
         rawRenderedFrameDelta = unscaledDeltaTime;
         frameDeltaTime = rawRenderedFrameDelta;
         simulationSpeedMultiplier = simulationStepsPerFrame;
-        simulationDeltaTime = UseBenchmarkFixedStep ? BenchmarkStepSeconds : Mathf.Min(rawRenderedFrameDelta, Mathf.Max(0.001f, maximumSimulationStepDeltaSeconds));
+        double stepSeconds = UsesFixedDemand ? FixedBiologicalStepSeconds : BenchmarkStepSeconds;
+        simulationDeltaTime = UseBenchmarkFixedStep ? (float)stepSeconds : Mathf.Min(rawRenderedFrameDelta, Mathf.Max(0.001f, maximumSimulationStepDeltaSeconds));
         simulationStepDeltaClamped = !UseBenchmarkFixedStep && simulationDeltaTime + 1e-7f < rawRenderedFrameDelta;
         int steps = simulationStepsPerFrame;
         if (fixedDemand)
         {
-            simulationDeltaTime = BenchmarkStepSeconds;
+            simulationDeltaTime = (float)stepSeconds;
             simulationStepDeltaClamped = false;
             steps = PlanFixedFrame(rawRenderedFrameDelta);
         }
-        frameSimulationDeltaTime = (float)((double)simulationDeltaTime * steps);
+        frameSimulationDeltaTime = (float)((fixedDemand || UseBenchmarkFixedStep ? stepSeconds : simulationDeltaTime) * steps);
+        bool hasCoarseBiology = UsesFixedDemand && stepSeconds != BenchmarkStepSeconds;
         simulationStepsExecutedThisFrame = replicatorManager.IsInitializedForSimulation ? steps : 0;
         effectiveSimulationTimeAdvanceThisFrame = frameSimulationDeltaTime;
         if (simulationStepDeltaClamped)
@@ -282,15 +294,16 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
                 long started = budget > 0 ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
                 for (int i = 0; i < steps; i++)
                 {
-                    RunSimulationStep(simulationDeltaTime);
+                    if (hasCoarseBiology) RunCoarseGeodesicStep(stepSeconds);
+                    else RunSimulationStep(simulationDeltaTime);
                     if (budget <= 0 || System.Diagnostics.Stopwatch.GetTimestamp() - started < budget)
                         continue;
 
                     int completed = i + 1;
-                    AbandonedWallDemandSeconds += (steps - completed) * (double)BenchmarkStepSeconds;
+                    AbandonedWallDemandSeconds += (steps - completed) * stepSeconds;
                     simulationStepsExecutedThisFrame = completed;
                     frameSimulationDeltaTime = effectiveSimulationTimeAdvanceThisFrame =
-                        (float)(completed * (double)BenchmarkStepSeconds);
+                        (float)(completed * stepSeconds);
                     break;
                 }
             }
@@ -329,10 +342,10 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
     {
         if (!float.IsFinite(wallSeconds) || wallSeconds <= 0f) return 0;
         double demand = ResidualWallDemandSeconds + (double)wallSeconds * simulationStepsPerFrame;
-        double whole = System.Math.Floor(demand / BenchmarkStepSeconds);
+        double whole = System.Math.Floor(demand / FixedBiologicalStepSeconds);
         int execute = (int)System.Math.Min(whole, MaximumFixedStepsPerFrame);
-        ResidualWallDemandSeconds = demand - whole * BenchmarkStepSeconds;
-        AbandonedWallDemandSeconds += (whole - execute) * BenchmarkStepSeconds;
+        ResidualWallDemandSeconds = demand - whole * FixedBiologicalStepSeconds;
+        AbandonedWallDemandSeconds += (whole - execute) * FixedBiologicalStepSeconds;
         return execute;
     }
 
@@ -363,6 +376,28 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
 #else
     return _runtimePaused;
 #endif
+    }
+
+    private void RunCoarseGeodesicStep(double stepSeconds)
+    {
+        double start = simulationTimeSeconds;
+        // Compensate repeated addition so decimal presets hit environmental deadlines over long runs.
+        double increment = stepSeconds - fixedClockCompensation;
+        double end = start + increment;
+        fixedClockCompensation = (end - start) - increment;
+        // Preserve independent scientific work inside the indivisible scheduler step.
+        int slices = (int)Math.Round(stepSeconds * 10d);
+        int resourcesServed = 0, thermalServed = 0;
+        for (int slice = 1; slice <= slices; slice++)
+        {
+            bool complete = slice == slices;
+            simulationTimeSeconds = complete ? end : start + slice / 10d;
+            replicatorManager.AdvanceSimulationStep((float)stepSeconds, simulationTimeSeconds, complete);
+            replicatorManager.RunGeodesicBiologyStep(GeodesicBiologyRuntime.PassiveKinematicsIntervalSeconds,
+                complete ? (float)stepSeconds : 0f, slice == 1);
+            stepPublication.PublishDue(simulationTimeSeconds, ref resourcesServed, ref thermalServed);
+        }
+        GeodesicStepCompleted?.Invoke((float)stepSeconds);
     }
 
     private void RunSimulationStep(float stepDeltaTime)

@@ -40,6 +40,7 @@ public partial class SimulationStartupController : MonoBehaviour
     public const float DefaultApproximateThermalIntervalSeconds = 2f;
     public const float DefaultResourceTransportIntervalSeconds = 5f;
     public const float DefaultChemistryTelemetryIntervalSimSeconds = 0f;
+    internal static readonly float[] BiologicalStepPresets = { ReplicatorSimulationPipeline.BenchmarkStepSeconds, 0.1f, 0.2f, 0.5f, 1f };
     public static readonly float[] ApproximateThermalIntervalPresets = { 0.5f, 1f, 2f, 5f };
     public static readonly float[] ResourceTransportIntervalPresets = { 1f, 2f, 5f, 10f };
 
@@ -536,6 +537,7 @@ public partial class SimulationStartupController : MonoBehaviour
         destination.geodesicFounderMeanIntervalSeconds = source.geodesicFounderMeanIntervalSeconds;
         destination.geodesicFounderOngoingEmergence = source.geodesicFounderOngoingEmergence;
         destination.geodesicFounderOngoingMeanIntervalSeconds = source.geodesicFounderOngoingMeanIntervalSeconds;
+        destination.geodesicBiologicalStepSeconds = source.geodesicBiologicalStepSeconds;
         destination.approximateThermalIntervalSeconds = source.approximateThermalIntervalSeconds;
         destination.geodesicResourceTransportIntervalSeconds = source.geodesicResourceTransportIntervalSeconds;
         destination.chemistryTelemetryIntervalSimSeconds = source.chemistryTelemetryIntervalSimSeconds;
@@ -701,7 +703,7 @@ public partial class SimulationStartupController : MonoBehaviour
         else if (currentConfig.gridType == PlanetGridType.GeodesicIcosphere)
         {
             if (replicatorManager != null && !replicatorManager.InitializeForSimulation(true, lifecycleThermalSampling,
-                lifecycleThermalExecution, passiveMovement, passiveRadialPose, activeMovement))
+                lifecycleThermalExecution, passiveMovement, passiveRadialPose, activeMovement, currentConfig.geodesicBiologicalStepSeconds))
             {
                 throw new InvalidOperationException("Geodesic biology initialization failed.");
             }
@@ -1081,10 +1083,14 @@ public partial class SimulationStartupController : MonoBehaviour
         config.majorRiverThreshold = NormalizeRiverThreshold(config.majorRiverThreshold, GeodesicRiverSystem.DefaultMajorRiverThreshold);
         config.cubeSphereResolution = Mathf.Clamp(config.cubeSphereResolution, 3, 240);
         config.geodesicSubdivisionLevel = Mathf.Clamp(config.geodesicSubdivisionLevel, 0, GeodesicGridTopology.MaxSupportedSubdivision);
+        config.geodesicBiologicalStepSeconds = NormalizeBiologicalStep(config.geodesicBiologicalStepSeconds);
         config.approximateThermalIntervalSeconds = NormalizeToPreset(config.approximateThermalIntervalSeconds, ApproximateThermalIntervalPresets, DefaultApproximateThermalIntervalSeconds);
         config.geodesicResourceTransportIntervalSeconds = NormalizeToPreset(config.geodesicResourceTransportIntervalSeconds, ResourceTransportIntervalPresets, DefaultResourceTransportIntervalSeconds);
         if (float.IsNaN(config.chemistryTelemetryIntervalSimSeconds) || float.IsInfinity(config.chemistryTelemetryIntervalSimSeconds)) config.chemistryTelemetryIntervalSimSeconds = DefaultChemistryTelemetryIntervalSimSeconds;
     }
+
+    internal static float NormalizeBiologicalStep(float seconds) =>
+        Array.IndexOf(BiologicalStepPresets, seconds) >= 0 ? seconds : ReplicatorSimulationPipeline.BenchmarkStepSeconds;
 
     public static float NormalizeRiverThreshold(float value, float fallback)
     {
@@ -1275,6 +1281,8 @@ public partial class SimulationStartupController : MonoBehaviour
         saved.maximumValleyCarveDepth = GeodesicValleyCarving.DefaultDepth;
         saved.minimumValleyCarveRunoff = GeodesicValleyCarving.DefaultRunoff;
         saved.valleyCarveWidth = GeodesicValleyCarving.DefaultWidth;
+        // A missing field keeps the historical 30 Hz clock even with a customized scene default.
+        saved.geodesicBiologicalStepSeconds = ReplicatorSimulationPipeline.BenchmarkStepSeconds;
         if (!string.IsNullOrWhiteSpace(json)) JsonUtility.FromJsonOverwrite(json, saved);
         var config = saved.ToConfig(authoritativeFallback);
         NormalizeAdditionalSettings(config, authoritativeFallback);
@@ -1347,6 +1355,7 @@ public partial class SimulationStartupController : MonoBehaviour
         public float mutationGateMinO2ForAerobes;
         public bool startPaused;
         public float simulationSpeedMultiplier;
+        public float geodesicBiologicalStepSeconds;
         public float approximateThermalIntervalSeconds;
         public float geodesicResourceTransportIntervalSeconds;
         public float chemistryTelemetryIntervalSimSeconds;
@@ -1437,6 +1446,7 @@ public partial class SimulationStartupController : MonoBehaviour
                 mutationGateMinO2ForAerobes = config.biology?.mutationGateMinO2ForAerobes ?? 0.01f,
                 startPaused = config.startPaused,
                 simulationSpeedMultiplier = config.simulationSpeedMultiplier,
+                geodesicBiologicalStepSeconds = config.geodesicBiologicalStepSeconds,
                 approximateThermalIntervalSeconds = config.approximateThermalIntervalSeconds,
                 geodesicResourceTransportIntervalSeconds = config.geodesicResourceTransportIntervalSeconds,
                 chemistryTelemetryIntervalSimSeconds = config.chemistryTelemetryIntervalSimSeconds,
@@ -1531,6 +1541,7 @@ public partial class SimulationStartupController : MonoBehaviour
             config.initialSpawnCount = initialSpawnCount;
             config.startPaused = startPaused;
             config.simulationSpeedMultiplier = simulationSpeedMultiplier;
+            config.geodesicBiologicalStepSeconds = geodesicBiologicalStepSeconds;
             config.approximateThermalIntervalSeconds = approximateThermalIntervalSeconds;
             config.geodesicResourceTransportIntervalSeconds = geodesicResourceTransportIntervalSeconds;
             config.chemistryTelemetryIntervalSimSeconds = version >= 5 ? chemistryTelemetryIntervalSimSeconds : config.chemistryTelemetryIntervalSimSeconds;

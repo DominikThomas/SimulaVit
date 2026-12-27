@@ -241,7 +241,7 @@ public sealed class GeodesicLocomotionEcologyExperiments
             var controls = GeodesicLocomotionSettings.Default;
             runtime.SetLocomotionSettings(controls, Steering(), 4f, 1.2f, 2f, .5f, 1.5f, 1f, 1f, 0f, true, .01f);
             for (int i = 0; i < state.Count; i++) state.OrganicCStore[i] = 1f;
-            Call("RunLifecycle", 2f, agents, state, .01f, .5f, true, .2f, .5f, 2f, .5f, 30000, null, false, false);
+            Call("RunLifecycle", 2f, agents, state, .01f, .5f, true, .2f, .5f, 2f, .5f, 30000, null, false, false, null);
         }
 
         internal object Counter(string name) => Get(runtime, name);
@@ -315,7 +315,7 @@ public sealed class GeodesicLocomotionEcologyExperiments
                 sourceCarbon += r.co2SourceInventoryPerSecond * r.deltaSeconds;
                 float reactionDt = GeodesicBiologyRuntime.ConsumeFixedInterval(ref reactionClock, r.deltaSeconds, GeodesicBiologyRuntime.ReactionIntervalSeconds);
                 if (reactionDt > 0f) React(reactionDt, r);
-                Call("RunLifecycle", r.deltaSeconds, agents, state, .01f, .5f, true, .2f, .5f, 2f, .5f, 30000, null, false, false);
+                Call("RunLifecycle", r.deltaSeconds, agents, state, .01f, .5f, true, .2f, .5f, 2f, .5f, 30000, null, false, false, null);
             }
             r.survivors = state.Count; r.departedFounders = departed.Count; r.returnedFounders = returned.Count;
             foreach (var agent in agents) if (founders.Contains(agent.DiagnosticId)) r.survivingFounders++;

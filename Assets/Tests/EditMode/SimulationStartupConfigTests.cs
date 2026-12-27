@@ -2,6 +2,54 @@ using NUnit.Framework;
 
 public class SimulationStartupConfigTests
 {
+    [TestCase(ReplicatorSimulationPipeline.BenchmarkStepSeconds)]
+    [TestCase(.1f)]
+    [TestCase(.2f)]
+    [TestCase(.5f)]
+    [TestCase(1f)]
+    public void BiologicalStepRoundTripsAndResetsWithAdvancedSettings(float seconds)
+    {
+        var config = new SimulationStartupConfig { geodesicBiologicalStepSeconds = seconds, planetSeed = 123 };
+        var loaded = SimulationStartupController.DeserializeSavedConfig(
+            SimulationStartupController.SerializeSavedConfig(config), new SimulationStartupConfig());
+        Assert.That(loaded.geodesicBiologicalStepSeconds, Is.EqualTo(seconds));
+        SimulationStartupController.CopyAdvancedSettings(new SimulationStartupConfig(), loaded);
+        Assert.That(loaded.geodesicBiologicalStepSeconds, Is.EqualTo(ReplicatorSimulationPipeline.BenchmarkStepSeconds));
+        Assert.That(loaded.planetSeed, Is.EqualTo(123));
+    }
+
+    [TestCase(-1f)]
+    [TestCase(0f)]
+    [TestCase(.4f)]
+    [TestCase(float.NaN)]
+    [TestCase(float.PositiveInfinity)]
+    public void UnsupportedBiologicalStepFallsBackToReference(float seconds)
+    {
+        Assert.That(SimulationStartupController.NormalizeBiologicalStep(seconds),
+            Is.EqualTo(ReplicatorSimulationPipeline.BenchmarkStepSeconds));
+    }
+
+    [Test]
+    public void MissingBiologicalStepKeepsHistoricalReference()
+    {
+        var fallback = new SimulationStartupConfig { geodesicBiologicalStepSeconds = .5f };
+        var loaded = SimulationStartupController.DeserializeSavedConfig("{\"version\":25}", fallback);
+        Assert.That(loaded.geodesicBiologicalStepSeconds, Is.EqualTo(ReplicatorSimulationPipeline.BenchmarkStepSeconds));
+    }
+
+    [TestCase(.1f, 3)]
+    [TestCase(.2f, 6)]
+    [TestCase(.5f, 15)]
+    [TestCase(1f, 30)]
+    public void CoarseDivisionProbabilityMatchesRepeatedReferenceSurvival(float elapsed, int trials)
+    {
+        const float rate = .8f, performance = .9f;
+        double reference = GeodesicBiologyRuntime.DivisionProbability(rate, performance,
+            ReplicatorSimulationPipeline.BenchmarkStepSeconds, false);
+        double coarse = GeodesicBiologyRuntime.DivisionProbability(rate, performance, elapsed, true);
+        Assert.That(coarse, Is.EqualTo(1 - System.Math.Pow(1 - reference, trials)).Within(1e-7));
+    }
+
     [Test]
     public void MissingStartupSpeedPreservesHistoricalUnpausedSceneSpeed()
     {

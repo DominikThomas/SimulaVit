@@ -482,9 +482,10 @@ public sealed partial class GeodesicStepSchedulingTests
     }
 
     private IEnumerator StartWorld(GeodesicThermalModel model, GeodesicSchedulingMode? mode, bool mixed,
-        int subdivision, PlanetGridType gridType = PlanetGridType.GeodesicIcosphere, bool useBenchmarkStep = true)
+        int subdivision, PlanetGridType gridType = PlanetGridType.GeodesicIcosphere, bool useBenchmarkStep = true,
+        float biologicalStep = ClockStep, int seed = 283, bool additionalMetabolisms = false)
     {
-        UnityEngine.Random.InitState(283);
+        UnityEngine.Random.InitState(seed);
         DiagnosticId.SetValue(null, 0L);
         if (mode.HasValue) manager.SelectGeodesicScheduling(mode.Value);
         planet.geodesicRenderSubdivisionLevel = subdivision;
@@ -494,10 +495,11 @@ public sealed partial class GeodesicStepSchedulingTests
         Set(thermal, "maximumThermalTicksPerFrame", 64);
         Set(resource, "maximumTransportTicksPerFrame", 64);
         var config = startup.SceneStartupDefaults;
-        config.planetSeed = 283;
+        config.planetSeed = seed;
         config.useRandomSeed = false;
         config.gridType = gridType;
         config.geodesicSubdivisionLevel = subdivision;
+        config.geodesicBiologicalStepSeconds = biologicalStep;
         config.cubeSphereResolution = 8;
         config.geodesicSeaLevelControlMode = GeodesicSeaLevelControlMode.OceanWorld;
         config.geodesicOceanWorldMinimumDepth = .3f;
@@ -521,6 +523,12 @@ public sealed partial class GeodesicStepSchedulingTests
                 (mixed ? (1 << (int)MetabolismType.Photosynthesis) | (1 << (int)MetabolismType.Fermentation) : 0),
             locomotionMask = GeodesicBiologyAvailability.AllLocomotions
         };
+        if (additionalMetabolisms)
+        {
+            config.biology.geodesicAvailability.metabolismMask |= (1 << (int)MetabolismType.Methanogenesis) |
+                (1 << (int)MetabolismType.Saprotrophy) | (1 << (int)MetabolismType.Predation);
+            config.biology.geodesicPredation.collectDiagnostics = true;
+        }
         config.geodesicBiologySpawnDelaySeconds = 0f;
         config.geodesicFounderEmergenceMode = mixed ? GeodesicFounderEmergenceMode.Gradual : GeodesicFounderEmergenceMode.Batch;
         config.geodesicFounderMeanIntervalSeconds = 1f;

@@ -42,12 +42,17 @@ internal sealed class GeodesicStepPublication : IDisposable
 
     internal void PublishDue(double target)
     {
+        int resourcesServed = 0, thermalServed = 0;
+        PublishDue(target, ref resourcesServed, ref thermalServed);
+    }
+
+    internal void PublishDue(double target, ref int resourcesServed, ref int thermalServed)
+    {
         double nextResource = resource.NextScheduledDeadline;
         double nextThermal = thermal.NextScheduledDeadline;
         double due = target + DueEpsilon;
         if (nextResource > due && nextThermal > due) return;
 
-        int resourcesServed = 0, thermalServed = 0;
         while (nextResource <= due || nextThermal <= due)
         {
             // At a shared deadline resource exchange supplies the atmosphere for thermal forcing.

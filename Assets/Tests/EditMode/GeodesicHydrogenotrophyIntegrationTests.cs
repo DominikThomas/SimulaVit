@@ -1194,7 +1194,7 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
             GeodesicReactionTestPipeline.React(runtime, State, 10f, observe);
 
         public void Lifecycle(float rate, float split, float dt = 1f) => Invoke(runtime, "RunLifecycle", dt, agents, State,
-            0f, rate, true, .2f, .5f, 2f, split, 10, null, false, false);
+            0f, rate, true, .2f, .5f, 2f, split, 10, null, false, false, null);
 
         public void Step(float dt, float rate, int cap, GeodesicBiologyTemperatureSettings settings, bool empty = false) =>
             runtime.Step(dt, empty ? new List<Replicator>() : agents, empty ? new ReplicatorPopulationState() : State,

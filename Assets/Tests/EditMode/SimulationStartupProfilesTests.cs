@@ -29,6 +29,7 @@ public class SimulationStartupProfilesTests
             planetSeed = 283,
             useRandomSeed = false,
             geodesicSubdivisionLevel = 5,
+            geodesicBiologicalStepSeconds = .5f,
             geodesicTargetOceanCoveragePercent = 62.5f,
             geodesicFounderEmergenceMode = GeodesicFounderEmergenceMode.Gradual,
             geodesicFounderOngoingEmergence = true,
@@ -58,6 +59,7 @@ public class SimulationStartupProfilesTests
         Assert.That(loaded.biology.hydrogenToFermentationMutationChance, Is.EqualTo(0.02f));
         Assert.That(loaded.biology.fermentationEnergyPerTick, Is.EqualTo(0.091f));
         Assert.That(loaded.simulationSpeedMultiplier, Is.EqualTo(10f));
+        Assert.That(loaded.geodesicBiologicalStepSeconds, Is.EqualTo(.5f));
         Assert.That(experiments.HasValue, Is.False);
         SimulationStartupController.NormalizeAtmosphereComposition(loaded);
         Assert.That(SimulationStartupController.SerializeSavedConfig(loaded),

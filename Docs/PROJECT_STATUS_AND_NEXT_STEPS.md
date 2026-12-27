@@ -2,7 +2,11 @@
 
 The [Geodesic migration roadmap](GEODESIC_MIGRATION_ROADMAP.md) tracks migration milestones. The [Geodesic performance roadmap](GEODESIC_PERFORMANCE_ROADMAP.md) tracks optimization baselines and acceptance.
 
-## Current checkpoint · Geodesic scheduling closed
+## Current checkpoint · Configurable geodesic biological timestep
+
+Startup now offers five FixedDemand step presets and keeps 1/30 s as the default and rollback reference. Older profiles retain the reference when the field is absent. The candidate replay, ecology and subdivision-6 performance fixtures are ready for native execution. Unity and rendered Windows Player evidence for the new presets is pending. Suitability of 0.5 s for long-running evolution remains open. [Timestep investigation](GEODESIC_BIOLOGICAL_TIMESTEP.md)
+
+## Geodesic scheduling closeout
 
 P2.1 demonstrated that changing the number of fixed-h biology steps in a render frame changes the inputs and state organisms experience. P2.2 selected combined step-time sunlight and authoritative environment publication, with resources before thermal on ties. P2.3 integrates that selection as an internal geodesic startup option. The Null Editor and rendered Windows Player each passed exact fixed-step grouping checks. P2.4 matched the archived Null Editor scientific traces with a demand-paced 1/30 s step and reproduced the long-age movement and solar failures. The project requires exact replay within a supported execution context at identical scientific inputs. Cross-context exact comparison remains a diagnostic for analyzing first divergent operands. [Scheduling contract](GEODESIC_SIMULATION_SCHEDULING.md)
 

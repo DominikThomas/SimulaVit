@@ -658,6 +658,9 @@ public partial class SimulationStartupController
             DrawCoastalCorrectionSettings();
             DrawCoastalAuditSettings();
             SetupSection("Environment timing");
+            SetupPreset("Biological simulation step (sim s)", ref currentConfig.geodesicBiologicalStepSeconds,
+                BiologicalStepPresets, BiologicalStepLabels);
+            SetupHelp("Fixed simulation timestep. Smaller steps provide finer biological resolution at higher CPU cost.");
             SetupPreset("Temperature update interval (sim s)", ref currentConfig.approximateThermalIntervalSeconds, ApproximateThermalIntervalPresets);
             SetupHelp("ApproximateEcologicalProfiles only. Lower intervals update more often at higher CPU cost. Recommended: 2 s.");
             SetupPreset("Resource transport interval (sim s)", ref currentConfig.geodesicResourceTransportIntervalSeconds, ResourceTransportIntervalPresets);
@@ -866,12 +869,18 @@ public partial class SimulationStartupController
         GUI.enabled = enabled;
     }
 
-    private void SetupPreset(string label, ref float value, float[] presets)
+    private static readonly string[] BiologicalStepLabels = { "1/30 s", "0.1 s", "0.2 s", "0.5 s", "1 s (experimental)" };
+
+    private void SetupPreset(string label, ref float value, float[] presets, string[] labels = null)
     {
         GUILayout.Label(label, setupHelpStyle);
         GUILayout.BeginHorizontal();
-        foreach (float preset in presets)
-            if (GUILayout.Button(preset.ToString("G3", CultureInfo.InvariantCulture) + " s", value == preset ? selectedSetupTabStyle : setupTabStyle, GUILayout.Height(28f))) value = preset;
+        for (int i = 0; i < presets.Length; i++)
+        {
+            float preset = presets[i];
+            string button = labels == null ? preset.ToString("G3", CultureInfo.InvariantCulture) + " s" : labels[i];
+            if (GUILayout.Button(button, value == preset ? selectedSetupTabStyle : setupTabStyle, GUILayout.Height(28f))) value = preset;
+        }
         GUILayout.EndHorizontal();
     }
 }

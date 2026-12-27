@@ -935,10 +935,15 @@ public class ReplicatorManager : MonoBehaviour
     internal bool InitializeForSimulation(bool spawnInitialPopulation, LifecycleThermalSamplingMode thermalSampling,
         LifecycleThermalExecutionMode thermalExecution, PassiveMovementOptions passiveMovement,
         PassiveRadialPoseExecutionMode passiveRadialPose = GeodesicBiologyRuntime.DefaultPassiveRadialPoseMode,
-        ActiveMovementExecutionMode activeMovement = ActiveMovementExecutionMode.ReferenceManaged)
+        ActiveMovementExecutionMode activeMovement = ActiveMovementExecutionMode.ReferenceManaged,
+        float fixedBiologicalStepSeconds = ReplicatorSimulationPipeline.BenchmarkStepSeconds)
     {
-        ResetHudMeasurement();
         ResolvePlanetResourceMapReference();
+        if (UsesFixedGeodesicClock &&
+            SimulationStartupController.NormalizeBiologicalStep(fixedBiologicalStepSeconds) != fixedBiologicalStepSeconds)
+            throw new ArgumentOutOfRangeException(nameof(fixedBiologicalStepSeconds), "Select a supported biological timestep.");
+
+        ResetHudMeasurement();
         simulationPipeline?.ReleaseGeodesicEnvironment();
         geodesicBiology?.ReleasePassiveMovementStorage();
         geodesicBiology = null;
@@ -969,7 +974,9 @@ public class ReplicatorManager : MonoBehaviour
             {
                 var resources = planetGenerator.GetComponent<GeodesicOceanResourceField>();
                 var thermal = planetGenerator.GetComponent<GeodesicSurfaceTemperatureField>();
-                simulationPipeline.OwnGeodesicEnvironment(resources, thermal);
+                simulationPipeline.OwnGeodesicEnvironment(resources, thermal, fixedBiologicalStepSeconds);
+                if (UsesFixedGeodesicClock)
+                    Debug.Log(FormattableString.Invariant($"[GeodesicScheduling] mode=FixedDemand biologicalStepSeconds={simulationPipeline.FixedBiologicalStepSeconds:R}"), this);
                 geodesicBiology.UseSimulationTimeSun = true;
                 if (!thermal.HasSimulationTimeSun)
                     Debug.LogWarning("[GeodesicScheduling] The sun is missing or uses wall time. Biological light uses the published direction and remains frame dependent.", this);
@@ -1120,11 +1127,11 @@ public class ReplicatorManager : MonoBehaviour
         }
     }
 
-    internal void AdvanceSimulationStep(float stepDeltaTime, double currentSimulationTimeSeconds)
+    internal void AdvanceSimulationStep(float stepDeltaTime, double currentSimulationTimeSeconds, bool complete = true)
     {
         currentStepDeltaTime = stepDeltaTime;
         simulationTimeSeconds = currentSimulationTimeSeconds;
-        simulationStepCount++;
+        if (complete) simulationStepCount++;
     }
 
     /// <summary>On-demand packed-state read. Indices can change on swap-back; use the ID overload to pin an organism.</summary>
@@ -1243,12 +1250,13 @@ public class ReplicatorManager : MonoBehaviour
     internal void SetLifecycleThermalSamplingMode(LifecycleThermalSamplingMode mode) =>
         geodesicBiology?.SetLifecycleThermalSamplingMode(mode);
 
-    internal bool RunGeodesicBiologyStep(float stepDeltaTime)
+    internal bool RunGeodesicBiologyStep(float stepDeltaTime, float? divisionTrialSeconds = null, bool synchronizeControls = true)
     {
         if (geodesicBiology == null) return false;
         geodesicBiology.DetailedPerformanceEnabled = performanceAnalyzer != null && performanceAnalyzer.DetailedGeodesicProfilingActive;
         geodesicBiology.BenchmarkWorkCountersEnabled = performanceAnalyzer != null && performanceAnalyzer.BenchmarkWorkCountersActive;
-        ApplyGeodesicRuntimeControls();
+        if (synchronizeControls) ApplyGeodesicRuntimeControls();
+        else geodesicBiology.SetLocomotionContext(enableGeodesicChemotacticSteering, simulationTimeSeconds);
         geodesicDeathRecorder ??= RegisterDeathCause;
         geodesicBiology.Step(stepDeltaTime, agents, populationState, basalEnergyCostPerSecond,
             hydrogenotrophyCO2PerTick, hydrogenotrophyH2PerTick, hydrogenotrophyEnergyPerTick, hydrogenotrophyStoreFraction,
@@ -1271,7 +1279,7 @@ public class ReplicatorManager : MonoBehaviour
                 HeatExposureDeathSeconds = geodesicHeatExposureDeathSeconds,
                 ExposureRecoveryPerSecond = geodesicTemperatureExposureRecoveryPerSecond,
                 MutationChance = tempMutationChance, MutationScale = tempMutationScale
-            });
+            }, divisionTrialSeconds);
         using (FounderLifecycleMarker.Auto())
         {
             if (geodesicFounderSpawnSchedule.TryConsume(simulationTimeSeconds, out int requestedFounders))

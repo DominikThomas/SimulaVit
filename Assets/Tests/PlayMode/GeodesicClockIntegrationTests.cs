@@ -571,9 +571,10 @@ public sealed partial class GeodesicStepSchedulingTests
         }
     }
 
-    private IEnumerator StartScreenWorld(int size, GeodesicSchedulingMode mode, int subdivision = 3)
+    private IEnumerator StartScreenWorld(int size, GeodesicSchedulingMode mode, int subdivision = 3, float biologicalStep = ClockStep)
     {
-        yield return StartWorld(GeodesicThermalModel.ApproximateEcologicalProfiles, mode, false, subdivision);
+        yield return StartWorld(GeodesicThermalModel.ApproximateEcologicalProfiles, mode, false, subdivision,
+            biologicalStep: biologicalStep);
         DriveClockDirectly();
         manager.enableRendering = HasGraphics;
         sun.orbitDegreesPerSecond = 0f;

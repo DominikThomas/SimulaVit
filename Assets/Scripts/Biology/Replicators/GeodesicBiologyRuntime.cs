@@ -61,6 +61,7 @@ public sealed partial class GeodesicBiologyRuntime
     private int touchedCount;
     private System.Random reproductionRandom;
     private System.Random temperatureMutationRandom;
+    internal event Action<MetabolismType, MetabolismType> MetabolismMutated;
     private GeodesicBiologyTemperatureSettings temperatureSettings = GeodesicBiologyTemperatureSettings.Default;
     private uint temperatureSettingsVersion;
     private GeodesicBiologyTemperatureTelemetry temperatureTelemetry;
@@ -258,7 +259,9 @@ public sealed partial class GeodesicBiologyRuntime
             metabolism = state.Metabolism[index], organicC = state.OrganicCStore[index], biomassTarget = state.BiomassTarget[index],
             requiredCarbon = requiredCarbon, carbonProgress = requiredCarbon > 0f ? state.OrganicCStore[index] / requiredCarbon : float.NaN,
             energy = state.Energy[index], requiredEnergy = requiredEnergy, temperatureKelvin = temperature, temperaturePerformance = performance,
-            probabilityPerStep = Mathf.Clamp01(reproductionRate * stepSeconds * performance), age = state.Age[index],
+            probabilityPerStep = (float)DivisionProbability(reproductionRate, performance, stepSeconds,
+                UsePrecisePassiveMovement && stepSeconds > ReplicatorSimulationPipeline.BenchmarkStepSeconds),
+            age = state.Age[index],
             visualSize = state.Size[index] * visualDiameter, matureSize = state.Size[index],
             visualDiameterMultiplier = visualDiameter, growthCycleCarbonBaseline = visual.carbonBaseline,
             cycleStartDiameterMultiplier = ReplicatorVisualGrowth.CycleStartDiameter(visual, visualGrowthSettings),
@@ -566,7 +569,7 @@ public sealed partial class GeodesicBiologyRuntime
         float methanotrophyCh4, float methanotrophyO2, float methanotrophyEnergy, float photoCo2, float photoEnergy,
         float maxStore, float reproductionRate, bool carbonDivision, float divisionCost, float replicationCost,
         float divisionMultiple, float childSplit, int maxPopulation, Action<MetabolismType, DeathCause> registerDeathCause,
-        GeodesicBiologyTemperatureSettings? configuredTemperatureSettings = null)
+        GeodesicBiologyTemperatureSettings? configuredTemperatureSettings = null, float? divisionTrialSeconds = null)
     {
         temperatureSettings = configuredTemperatureSettings ?? GeodesicBiologyTemperatureSettings.Default;
         unchecked { temperatureSettingsVersion++; }
@@ -588,12 +591,12 @@ public sealed partial class GeodesicBiologyRuntime
             Debug.Log(DescribeResolvedFermentationControls(o2ComfortMax,o2StressMax,maxStore));
             Debug.Log(DescribeResolvedSulfurControls(sulfurCo2, sulfurH2s, sulfurEnergy, o2ComfortMax, o2StressMax));
             Debug.Log($"[GeodesicHydrogenotrophyConfig] H2PerTick={hydrogenH2:G6} CO2PerTick={hydrogenCo2:G6} EnergyPerCompletedTick={hydrogenEnergy:G6} WholeReactionActivityFraction={hydrogenStoreFraction:G6} CarbonAssimilationOfWithdrawnCO2=1 capacityLimited=true atomicMeasuredInputs=true BasalEnergyCostPerSecond={maintenance:G6} ReferenceTickSeconds={ReferenceTickSeconds:G6}");
-            Debug.Log($"[GeodesicTemperatureConfig] authority=positionDependentExperiencedTemperature coarseCache=cellLayer biologicalCache=organismPosition dormancyFloor={temperatureSettings.DormancyFloor:G6} reproductionMinEfficiency={temperatureSettings.ReplicationMinEfficiency:G6} reproductionChance=rate*dt*performance directDamage={temperatureSettings.DirectDamageEnabled} coldExposureSeconds={temperatureSettings.ColdExposureDeathSeconds:G6} heatExposureSeconds={temperatureSettings.HeatExposureDeathSeconds:G6} recoveryPerSecond={temperatureSettings.ExposureRecoveryPerSecond:G6} extraStressMaintenanceMultiplier={temperatureSettings.StressMaintenanceMultiplier:G6} mutationChance={temperatureSettings.MutationChance:G6} mutationScaleK={temperatureSettings.MutationScale:G6} divisionEnergy=conservative-half-split");
+            Debug.Log($"[GeodesicTemperatureConfig] authority=positionDependentExperiencedTemperature coarseCache=cellLayer biologicalCache=organismPosition dormancyFloor={temperatureSettings.DormancyFloor:G6} reproductionMinEfficiency={temperatureSettings.ReplicationMinEfficiency:G6} reproductionChance=elapsedReferenceTrialProbability directDamage={temperatureSettings.DirectDamageEnabled} coldExposureSeconds={temperatureSettings.ColdExposureDeathSeconds:G6} heatExposureSeconds={temperatureSettings.HeatExposureDeathSeconds:G6} recoveryPerSecond={temperatureSettings.ExposureRecoveryPerSecond:G6} extraStressMaintenanceMultiplier={temperatureSettings.StressMaintenanceMultiplier:G6} mutationChance={temperatureSettings.MutationChance:G6} mutationScaleK={temperatureSettings.MutationScale:G6} divisionEnergy=conservative-half-split");
             hydrogenotrophyConfigLogged = true;
         }
         biologySteps++;
         BeginPredationStep();
-        lastBiologyStepSeconds = dt;
+        if (divisionTrialSeconds != 0f) lastBiologyStepSeconds = divisionTrialSeconds ?? dt;
         LastMovementKinematicsSeconds = 0f;
         if (pendingMethanogenFounders > 0 || pendingMethanotrophFounders > 0)
         {
@@ -634,7 +637,7 @@ public sealed partial class GeodesicBiologyRuntime
                 RunPredation(agents, state, maxStore);
         }
         using (Lifecycle.Auto())
-        using (MaintenanceAndLifecycle.Auto()) RunLifecycle(dt, agents, state, maintenance, reproductionRate, carbonDivision, divisionCost, replicationCost, divisionMultiple, childSplit, maxPopulation, registerDeathCause, observeAccounting && reactionDt > 0f, observeAccounting);
+        using (MaintenanceAndLifecycle.Auto()) RunLifecycle(dt, agents, state, maintenance, reproductionRate, carbonDivision, divisionCost, replicationCost, divisionMultiple, childSplit, maxPopulation, registerDeathCause, observeAccounting && reactionDt > 0f, observeAccounting, divisionTrialSeconds);
         if (pendingSaprotrophFounders > 0 || (reactionDt > 0f && predatorFoundersPlaced < predatorFoundersRequested))
         {
             using var founderProfile = ExperimentalFounders.Measure(DetailedPerformanceEnabled);
@@ -920,9 +923,20 @@ public sealed partial class GeodesicBiologyRuntime
         accountingDiagnostics.RecordNodeExchange(r.A, -r.NeedA * r.Actual, -transfer.co2Withdrawn, false);
         accountingDiagnostics.RecordNodeExchange(r.B, -r.NeedB * r.Actual, -transfer.h2Withdrawn, false);
     }
+    internal static double DivisionProbability(float rate, float performance, float elapsed, bool coarse)
+    {
+        if (!coarse) return Mathf.Clamp01(rate * elapsed * performance);
+        float reference = ReplicatorSimulationPipeline.BenchmarkStepSeconds;
+        double probabilityAtReference = Mathf.Clamp01(rate * reference * performance);
+        double trials = (double)elapsed / reference;
+        if (probabilityAtReference < 1e-10d) return trials * probabilityAtReference;
+        return 1d - Math.Pow(1d - probabilityAtReference, trials);
+    }
+
     private void RunLifecycle(float dt, List<Replicator> agents, ReplicatorPopulationState state, float maintenance,
         float rate, bool carbon, float divisionCost, float replicationCost, float multiple, float split,
-        int maxPopulation, Action<MetabolismType, DeathCause> registerDeathCause, bool recordReactions, bool observeAccounting)
+        int maxPopulation, Action<MetabolismType, DeathCause> registerDeathCause, bool recordReactions, bool observeAccounting,
+        float? divisionTrialSeconds)
     {
         bool observeEvolution = evolutionDiagnostics.Enabled;
         int sampleOffset = PerformanceSampleOffset;
@@ -1039,6 +1053,8 @@ public sealed partial class GeodesicBiologyRuntime
                 continue;
             }
 
+            if (divisionTrialSeconds == 0f) continue;
+
             float energyCost;
             using (LifecycleGrowthGate.Measure(sample))
             {
@@ -1050,7 +1066,7 @@ public sealed partial class GeodesicBiologyRuntime
                 if (sample) BeforeDivisionTrial.End();
                 if (skipTrial) continue;
                 attribution?.Record(LifecycleAttributionCounters.Counter.DivisionTrials);
-                if (reproductionRandom.NextDouble() >= Mathf.Clamp01(rate * dt * performance)) continue;
+                if (reproductionRandom.NextDouble() >= DivisionProbability(rate, performance, divisionTrialSeconds ?? dt, divisionTrialSeconds.HasValue)) continue;
             }
             using var reproductionProfile = LifecycleReproduction.Measure(sample);
             Replicator parent = agents[i];
@@ -1070,7 +1086,7 @@ public sealed partial class GeodesicBiologyRuntime
             }
             GeodesicGrowthSnapshot divisionBefore = observeAccounting
                 ? CaptureGrowthSnapshot(i, parent.DiagnosticId, state, temperature, performance,
-                    carbon, divisionCost, replicationCost, multiple, maxPopulation, rate, dt)
+                    carbon, divisionCost, replicationCost, multiple, maxPopulation, rate, divisionTrialSeconds ?? dt)
                 : default;
             float childMovementSeed = (float)reproductionRandom.NextDouble();
             var child = new Replicator(state.Position[i], state.Rotation[i], state.MaxLifespan[i], parent.color, parent.traits,
@@ -1145,6 +1161,8 @@ public sealed partial class GeodesicBiologyRuntime
                 planet.transform, visualGrowthSettings.daughterSeparationDistance);
             RecordFounderParentBirth(parent.DiagnosticId);
             births++;
+            if (child.metabolism != state.Metabolism[i])
+                MetabolismMutated?.Invoke(state.Metabolism[i], child.metabolism);
             if (child.metabolism == MetabolismType.SulfurChemosynthesis) sulfurBirths++;
             if (child.metabolism == MetabolismType.Fermentation) fermentationBirths++;
             if (state.Metabolism[i] == MetabolismType.Fermentation && (uint)state.Locomotion[i] < 4u) fermentationParentBirths[(int)state.Locomotion[i]]++;
