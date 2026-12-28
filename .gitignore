@@ -98,3 +98,5 @@ crashlytics-build.properties
 /Artifacts/AtmosphereRefinement/
 /Artifacts/AtmosphereAfterglow/
 
+ProfileAnalyzer/*
+ProfilerCaptures/*
