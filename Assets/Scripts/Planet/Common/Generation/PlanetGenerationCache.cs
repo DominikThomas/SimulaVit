@@ -471,7 +471,7 @@ public static partial class PlanetGenerationCache
 
     private static string GetCacheDirectoryPath()
     {
-        return Path.Combine(Application.persistentDataPath, CacheFolderName);
+        return Path.Combine(EcologyPlayerStorage.DataPath, CacheFolderName);
     }
 
     private static void TouchCacheFile(string cachePath)

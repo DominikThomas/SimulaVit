@@ -123,7 +123,8 @@ public partial class SimulationStartupController : MonoBehaviour
         ResolveReferences();
         CaptureSceneDefaults();
         ResetAllToDefaults();
-        LoadSavedStartupConfigIfEnabled();
+        if (EcologyPlayerStorage.IsIsolated) saveStartupConfigOnStart = false;
+        else LoadSavedStartupConfigIfEnabled();
         ApplyVentVisualSettings();
         PrepareDeferredStartup();
     }
@@ -541,6 +542,7 @@ public partial class SimulationStartupController : MonoBehaviour
         destination.approximateThermalIntervalSeconds = source.approximateThermalIntervalSeconds;
         destination.geodesicResourceTransportIntervalSeconds = source.geodesicResourceTransportIntervalSeconds;
         destination.chemistryTelemetryIntervalSimSeconds = source.chemistryTelemetryIntervalSimSeconds;
+        destination.populationTelemetryIntervalSimSeconds = source.populationTelemetryIntervalSimSeconds;
         destination.ventVisuals = source.ventVisuals;
         destination.enablePerformanceRecording = source.enablePerformanceRecording;
         destination.performanceWriteCsv = source.performanceWriteCsv;
@@ -893,6 +895,7 @@ public partial class SimulationStartupController : MonoBehaviour
         if (replicatorManager != null)
         {
             config.biology?.Apply(replicatorManager);
+            replicatorManager.PopulationTelemetryIntervalSimSeconds = config.populationTelemetryIntervalSimSeconds;
             replicatorManager.initialSpawnCount = Mathf.Max(0, config.initialSpawnCount);
             replicatorManager.geodesicBiologySpawnDelaySeconds = Mathf.Max(0f, config.geodesicBiologySpawnDelaySeconds);
             replicatorManager.geodesicFounderEmergenceMode = config.geodesicFounderEmergenceMode;
@@ -908,7 +911,7 @@ public partial class SimulationStartupController : MonoBehaviour
         return Environment.TickCount ^ Guid.NewGuid().GetHashCode();
     }
 
-    private string SavedStartupConfigPath => Path.Combine(Application.persistentDataPath, string.IsNullOrWhiteSpace(savedConfigFileName) ? "startup_config.json" : savedConfigFileName);
+    private string SavedStartupConfigPath => Path.Combine(EcologyPlayerStorage.DataPath, string.IsNullOrWhiteSpace(savedConfigFileName) ? "startup_config.json" : savedConfigFileName);
 
     [ContextMenu("Clear Saved Startup Config")]
     public void ClearSavedStartupConfig()
@@ -1359,6 +1362,7 @@ public partial class SimulationStartupController : MonoBehaviour
         public float approximateThermalIntervalSeconds;
         public float geodesicResourceTransportIntervalSeconds;
         public float chemistryTelemetryIntervalSimSeconds;
+        public float populationTelemetryIntervalSimSeconds;
         public bool enablePerformanceRecording;
         public bool performanceWriteCsv;
         public bool performanceLogSummaryToConsole;
@@ -1450,6 +1454,7 @@ public partial class SimulationStartupController : MonoBehaviour
                 approximateThermalIntervalSeconds = config.approximateThermalIntervalSeconds,
                 geodesicResourceTransportIntervalSeconds = config.geodesicResourceTransportIntervalSeconds,
                 chemistryTelemetryIntervalSimSeconds = config.chemistryTelemetryIntervalSimSeconds,
+                populationTelemetryIntervalSimSeconds = config.populationTelemetryIntervalSimSeconds,
                 enablePerformanceRecording = config.enablePerformanceRecording,
                 performanceWriteCsv = config.performanceWriteCsv,
                 performanceLogSummaryToConsole = config.performanceLogSummaryToConsole,
@@ -1545,6 +1550,7 @@ public partial class SimulationStartupController : MonoBehaviour
             config.approximateThermalIntervalSeconds = approximateThermalIntervalSeconds;
             config.geodesicResourceTransportIntervalSeconds = geodesicResourceTransportIntervalSeconds;
             config.chemistryTelemetryIntervalSimSeconds = version >= 5 ? chemistryTelemetryIntervalSimSeconds : config.chemistryTelemetryIntervalSimSeconds;
+            config.populationTelemetryIntervalSimSeconds = populationTelemetryIntervalSimSeconds;
             config.enablePerformanceRecording = enablePerformanceRecording;
             config.performanceWriteCsv = performanceWriteCsv;
             config.performanceLogSummaryToConsole = performanceLogSummaryToConsole;

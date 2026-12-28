@@ -71,9 +71,9 @@ public sealed partial class GeodesicBiologyRuntime
         Array.Clear(biologicalThermalCache,0,biologicalThermalCache.Length); biologicalThermalStep=1;
     }
 
-    private GeodesicVentTemperatureSample SampleBiologicalTemperature(int cell,int layer,Vector3 position)
+    private GeodesicVentTemperatureSample SampleBiologicalTemperature(int cell, int layer, Vector3 position, bool useCoarseCache = true)
     {
-        float coarse=GetHabitatTemperature(cell,layer); // This cache is deliberately coarse-only.
+        float coarse = useCoarseCache ? GetHabitatTemperature(cell, layer) : oceanTemperature.GetLayerTemperatureKelvin(cell, layer); // This cache is deliberately coarse-only.
         if(!GeodesicBiologyDiagnostics.FinitePosition(position)) return GeodesicVentTemperatureSample.Background(float.NaN);
         if(experiencedTemperature!=null && experiencedTemperature.IsInitialized
             && experiencedTemperature.TrySampleTemperature(cell,layer,position,coarse,out var sample)) return sample;

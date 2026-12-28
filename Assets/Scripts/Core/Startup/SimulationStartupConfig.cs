@@ -6,6 +6,7 @@ public class SimulationStartupConfig
 {
     public const float DefaultAirSeaExchangeHalfLifeSeconds = 300f;
     public const float DefaultVentProductionMultiplier = 1f;
+    public const float DefaultPopulationTelemetryIntervalSimSeconds = 30f;
     public const float MaximumVentProductionMultiplier = 1000000f;
     [Header("Planet")]
     public int planetSeed = 12345;
@@ -152,6 +153,10 @@ public class SimulationStartupConfig
     public float geodesicResourceTransportIntervalSeconds = 5f;
     [Tooltip("Authoritative simulated seconds between Geodesic chemistry diagnostics. Zero or less disables them.")]
     public float chemistryTelemetryIntervalSimSeconds;
+
+    [Header("Diagnostics")]
+    [Min(0f), Tooltip("Simulated seconds between Geodesic population summaries. Zero disables logging.")]
+    public float populationTelemetryIntervalSimSeconds = DefaultPopulationTelemetryIntervalSimSeconds;
     [Tooltip("Simulation inventory units represented by one atmospheric bar; not a physical Earth constant.")]
     public float atmosphereInventoryPerBar = 1000f;
     [Tooltip("Common v1 air-sea exchange half-life. Zero disables exchange; per-gas coefficients remain available on GeodesicAirSeaGasExchange.")]

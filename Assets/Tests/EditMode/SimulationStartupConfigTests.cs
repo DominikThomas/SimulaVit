@@ -2,6 +2,20 @@ using NUnit.Framework;
 
 public class SimulationStartupConfigTests
 {
+    [TestCase(0f)]
+    [TestCase(12.5f)]
+    public void PopulationLogIntervalRoundTripsAndResetsWithAdvancedSettings(float seconds)
+    {
+        var config = new SimulationStartupConfig { populationTelemetryIntervalSimSeconds = seconds };
+        var loaded = SimulationStartupController.DeserializeSavedConfig(
+            SimulationStartupController.SerializeSavedConfig(config), new SimulationStartupConfig());
+        Assert.That(loaded.populationTelemetryIntervalSimSeconds, Is.EqualTo(seconds));
+        SimulationStartupController.CopyAdvancedSettings(new SimulationStartupConfig(), loaded);
+        Assert.That(loaded.populationTelemetryIntervalSimSeconds, Is.EqualTo(30f));
+        Assert.That(SimulationStartupController.DeserializeSavedConfig("{\"version\":25}", null)
+            .populationTelemetryIntervalSimSeconds, Is.EqualTo(30f));
+    }
+
     [TestCase(ReplicatorSimulationPipeline.BenchmarkStepSeconds)]
     [TestCase(.1f)]
     [TestCase(.2f)]

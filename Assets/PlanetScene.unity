@@ -1326,7 +1326,7 @@ MonoBehaviour:
   geodesicRenderSubdivisionLevel: 7
   geodesicColliderSubdivisionLevel: 6
   geodesicDiagnosticTriangleWarningThreshold: 350000
-  logGenerationDiagnostics: 1
+  logGenerationDiagnostics: 0
   bypassGeodesicCarvingCache: 0
   validateOptimizedGeodesicShoreDistances: 0
   showGeodesicCellOutlines: 0

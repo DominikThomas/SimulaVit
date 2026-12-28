@@ -90,7 +90,7 @@ public class SimulationSaveLoadService : MonoBehaviour
         LoadLatestDebugSnapshot();
     }
 
-    public string SavesDirectory => Path.Combine(Application.persistentDataPath, "Saves");
+    public string SavesDirectory => Path.Combine(EcologyPlayerStorage.DataPath, "Saves");
 
     [ContextMenu("Debug Load Latest Simulation Snapshot")]
     public void LoadLatestDebugSnapshot()

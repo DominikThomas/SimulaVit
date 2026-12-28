@@ -121,8 +121,12 @@ public sealed partial class GeodesicBiologyRuntime
             || !(metabolicMutationChance > 0f) || !(methanePerTick > 0d)) return;
         methanogenesisMutationRandom ??= new System.Random(unchecked(biologySeed ^ 0x4D455448));
         if (methanogenesisMutationRandom.NextDouble() >= metabolicMutationChance
-            || methanogenesisMutationRandom.NextDouble() >= fermentationMethanogenesisChance
-            || !IsMethanogenicHabitat(child.geodesicCellIndex, child.currentOceanLayerIndex, child.position)) return;
+            || methanogenesisMutationRandom.NextDouble() >= fermentationMethanogenesisChance) return;
+        if (!IsMethanogenicHabitat(child.geodesicCellIndex, child.currentOceanLayerIndex, child.position))
+        {
+            EcologyObserver?.RecordBlock(MetabolismType.Fermentation, MetabolismType.Methanogenesis);
+            return;
+        }
 
         child.metabolism = MetabolismType.Methanogenesis;
         child.color = ReplicatorManager.MethanogenRenderColor;

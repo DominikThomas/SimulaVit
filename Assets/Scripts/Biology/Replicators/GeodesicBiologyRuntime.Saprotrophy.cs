@@ -52,8 +52,12 @@ public sealed partial class GeodesicBiologyRuntime
         if (!(chance > 0f) || !planet.SaprotrophyUnlocked || !HasSaprotrophyRecipe) return;
 
         saprotrophyMutationRandom ??= new System.Random(unchecked(biologySeed ^ 0x53415052));
-        if (saprotrophyMutationRandom.NextDouble() >= chance
-            || !IsSaprotrophicHabitat(child.geodesicCellIndex, child.currentOceanLayerIndex, child.position)) return;
+        if (saprotrophyMutationRandom.NextDouble() >= chance) return;
+        if (!IsSaprotrophicHabitat(child.geodesicCellIndex, child.currentOceanLayerIndex, child.position))
+        {
+            EcologyObserver?.RecordBlock(parentMetabolism, MetabolismType.Saprotrophy);
+            return;
+        }
 
         child.metabolism = MetabolismType.Saprotrophy;
         child.color = Color.blue;

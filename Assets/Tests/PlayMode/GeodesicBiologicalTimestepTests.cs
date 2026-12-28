@@ -11,6 +11,83 @@ using UnityEngine.TestTools;
 
 public sealed partial class GeodesicStepSchedulingTests
 {
+    [UnityTest, Timeout(120000)]
+    public IEnumerator PopulationLoggingMatchesHudWithFixedDemand()
+    {
+        yield return LoadScene();
+        Assert.That(startup.SceneStartupDefaults.populationTelemetryIntervalSimSeconds, Is.EqualTo(30f));
+        foreach (var (step, interval) in new[] { (ClockStep, 30f), (.5f, 30f), (.5f, 0f) })
+        {
+            yield return StartWorld(GeodesicThermalModel.ApproximateEcologicalProfiles, GeodesicSchedulingMode.FixedDemand,
+                false, 2, biologicalStep: step, populationLogInterval: interval);
+            DriveClockDirectly();
+            manager.basalEnergyCostPerSecond = 0f;
+            manager.geodesicTemperatureStressMaintenanceMultiplier = 0f;
+            manager.temperatureDirectDamageEnabled = false;
+            manager.reproductionRate = 0f;
+            var grid = resource.SourceGrid;
+            int cell = Enumerable.Range(0, grid.CellCount).First(i => grid.IsNodeActive(i, 0));
+            AddAgent(cell, 0, LocomotionType.Anchored, MetabolismType.Hydrogenotrophy, .21f, 1f, 0f);
+            AddAgent(cell, 0, LocomotionType.Anchored, MetabolismType.Hydrogenotrophy, .31f, 1f, 0f);
+            AddAgent(cell, 0, LocomotionType.Anchored, MetabolismType.Photosynthesis, .41f, 1f, 0f);
+
+            var messages = new List<string>();
+            void CapturePopulationLog(string message, string stack, LogType type)
+            {
+                if (type == LogType.Log && message.StartsWith("[GeodesicPopulation]", StringComparison.Ordinal))
+                    messages.Add(message);
+            }
+
+            Application.logMessageReceived += CapturePopulationLog;
+            try
+            {
+                int reports = 0;
+                while (clock.SimulationTimeSeconds < 61d)
+                {
+                    double before = clock.SimulationTimeSeconds;
+                    manager.SetSimulationTiming(7);
+                    clock.RunFrame(before < 30d ? .125f : .2f);
+                    Assert.That(clock.SimulationTimeSeconds, Is.GreaterThan(before));
+                    int expectedReports = interval > 0f ? (int)(clock.SimulationTimeSeconds / 30d) : 0;
+                    Assert.That(messages.Count, Is.EqualTo(expectedReports));
+                    if (reports == expectedReports) continue;
+
+                    AssertPopulationLogMatchesHud(messages[reports++]);
+                    manager.SetSimulationTiming(0);
+                    clock.RunFrame(60f);
+                    Assert.That(messages.Count, Is.EqualTo(reports));
+                }
+                Assert.That(reports, Is.EqualTo(interval > 0f ? 2 : 0));
+            }
+            finally { Application.logMessageReceived -= CapturePopulationLog; }
+
+            ReturnToMenu();
+            manager.enabled = true;
+            yield return null;
+        }
+    }
+
+    private void AssertPopulationLogMatchesHud(string message)
+    {
+        var fields = message.Split(' ').Skip(1).Select(part => part.Split('='))
+            .ToDictionary(pair => pair[0], pair => pair[1]);
+        Assert.That(fields.Count, Is.EqualTo(10));
+        Assert.That(fields["simTime"], Is.EqualTo(FormattableString.Invariant($"{clock.SimulationTimeSeconds:F6}s")));
+        int total = int.Parse(fields["total"], CultureInfo.InvariantCulture);
+        Assert.That(total, Is.EqualTo(packed.Count).And.EqualTo(3));
+        var hud = Read<ReplicatorHudPresenter>(manager, "hudPresenter");
+        hud.PreparePopulationStatistics(agents, Time.frameCount);
+        var locomotions = Enum.GetValues(typeof(LocomotionType)).Cast<LocomotionType>();
+        int sum = 0;
+        foreach (MetabolismType type in Enum.GetValues(typeof(MetabolismType)))
+        {
+            int count = int.Parse(fields[type.ToString()], CultureInfo.InvariantCulture);
+            Assert.That(count, Is.EqualTo(locomotions.Sum(motion => hud.PopulationStatistic(motion, type))), type.ToString());
+            sum += count;
+        }
+        Assert.That(sum, Is.EqualTo(total).And.EqualTo(locomotions.Sum(motion => hud.PopulationStatistic(motion))));
+    }
+
     [UnityTest, Timeout(360000)]
     public IEnumerator BiologicalTimestepReplayAndEpochs()
     {

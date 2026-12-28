@@ -730,7 +730,7 @@ public sealed class SimulationPerformanceAnalyzer : MonoBehaviour
         {
             string requestedPrefix = captureOutputStem ?? csvFileNamePrefix;
             string prefix = string.IsNullOrWhiteSpace(requestedPrefix) ? "simulation_performance" : Path.GetFileName(requestedPrefix.Trim());
-            string directory = captureOutputDirectory ?? Application.persistentDataPath;
+            string directory = captureOutputDirectory ?? EcologyPlayerStorage.DataPath;
             foreach (char invalid in Path.GetInvalidFileNameChars()) prefix = prefix.Replace(invalid, '_');
             string suffix = appendTimestampToCsvFileName ? "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss_fff", CultureInfo.InvariantCulture) : string.Empty;
             string fileStem = prefix + suffix;

@@ -72,8 +72,12 @@ public sealed partial class GeodesicBiologyRuntime
         if (parentMetabolism != MetabolismType.Hydrogenotrophy || !(hydrogenMethanotrophyChance > 0f)
             || !(methanotrophyOxidizedPerTick > 0d)) return;
         methanotrophyMutationRandom ??= new System.Random(unchecked(biologySeed ^ 0x4D544D55));
-        if (methanotrophyMutationRandom.NextDouble() >= hydrogenMethanotrophyChance
-            || !IsMethanotrophicHabitat(child.geodesicCellIndex, child.currentOceanLayerIndex, child.position)) return;
+        if (methanotrophyMutationRandom.NextDouble() >= hydrogenMethanotrophyChance) return;
+        if (!IsMethanotrophicHabitat(child.geodesicCellIndex, child.currentOceanLayerIndex, child.position))
+        {
+            EcologyObserver?.RecordBlock(MetabolismType.Hydrogenotrophy, MetabolismType.Methanotrophy);
+            return;
+        }
 
         child.metabolism = MetabolismType.Methanotrophy;
         child.color = ReplicatorManager.MethanotrophRenderColor;

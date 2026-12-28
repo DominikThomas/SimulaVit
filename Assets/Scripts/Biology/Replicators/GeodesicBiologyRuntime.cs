@@ -1126,6 +1126,7 @@ public sealed partial class GeodesicBiologyRuntime
                 child.moveDirection = child.desiredMoveDir = planet.transform.TransformDirection(birthTangent).normalized;
                 child.rotation = Quaternion.LookRotation(child.moveDirection, child.currentDirection);
             }
+            EcologyObserver?.RecordFinalTransition(state.Metabolism[i], child.metabolism);
             agents.Add(child);
             state.AddAgentFromReplicatorData(child);
             int childIndex = state.Count - 1;
@@ -1443,6 +1444,8 @@ public sealed partial class GeodesicBiologyRuntime
                     int targetLayer = ResolveAdjacentVerticalLayer(layer, verticalDirection, grid.ActiveLayerCountByCell[cell]);
                     if (targetLayer != layer && grid.IsNodeActive(cell, targetLayer))
                     {
+                        if (EcologyObserver != null && state.Metabolism[i] == MetabolismType.Hydrogenotrophy)
+                            ObservePassiveArrival(cell, layer, cell, targetLayer, vertical: true);
                         state.CurrentOceanLayerIndex[i] = targetLayer;
                         verticalTransitions++;
                     }
@@ -1490,6 +1493,7 @@ public sealed partial class GeodesicBiologyRuntime
                 MaximumKinematicCatchUpSteps);
             float integrationDt = kinematicsDt / integrationSteps;
             Vector3 proposedDirection = direction;
+            int originCell = state.GeodesicCellIndex[i], originLayer = state.CurrentOceanLayerIndex[i];
             for (int integrationStep = 0; integrationStep < integrationSteps; integrationStep++)
             {
                 using (PassiveIntegration.Measure(sample)) AdvancePassiveKinematics(ref direction, ref tangent, wanderRate, integrationDt);
@@ -1498,6 +1502,8 @@ public sealed partial class GeodesicBiologyRuntime
                 direction = proposedDirection;
             }
 
+            if (EcologyObserver != null && state.Metabolism[i] == MetabolismType.Hydrogenotrophy)
+                ObservePassiveArrival(originCell, originLayer, state.GeodesicCellIndex[i], state.CurrentOceanLayerIndex[i], vertical: false);
             state.PassiveDriftDirection[i] = proposedDirection;
             state.PassiveDriftTangent[i] = tangent;
             continuousKinematicUpdates++;
@@ -1964,6 +1970,7 @@ public sealed partial class GeodesicBiologyRuntime
         ClearFermentation();
         hydrogenPhotosynthesisChance = 0f;
         photosynthesisMutationRandom = null;
+        EcologyObserver = null;
         ClearSaprotrophy();
         ClearMethanogenesis();
         ClearMethanotrophy();

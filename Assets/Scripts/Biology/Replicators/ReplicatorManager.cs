@@ -521,6 +521,8 @@ public class ReplicatorManager : MonoBehaviour
     public int TotalPopulation => agents.Count;
     public int PredatorCount => predatorAgentCount;
     internal MetabolismPopulationCounts MetabolismCounts => metabolismCounts;
+    internal float PopulationTelemetryIntervalSimSeconds { get; set; } =
+        SimulationStartupConfig.DefaultPopulationTelemetryIntervalSimSeconds;
     internal void SetPerformanceAnalyzer(SimulationPerformanceAnalyzer analyzer)
     {
         performanceAnalyzer = analyzer;
@@ -1494,6 +1496,19 @@ public class ReplicatorManager : MonoBehaviour
     }
 
 
+    internal void LogGeodesicPopulationIfDue(double frameStartSimulationTime, double simulationTime)
+    {
+        double interval = PopulationTelemetryIntervalSimSeconds;
+        if (geodesicBiology == null || interval <= 0d
+            || Math.Floor(simulationTime / interval) <= Math.Floor(frameStartSimulationTime / interval))
+            return;
+
+        // Use the completed frame's HUD tally. One frame can cross several reporting deadlines.
+        var counts = metabolismCounts;
+        Debug.Log(FormattableString.Invariant(
+            $"[GeodesicPopulation] simTime={simulationTime:F6}s total={TotalPopulation} Hydrogenotrophy={counts.Hydrogenotrophy} SulfurChemosynthesis={counts.SulfurChemosynthesis} Fermentation={counts.Fermentation} Photosynthesis={counts.Photosynthesis} Saprotrophy={counts.Saprotrophy} Methanogenesis={counts.Methanogenesis} Methanotrophy={counts.Methanotrophy} Predation={counts.Predation}"), this);
+    }
+
     internal void LogMetabolismDebugThrottled()
     {
         // Building this snapshot scans the legacy resource arrays and used to happen every
@@ -1508,7 +1523,7 @@ public class ReplicatorManager : MonoBehaviour
         ResetDeathCauseCounters();
     }
 
-    private ReplicatorTelemetrySnapshot BuildTelemetrySnapshot()
+    internal ReplicatorTelemetrySnapshot BuildTelemetrySnapshot()
     {
         EnsureMetabolismMutationGateTelemetry();
         ReplicatorTelemetrySnapshot snapshot = new ReplicatorTelemetrySnapshot

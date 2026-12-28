@@ -233,6 +233,8 @@ public sealed partial class GeodesicBiologyRuntime
                 state.PassiveDriftDirection[slot] = result.Direction;
                 state.PassiveDriftTangent[slot] = result.Tangent;
                 state.PassiveWanderRate[slot] = result.WanderRate;
+                if (EcologyObserver != null && state.Metabolism[slot] == MetabolismType.Hydrogenotrophy)
+                    ObservePassiveArrival(state.GeodesicCellIndex[slot], state.CurrentOceanLayerIndex[slot], result.Cell, result.Layer, vertical: false);
                 state.GeodesicCellIndex[slot] = result.Cell;
                 state.CurrentOceanLayerIndex[slot] = result.Layer;
                 horizontalBoundaryCrossings += result.Crossings;

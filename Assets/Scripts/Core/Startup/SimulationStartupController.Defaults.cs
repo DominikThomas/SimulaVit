@@ -53,6 +53,9 @@ public partial class SimulationStartupController
             config.simulationSpeedMultiplier, fallback.simulationSpeedMultiplier);
         config.ventVisuals = config.ventVisuals.Normalized();
         config.performanceSummaryIntervalSeconds = SimulationPerformanceAnalyzer.NormalizeSummaryInterval(config.performanceSummaryIntervalSeconds);
+        config.populationTelemetryIntervalSimSeconds = float.IsFinite(config.populationTelemetryIntervalSimSeconds)
+            ? Mathf.Max(0f, config.populationTelemetryIntervalSimSeconds)
+            : SimulationStartupConfig.DefaultPopulationTelemetryIntervalSimSeconds;
         if (!Enum.IsDefined(typeof(GeodesicSeaLevelControlMode), config.geodesicSeaLevelControlMode))
             config.geodesicSeaLevelControlMode = fallback.geodesicSeaLevelControlMode;
         config.geodesicTargetOceanCoveragePercent = float.IsFinite(config.geodesicTargetOceanCoveragePercent)

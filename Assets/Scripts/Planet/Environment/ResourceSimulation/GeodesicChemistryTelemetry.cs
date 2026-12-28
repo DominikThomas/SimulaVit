@@ -76,7 +76,7 @@ public sealed class GeodesicChemistryTelemetry : MonoBehaviour
     public static bool IsDue(double interval, double simulationTime, double nextTime)
     { return interval > 0d && simulationTime + 1e-9d >= nextTime; }
 
-    internal string BuildCurrentRecord(double simulationTime)
+    internal string BuildCurrentRecord(double simulationTime, double[] oceanInventory = null)
     {
         if (ventFootprintCells == null) BuildVentFootprint();
         ResetStatistics();
@@ -126,6 +126,9 @@ public sealed class GeodesicChemistryTelemetry : MonoBehaviour
                 }
             }
         }
+
+        if (oceanInventory != null)
+            for (int i = 0; i < ResourceCount; i++) oceanInventory[i] = ocean.Inventory(i);
 
         ChemistryCounters current = ReadCounters();
         ChemistryCounters delta = current - previousCounters;

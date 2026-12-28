@@ -46,8 +46,13 @@ public sealed partial class GeodesicBiologyRuntime
     private bool TryMutatePhotosyntheticChild(Replicator child)
     {
         if (hydrogenPhotosynthesisChance <= 0f || !planet.PhotosynthesisUnlocked
-            || PhotosynthesisRandom.NextDouble() >= hydrogenPhotosynthesisChance
-            || !IsPhotosyntheticHabitat(child.geodesicCellIndex, child.currentOceanLayerIndex, child.position)) return false;
+            || PhotosynthesisRandom.NextDouble() >= hydrogenPhotosynthesisChance) return false;
+
+        int cell = child.geodesicCellIndex, layer = child.currentOceanLayerIndex;
+        var gate = CheckPhotosyntheticHabitat(cell, layer, child.position);
+        if (EcologyObserver != null)
+            EcologyObserver.RecordPhotosynthesis(gate, gate == PhotosynthesisGate.Eligible ? grid.GetNodeIndex(cell, layer) : -1);
+        if (gate != PhotosynthesisGate.Eligible) return false;
 
         child.metabolism = MetabolismType.Photosynthesis;
         child.color = Color.green;
@@ -58,24 +63,30 @@ public sealed partial class GeodesicBiologyRuntime
     }
 
     private bool IsPhotosyntheticHabitat(int cell, int layer, Vector3 position)
+        => CheckPhotosyntheticHabitat(cell, layer, position) == PhotosynthesisGate.Eligible;
+
+    internal enum PhotosynthesisGate { Eligible, InvalidHabitat, Light, CO2, Temperature }
+
+    private PhotosynthesisGate CheckPhotosyntheticHabitat(int cell, int layer, Vector3 position, float? observedLight = null)
     {
-        if (!grid.IsNodeActive(cell, layer)) return false;
-        float light = GetPhotosyntheticLight(cell, layer);
-        if (!(light > 0f) || !float.IsFinite(photosynthesisMinLight) || light < photosynthesisMinLight
-            || !float.IsFinite(photosynthesisMinCO2) || !resources.TryGetConcentration(cell, layer, GeodesicOceanResource.CO2, out float co2)
-            || !float.IsFinite(co2) || !(co2 > 0f) || co2 < photosynthesisMinCO2) return false;
+        if (!grid.IsNodeActive(cell, layer)) return PhotosynthesisGate.InvalidHabitat;
+        float light = observedLight ?? GetPhotosyntheticLight(cell, layer);
+        if (!(light > 0f) || !float.IsFinite(photosynthesisMinLight) || light < photosynthesisMinLight)
+            return PhotosynthesisGate.Light;
+        if (!float.IsFinite(photosynthesisMinCO2) || !resources.TryGetConcentration(cell, layer, GeodesicOceanResource.CO2, out float co2)
+            || !float.IsFinite(co2) || !(co2 > 0f) || co2 < photosynthesisMinCO2) return PhotosynthesisGate.CO2;
 
         double volume = grid.PhysicalLayerVolumeKm3[grid.GetNodeIndex(cell, layer)];
         if (!(volume > 0d) || !double.IsFinite(volume) || !GeodesicBiologyDiagnostics.FinitePosition(position)
             || !float.IsFinite(photosynthesisTemperatureRange.x) || !float.IsFinite(photosynthesisTemperatureRange.y)
-            || !float.IsFinite(photosynthesisLethalMargin)) return false;
+            || !float.IsFinite(photosynthesisLethalMargin)) return PhotosynthesisGate.InvalidHabitat;
 
-        float temperature = SampleBiologicalTemperature(cell, layer, position).TemperatureKelvin;
+        float temperature = SampleBiologicalTemperature(cell, layer, position, useCoarseCache: !observedLight.HasValue).TemperatureKelvin;
         float performance = CalculateTemperaturePerformance(temperature,
             Mathf.Min(photosynthesisTemperatureRange.x, photosynthesisTemperatureRange.y),
             Mathf.Max(photosynthesisTemperatureRange.x, photosynthesisTemperatureRange.y),
             Mathf.Max(1f, photosynthesisLethalMargin), temperatureSettings.DormancyFloor);
-        return performance > 0f;
+        return performance > 0f ? PhotosynthesisGate.Eligible : PhotosynthesisGate.Temperature;
     }
 
     public int SpawnPhotosyntheticFounders(int requested, int maximumPopulation, float co2PerTick,

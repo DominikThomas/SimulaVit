@@ -7,7 +7,7 @@ public partial class SimulationStartupController
     private enum ProfileEdit { None, SaveAs, Rename, Delete }
 
     private SimulationStartupProfiles profileStore;
-    private SimulationStartupProfiles ProfileStore => profileStore ??= new SimulationStartupProfiles(Application.persistentDataPath);
+    private SimulationStartupProfiles ProfileStore => profileStore ??= new SimulationStartupProfiles(EcologyPlayerStorage.DataPath);
     private string[] profileNames = Array.Empty<string>();
     private string selectedProfileName, sourceProfileName, profileBaseline, profileStatus;
     private bool profileModified, includeProfileExperiments, loadProfileExperiments;

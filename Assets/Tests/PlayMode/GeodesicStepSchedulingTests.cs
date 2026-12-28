@@ -24,10 +24,6 @@ public sealed partial class GeodesicStepSchedulingTests
         .Where(f => f.FieldType.IsArray && f.Name != "VisualGrowth" && f.Name != "Color"
             && f.Name != "PrecisePassiveWanderDeadline" && f.Name != "PrecisePassiveVerticalDeadline")
         .OrderBy(f => f.Name, StringComparer.Ordinal).ToArray();
-    private static readonly FieldInfo[] RandomStreams = typeof(GeodesicBiologyRuntime).GetFields(Fields)
-        .Where(f => f.FieldType == typeof(System.Random)).OrderBy(f => f.Name, StringComparer.Ordinal).ToArray();
-
-    private static readonly Dictionary<Type, FieldInfo[]> SnapshotFields = new();
 
     private Scene scene, previousScene;
     private SimulationStartupController startup;
@@ -371,7 +367,7 @@ public sealed partial class GeodesicStepSchedulingTests
         {
             stream.Position = 0;
             stream.SetLength(0);
-            WriteValue(writer, value);
+            GeodesicAuthorityDigest.WriteValue(writer, value);
             writer.Flush();
             output.WriteLine($"{label},{BitConverter.ToString(stream.GetBuffer(), 0, (int)stream.Length)}");
         }
@@ -483,7 +479,8 @@ public sealed partial class GeodesicStepSchedulingTests
 
     private IEnumerator StartWorld(GeodesicThermalModel model, GeodesicSchedulingMode? mode, bool mixed,
         int subdivision, PlanetGridType gridType = PlanetGridType.GeodesicIcosphere, bool useBenchmarkStep = true,
-        float biologicalStep = ClockStep, int seed = 283, bool additionalMetabolisms = false)
+        float biologicalStep = ClockStep, int seed = 283, bool additionalMetabolisms = false,
+        float? populationLogInterval = null)
     {
         UnityEngine.Random.InitState(seed);
         DiagnosticId.SetValue(null, 0L);
@@ -500,6 +497,8 @@ public sealed partial class GeodesicStepSchedulingTests
         config.gridType = gridType;
         config.geodesicSubdivisionLevel = subdivision;
         config.geodesicBiologicalStepSeconds = biologicalStep;
+        if (populationLogInterval.HasValue)
+            config.populationTelemetryIntervalSimSeconds = populationLogInterval.Value;
         config.cubeSphereResolution = 8;
         config.geodesicSeaLevelControlMode = GeodesicSeaLevelControlMode.OceanWorld;
         config.geodesicOceanWorldMinimumDepth = .3f;
@@ -768,89 +767,8 @@ public sealed partial class GeodesicStepSchedulingTests
             if (expected[i] != actual[i]) Assert.Fail($"{label}, first differing phase {i}: expected {expected[i]}, observed {actual[i]}");
     }
 
-    private string AuthorityHash(bool includeRequests)
-    {
-        using var stream = new MemoryStream();
-        using var writer = new BinaryWriter(stream);
-        writer.Write(packed.Count);
-        foreach (var agent in agents) writer.Write(agent.DiagnosticId);
-        foreach (var field in PackedArrays)
-        {
-            var array = (Array)field.GetValue(packed);
-            for (int i = 0; i < packed.Count; i++) WriteValue(writer, array.GetValue(i));
-        }
-        HashFields(writer, biology, "births", "deaths", "fermentationAllowed", "passiveMovementTime", "passiveKinematicsAccumulator", "reactionAccumulator");
-        if (packed.PrecisePassiveWanderDeadline != null)
-        {
-            writer.Write(Read<double>(biology, "precisePassiveMovementTime"));
-            for (int i = 0; i < packed.Count; i++)
-            {
-                writer.Write(packed.PrecisePassiveWanderDeadline[i]);
-                writer.Write(packed.PrecisePassiveVerticalDeadline[i]);
-            }
-        }
-        if (includeRequests)
-        {
-            HashFields(writer, biology, "requests", "lightByNode", "oxygenByNode", "temperatureByNode");
-            foreach (var field in RandomStreams) WriteValue(writer, field.GetValue(biology));
-        }
-        HashFields(writer, resource, "concentrationsByResourceThenNode");
-        HashFields(writer, thermal, "surfaceTemperatureKelvinByCell", "targetTemperatureKelvinByCell");
-        HashFields(writer, ocean, "subsurfaceTemperatureKelvinByNode");
-        HashFields(writer, atmosphere, "inventory", "cumulativeNetTransferToOcean");
-        HashFields(writer, resource.SuspendedMinerals, "inventories", "produced", "deposited", "downward");
-        HashFields(writer, planet.GetComponent<GeodesicOceanSedimentField>(), "elementalSulfurS0ByCell", "oxidizedIronFe3ByCell", "ironSulphideFeSByCell");
-        writer.Flush();
-        using var sha = SHA256.Create();
-        return BitConverter.ToString(sha.ComputeHash(stream.GetBuffer(), 0, (int)stream.Length)).Replace("-", "");
-    }
-
-    private static void HashFields(BinaryWriter writer, object instance, params string[] names)
-    {
-        foreach (string name in names) WriteValue(writer, Read<object>(instance, name));
-    }
-
-    private static void WriteValue(BinaryWriter writer, object value)
-    {
-        switch (value)
-        {
-            case null: writer.Write(-1); return;
-            case double number: writer.Write(number); return;
-            case float number: writer.Write(number); return;
-            case int number: writer.Write(number); return;
-            case uint number: writer.Write(number); return;
-            case long number: writer.Write(number); return;
-            case ulong number: writer.Write(number); return;
-            case byte number: writer.Write(number); return;
-            case bool flag: writer.Write(flag); return;
-            case Enum kind: writer.Write(Convert.ToInt32(kind)); return;
-            case double[] values:
-                writer.Write(values.Length);
-                foreach (double number in values) writer.Write(number);
-                return;
-            case float[] values:
-                writer.Write(values.Length);
-                foreach (float number in values) writer.Write(number);
-                return;
-            case int[] values:
-                writer.Write(values.Length);
-                foreach (int number in values) writer.Write(number);
-                return;
-            case Array array:
-                writer.Write(array.Length);
-                foreach (var item in array) WriteValue(writer, item);
-                return;
-        }
-        Type type = value.GetType();
-        if (!type.IsValueType && type != typeof(System.Random)) throw new InvalidOperationException(type.FullName);
-        if (type == typeof(System.Random)) writer.Write(1);
-        if (!SnapshotFields.TryGetValue(type, out FieldInfo[] fields))
-        {
-            fields = type.GetFields(Fields).OrderBy(f => f.Name, StringComparer.Ordinal).ToArray();
-            SnapshotFields.Add(type, fields);
-        }
-        foreach (var field in fields) WriteValue(writer, field.GetValue(value));
-    }
+    private string AuthorityHash(bool includeRequests) => GeodesicAuthorityDigest.Compute(packed, agents, biology,
+        resource, thermal, ocean, atmosphere, planet, includeRequests);
 
     private double Mineral(bool isIron)
     {

@@ -221,16 +221,20 @@ public sealed partial class GeodesicBiologyRuntime
             || !planet.SaprotrophyUnlocked || abSimulationTime < predationSettings.evolutionUnlockSeconds) return;
 
         predationMutationRandom ??= new System.Random(unchecked(biologySeed ^ 0x50524D55));
-        if (predationMutationRandom.NextDouble() >= predationMutationChance
-            || !GeodesicPreyIndex.IsLivingPrey(parent, state, grid)) return;
+        if (predationMutationRandom.NextDouble() >= predationMutationChance) return;
 
         // The known live parent can witness local prey availability without a population query.
         // Require it to retain carbon after division and still be within reach of the placed daughter.
         float parentCarbon = state.OrganicCStore[parent];
-        if (splitCarbon && !(parentCarbon - parentCarbon * Mathf.Clamp01(split) > 0f)) return;
         double range = predationSettings.captureDistance;
-        if (!GeodesicPreyIndex.WithinRange(child.position, state.Position[parent], range * range)
-            || !IsPredatoryHabitat(child.geodesicCellIndex, child.currentOceanLayerIndex, child.position)) return;
+        if (!GeodesicPreyIndex.IsLivingPrey(parent, state, grid)
+            || (splitCarbon && !(parentCarbon - parentCarbon * Mathf.Clamp01(split) > 0f))
+            || !GeodesicPreyIndex.WithinRange(child.position, state.Position[parent], range * range)
+            || !IsPredatoryHabitat(child.geodesicCellIndex, child.currentOceanLayerIndex, child.position))
+        {
+            EcologyObserver?.RecordBlock(MetabolismType.Saprotrophy, MetabolismType.Predation);
+            return;
+        }
 
         child.metabolism = MetabolismType.Predation;
         child.color = Color.red;

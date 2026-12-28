@@ -227,7 +227,30 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
 
     public void RunFrame() => RunFrame(Time.unscaledDeltaTime);
 
-    internal void RunFrame(float unscaledDeltaTime)
+    internal void RunFrame(float unscaledDeltaTime) => RunFrame(unscaledDeltaTime, 0, false);
+
+    internal void RunExperimentDemand(int requestedSteps)
+    {
+        ValidateExperimentStepping(requestedSteps);
+        replicatorManager.SetSimulationTiming(requestedSteps);
+        RunFrame((float)FixedBiologicalStepSeconds, 0, true);
+    }
+
+    internal void RunExperimentFixedBatch(int requestedSteps)
+    {
+        ValidateExperimentStepping(requestedSteps);
+        RunFrame(0f, requestedSteps, true);
+    }
+
+    private void ValidateExperimentStepping(int requestedSteps)
+    {
+        if (requestedSteps <= 0 || !UsesFixedDemand || UseBenchmarkFixedStep || !replicatorManager.IsInitializedForSimulation
+            || replicatorManager.isActiveAndEnabled || replicatorManager.enableRendering || !Application.isBatchMode
+            || SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+            throw new InvalidOperationException("Experimental stepping requires exclusive ownership of an initialized Null-device FixedDemand world.");
+    }
+
+    private void RunFrame(float unscaledDeltaTime, int explicitSteps, bool experiment)
     {
         if (replicatorManager == null)
         {
@@ -238,8 +261,8 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
 
         stepPublication?.BeginFrame();
         bool fixedDemand = UsesFixedDemand && !UseBenchmarkFixedStep;
-        pauseDetected = IsApplicationPauseDetected() || (fixedDemand && (focusLost || _runtimePaused));
-        shouldAdvanceSimulation = simulationStepsPerFrame > 0 && !pauseDetected;
+        pauseDetected = !experiment && (IsApplicationPauseDetected() || (fixedDemand && (focusLost || _runtimePaused)));
+        shouldAdvanceSimulation = (explicitSteps > 0 || simulationStepsPerFrame > 0) && !pauseDetected;
 
         if (!shouldAdvanceSimulation)
         {
@@ -258,7 +281,7 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
             return;
         }
 
-        if (discardNextFrameDelta)
+        if (discardNextFrameDelta && !experiment)
         {
             discardNextFrameDelta = false;
             ResetFrameTiming();
@@ -277,7 +300,7 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
         {
             simulationDeltaTime = (float)stepSeconds;
             simulationStepDeltaClamped = false;
-            steps = PlanFixedFrame(rawRenderedFrameDelta);
+            steps = explicitSteps > 0 ? explicitSteps : PlanFixedFrame(rawRenderedFrameDelta);
         }
         frameSimulationDeltaTime = (float)((fixedDemand || UseBenchmarkFixedStep ? stepSeconds : simulationDeltaTime) * steps);
         bool hasCoarseBiology = UsesFixedDemand && stepSeconds != BenchmarkStepSeconds;
@@ -294,11 +317,12 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
         }
         else consecutiveClampedFrames = 0;
 
+        double frameStartSimulationTime = simulationTimeSeconds;
         if (replicatorManager.IsInitializedForSimulation)
         {
             using (SimulationMarker.Auto())
             {
-                double milliseconds = fixedDemand ? FixedStepBudgetOverrideMilliseconds ?? FixedStepBudgetMilliseconds : 0d;
+                double milliseconds = fixedDemand && explicitSteps == 0 ? FixedStepBudgetOverrideMilliseconds ?? FixedStepBudgetMilliseconds : 0d;
                 long budget = (long)(milliseconds * System.Diagnostics.Stopwatch.Frequency / 1000d);
                 long started = budget > 0 ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
                 for (int i = 0; i < steps; i++)
@@ -342,6 +366,7 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
             using (TelemetryMarker.Auto())
             {
                 replicatorManager.UpdateMetabolismCounts();
+                replicatorManager.LogGeodesicPopulationIfDue(frameStartSimulationTime, simulationTimeSeconds);
                 replicatorManager.LogMetabolismDebugThrottled();
             }
         }

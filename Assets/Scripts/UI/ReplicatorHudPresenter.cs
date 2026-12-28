@@ -342,7 +342,7 @@ public class ReplicatorHudPresenter
         }
 
         initialized = true;
-        masterVolume = PlayerPrefs.GetFloat("MasterVolume", 1f);
+        masterVolume = EcologyPlayerStorage.IsIsolated ? 1f : PlayerPrefs.GetFloat("MasterVolume", 1f);
         AudioListener.volume = masterVolume;
     }
 
@@ -566,8 +566,11 @@ public class ReplicatorHudPresenter
         {
             masterVolume = newVolume;
             AudioListener.volume = masterVolume;
-            PlayerPrefs.SetFloat("MasterVolume", masterVolume);
-            PlayerPrefs.Save();
+            if (!EcologyPlayerStorage.IsIsolated)
+            {
+                PlayerPrefs.SetFloat("MasterVolume", masterVolume);
+                PlayerPrefs.Save();
+            }
         }
 
         y += 44f;

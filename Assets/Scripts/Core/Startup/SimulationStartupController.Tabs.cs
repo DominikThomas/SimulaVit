@@ -666,6 +666,8 @@ public partial class SimulationStartupController
             SetupPreset("Resource transport interval (sim s)", ref currentConfig.geodesicResourceTransportIntervalSeconds, ResourceTransportIntervalPresets);
             SetupHelp("Lower intervals resolve transport more frequently at higher CPU cost. Recommended: 5 s.");
             SetupFloat("Chemistry telemetry interval (sim s; ≤0 off)", ref currentConfig.chemistryTelemetryIntervalSimSeconds, -1f, 3600f);
+            SetupSection("Diagnostics");
+            SetupFloat("Population log interval (sim s; 0 off)", ref currentConfig.populationTelemetryIntervalSimSeconds);
             SetupSection("Atmosphere inventory");
             SetupFloat("Atmosphere inventory / bar (authoring units)", ref currentConfig.atmosphereInventoryPerBar, 0.000001f, 1000000f);
             SetupHelp("Simulation inventory authoring units represented by one bar, before physical-volume scaling; not an Earth constant.");
