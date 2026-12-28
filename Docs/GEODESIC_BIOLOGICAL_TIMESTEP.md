@@ -1,18 +1,18 @@
 # Geodesic biological timestep investigation
 
-**Keep 1/30 s as the default.** The 0.5 s candidate has no native correctness, ecological equivalence or rendered Windows throughput result in this workspace. Its suitability for ordinary long-running evolution experiments remains open. Evaluate 0.2 s if 0.5 s fails acceptance. The 1 s preset is experimental.
+**Keep 1/30 s as the default and performance comparison reference.** The larger steps are opt-in. E2 and E3 demonstrate long-running headless experimentation at a fixed 0.5 s. Ecological comparisons across presets and formal rendered throughput comparisons remain open. The 1 s preset is experimental. [Ecological experiments](GEODESIC_ECOLOGY_EXPERIMENTS.md)
 
-The implementation is based on the FixedDemand activation at `e45201b`. The available cloud host is Linux and has no Unity installation. Source syntax and independent arithmetic checks are supplementary. The candidate builds, Unity fixtures, and performance campaign remain to be run. The earlier subdivision-6 Windows Player stress capture is historical. With 30,000 organisms and 100× requested, it reached 1.05 simulated s/wall s and 50.6 ms frame P95. It measured the activated reference under a short stress window. [P2.5 report](../Research/P2-Scheduling/P2.5-REPORT.md)
+The implementation is based on the FixedDemand activation at `e45201b`. The historical subdivision-6 Windows Player stress capture reached 1.05 simulated s/wall s and 50.6 ms frame P95 with 30,000 organisms and 100× requested. It measured the activated reference under a short stress window. [P2.5 report](../Research/P2-Scheduling/P2.5-REPORT.md)
 
 ## Presets and budget
 
-| Preset | Authoritative steps per simulated second | Internal slices per step | Simulated seconds admitted by the 100-step count guard per frame | Candidate native results |
-| --- | ---: | ---: | ---: | --- |
-| 1/30 s | ≈30 | 1 | ≈3.33 | Historical activation validated. New campaign pending |
-| 0.1 s | 10 | 1 | 10 | Pending |
-| 0.2 s | 5 | 2 | 20 | Pending |
-| 0.5 s | 2 | 5 | 50 | Pending |
-| 1 s | 1 | 10 | 100 | Pending |
+| Preset | Authoritative steps per simulated second | Internal slices per step | Simulated seconds admitted by the 100-step count guard per frame |
+| --- | ---: | ---: | ---: |
+| 1/30 s | ≈30 | 1 | ≈3.33 |
+| 0.1 s | 10 | 1 | 10 |
+| 0.2 s | 5 | 2 | 20 |
+| 0.5 s | 2 | 5 | 50 |
+| 1 s | 1 | 10 | 100 |
 
 The count guard admits fewer frames' worth of whole steps at small h. At requested 100×, the reference can reach 100 steps from about 33.3 ms of wall demand, with fractional carry. The corresponding thresholds for 0.1, 0.2, 0.5 and 1 s are approximately 100, 200, 500 and 1,000 ms. The 8 ms target still checks only after a complete authoritative step. A larger step can spend more than 8 ms processing biological slices and several environmental epochs before yielding. The table represents arithmetic limits. Actual throughput and frame tails require native measurement.
 
@@ -38,6 +38,10 @@ To roll back, return to Startup, select **1/30 s**, and initialize a new geodesi
 The retained 1/30 s literals in the adaptive legacy cap, the legacy speed forecast and reference test fixtures still describe those reference paths. FixedDemand live planning, completed-frame accounting and fixed-work stepping use the configured step. Larger presets reduce authoritative step and division-trial counts. The movement, reaction and environmental work that remains on its own cadence limits how much speedup this can provide. Measure cost per simulated second and cost per environmental epoch alongside per-step averages.
 
 ## Native validation
+
+The December 28 integration run used Unity 6000.3.29f1 in an isolated Windows checkout. EditMode passed 955 tests, with 9 skipped and 5 explicit cases unselected. The 109 startup configuration and profile tests passed. Null-device PlayMode passed all 8 selected tests, covering FixedDemand activation and rollback, owner restoration, demand lifecycle, preset replay and environmental epochs, maintenance and passive travel, solar presentation, population logging and the headless ecology runner. The rendered Windows Player passed all 6 selected tests, covering activation and rollback, owner restoration, preset replay and epochs, maintenance and passive travel, solar presentation and population logging. Full NUnit XML, logs and summaries are retained locally under `work/TI/work/LocalTesting`.
+
+The full ordinary PlayMode suite passed 120 tests, with 16 skipped and 33 explicit cases unselected. No test failed in any of the four integration runs. The clean checkout compiles without generated historical hydrology sources. The optional Editor capture resolves those sources when invoked and reports the preparation command if they are absent.
 
 Run on Windows with Unity 6000.3.29f1 and the Windows Player module. The replay check exercises both thermal models, grouped demand, changed requested speed and presentation, pause and focus transitions, coincident epochs, conservation and finite state. The independent movement fixture checks basal cost, age and passive displacement. The existing startup EditMode tests cover migration, reset, invalid inputs and profile round-tripping.
 
@@ -82,4 +86,4 @@ Remove-Item Env:SIMULAVIT_SOLAR_TIMING
 
 The timing fixture writes `solar-frame-timing.csv` with frame wall time, synchronous simulation-call time, completed age and steps, discarded demand, presented age, and sun direction change. It covers 1/30, 0.2, 0.5 and 1 s at 1×, 10× and 100× with the solar component active and disabled. At 1× after priming, check that short frames with unchanged authoritative age still advance the presented angle. Compare frame P50, P95 and maximum durations with simulation-call time and demand loss. Compare simulated age gained per wall second between the two runs while accounting for the different completed work during overload. Repeat representative performance runs on the target machine before treating small differences as measured regressions.
 
-In an interactive rendered Player, start at 0.5 s and 1× and watch a moving shadow or terminator with the planet limb and sun disc both visible. Check terrain, ocean and atmosphere together, then pan the camera across the limb and pick cells and organisms near the coast. Repeat at 1/30, 0.2 and 1 s. Pause, change speed to 10× and 100×, lose and regain focus, and return to Startup and start another world. Cloud verification covers source syntax and independent interpolation arithmetic. Native appearance, frame timing and throughput are pending on Windows.
+In an interactive rendered Player, start at 0.5 s and 1× and watch a moving shadow or terminator with the planet limb and sun disc both visible. Check terrain, ocean and atmosphere together, then pan the camera across the limb and pick cells and organisms near the coast. Repeat at 1/30, 0.2 and 1 s. Pause, change speed to 10× and 100×, lose and regain focus, and return to Startup and start another world. Manual visual acceptance and formal measurements of frame timing and throughput remain open.

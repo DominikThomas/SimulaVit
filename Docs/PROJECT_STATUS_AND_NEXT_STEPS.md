@@ -4,7 +4,13 @@ The [Geodesic migration roadmap](GEODESIC_MIGRATION_ROADMAP.md) tracks migration
 
 ## Current checkpoint · Configurable geodesic biological timestep
 
-Startup now offers five FixedDemand step presets and keeps 1/30 s as the default and rollback reference. Older profiles retain the reference when the field is absent. The candidate replay, ecology and subdivision-6 performance fixtures are ready for native execution. Unity and rendered Windows Player evidence for the new presets is pending. Suitability of 0.5 s for long-running evolution remains open. [Timestep investigation](GEODESIC_BIOLOGICAL_TIMESTEP.md)
+Startup offers five FixedDemand step presets from 1/30 s to 1 s. The default and rollback reference remain 1/30 s with the existing 8 ms work target and 100-step guard. The 12 existing startup files omit the timestep field and resolve to the reference in memory. All 12 startup files and 50 saved-world files matched their original SHA-256 hashes. The saved Hydrogen → Fermentation probability remains 0.02. [Timestep configuration and validation](GEODESIC_BIOLOGICAL_TIMESTEP.md)
+
+Native integration validation passed in Unity 6000.3.29f1. EditMode passed 955 tests, ordinary PlayMode passed 120, targeted Null-device PlayMode passed 8 and the rendered Windows Player passed 6. The clean-checkout build no longer requires generated sources for the optional historical hydrology capture. [Regression coverage and remaining limits](GEODESIC_BIOLOGICAL_TIMESTEP.md#native-validation)
+
+The E2 and E3 headless campaigns used a fixed 0.5 s step and retain their raw telemetry. The larger presets are opt-in. Ecological comparisons across presets, manual visual acceptance and formal rendered throughput at the larger steps remain open. [Ecological experiment results](GEODESIC_ECOLOGY_EXPERIMENTS.md)
+
+The next major development phase is the biological simulation performance overhaul on a separate branch. Use the integrated 1/30 s configuration for baseline comparisons with matched workloads and settings.
 
 ## Geodesic scheduling closeout
 
@@ -14,7 +20,7 @@ The approved `FixedDemand` policy is the default for newly initialized geodesic 
 
 For an internal rollback, return to the menu and select `GeodesicSchedulingMode.LegacyFrame` through `SelectGeodesicScheduling` before initializing a new world. `AuthoritativeStep` remains the P2.3 reference. Repository rollback can revert the activation commit while retaining the scheduler integration and reference selections. [Scheduler contract](GEODESIC_SIMULATION_SCHEDULING.md)
 
-The next development priority is native Unity acceptance of methanogenesis, followed by continued restoration of pre-geodesic biogeochemical evolution. [Methanogenesis acceptance](GeodesicMethanogenesis.md) · [Migration roadmap](GEODESIC_MIGRATION_ROADMAP.md)
+Native Unity acceptance of methanogenesis remains on the biogeochemical migration roadmap. [Methanogenesis acceptance](GeodesicMethanogenesis.md) · [Migration roadmap](GEODESIC_MIGRATION_ROADMAP.md)
 
 ## Hydrology closeout
 

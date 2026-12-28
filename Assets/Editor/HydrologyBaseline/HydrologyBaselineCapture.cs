@@ -15,7 +15,7 @@ using Object = UnityEngine.Object;
 [InitializeOnLoad]
 public static class HydrologyBaselineCapture
 {
-    private const string ReferenceType = "HydrologyReference6f48085.GeodesicRiverSystem";
+    private const string ReferenceType = "HydrologyReference6f48085.GeodesicRiverSystem, SimulaVit.HydrologyBaselineReference";
     private static readonly string Project = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
     private static readonly string Request = Path.Combine(Project, "Library/HydrologyBaselineCapture.request");
     private static readonly string Output = Path.Combine(Project, "Artifacts/HydrologyBaseline");
@@ -44,7 +44,7 @@ public static class HydrologyBaselineCapture
         Directory.CreateDirectory(Output);
         try
         {
-            Type historicalType = typeof(HydrologyReference6f48085.GeodesicRiverSystem);
+            Type historicalType = Type.GetType(ReferenceType);
             if (historicalType == null)
                 throw new InvalidOperationException("Run Tools/PrepareRiverBaselineReference.ps1, then let Unity finish importing the literal reference sources.");
             var planet = Object.FindObjectsByType<PlanetGenerator>(FindObjectsSortMode.None)
