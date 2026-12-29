@@ -9,6 +9,50 @@ public sealed class GeodesicSulfurRuntimeTests
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
 
     [Test]
+    public void ParallelHydrogenDemandPreservesMixedCompetition()
+    {
+        if (!GeodesicBiologyRuntime.HydrogenDemandBurstAvailable)
+            Assert.Ignore("Burst is required for the parallel request comparison.");
+
+        using var serial = new Fixture(co2: .006d);
+        using var parallel = new Fixture(co2: .006d);
+        serial.runtime.HydrogenDemandParallelMinimumCount = int.MaxValue;
+        parallel.runtime.HydrogenDemandParallelMinimumCount = 1;
+        foreach (var fixture in new[] { serial, parallel })
+        {
+            fixture.MaxStore = .01f;
+            fixture.Write(GeodesicOceanResource.O2, .07d);
+            fixture.Controls();
+            fixture.AddAgent(metabolism: MetabolismType.Hydrogenotrophy);
+            fixture.AddAgent();
+            fixture.AddAgent(.0095f, MetabolismType.Hydrogenotrophy);
+            fixture.State.OptimalTempMax[2] = 345f;
+            fixture.Step(hydrogenOxygenInhibition: true);
+        }
+
+        var serialRequests = (Array)Get(serial.runtime, "requests");
+        var parallelRequests = (Array)Get(parallel.runtime, "requests");
+        Assert.That(parallel.State.Count, Is.EqualTo(3));
+        for (int i = 0; i < parallel.State.Count; i++)
+        {
+            object reference = serialRequests.GetValue(i);
+            object actual = parallelRequests.GetValue(i);
+            var type = reference.GetType();
+            double desired = (double)type.GetField("Desired").GetValue(reference);
+            double competed = (double)type.GetField("CompetedActual").GetValue(reference);
+            Assert.That(competed, Is.Positive.And.LessThan(desired), $"slot {i} must compete for CO2");
+            foreach (string field in new[] { "Desired", "TemperaturePerformance", "CompetedActual", "Actual" })
+                Assert.That(type.GetField(field).GetValue(actual), Is.EqualTo(type.GetField(field).GetValue(reference)),
+                    $"slot {i} {field}");
+            Assert.That(parallel.State.Energy[i], Is.EqualTo(serial.State.Energy[i]));
+            Assert.That(parallel.State.OrganicCStore[i], Is.EqualTo(serial.State.OrganicCStore[i]));
+        }
+
+        foreach (var resource in new[] { GeodesicOceanResource.CO2, GeodesicOceanResource.H2, GeodesicOceanResource.H2S })
+            Assert.That(parallel.Inventory(resource), Is.EqualTo(serial.Inventory(resource)));
+    }
+
+    [Test]
     public void PublicStepFeedsSulfurAndProducesMeasuredSuspendedS0() {
         using (var f = new Fixture()) {
             f.Controls(); f.AddAgent(); double initial = f.TotalCarbon;
@@ -262,8 +306,9 @@ public sealed class GeodesicSulfurRuntimeTests
         }
         public void Controls(float activity = 1f, bool oxygen = false, float outer = 0f, float inner = 0f) =>
             runtime.SetSulfurControls(activity, oxygen, .6f, outer, inner, .0005f, .001f, new Vector2(333.15f,393.15f), 20f);
-        public void Step(float dt = .5f, float rate = 0f, float maintenance = 0f) => runtime.Step(dt, agents, State, maintenance,
-            .01f, .02f, 8f, .8f, false, .02f, .12f, .25f, Co2Need, H2SNeed, Energy,
+        public void Step(float dt = .5f, float rate = 0f, float maintenance = 0f, bool hydrogenOxygenInhibition = false) =>
+            runtime.Step(dt, agents, State, maintenance,
+            .01f, .02f, 8f, .8f, hydrogenOxygenInhibition, .02f, .12f, .25f, Co2Need, H2SNeed, Energy,
             0f,0f,0f,0f,0f,0f,0f,0f,MaxStore,rate,true,.2f,.5f,2f,.5f,30000,null,
             new GeodesicBiologyTemperatureSettings { ReplicationMinEfficiency = .15f, StressMaintenanceMultiplier = 1f });
         public void React(bool observe = true) =>
@@ -287,7 +332,7 @@ public sealed class GeodesicSulfurRuntimeTests
 
         public void Dispose()
         {
-            runtime.ReleasePassiveMovementStorage();
+            runtime.Clear();
             UnityEngine.Object.DestroyImmediate(root);
         }
     }
