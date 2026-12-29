@@ -624,13 +624,13 @@ public sealed partial class GeodesicBiologyRuntime
                 using (HabitatSampling.Auto()) SampleOccupiedHabitats(state.Count, state);
                 using (RequestBuild.Auto())
                 {
-                    bool parallelHydrogen = PrepareHydrogenDemand(state, reactionDt, hydrogenCo2, hydrogenH2,
+                    bool parallelDemand = PrepareReactionDemand(state, reactionDt, hydrogenCo2, hydrogenH2,
                         hydrogenStoreFraction, hydrogenO2InhibitionEnabled, o2ComfortMax, o2StressMax,
-                        hydrogenMinimumO2Efficiency, maxStore);
+                        hydrogenMinimumO2Efficiency, photoCo2, photoEnergy, maxStore);
                     for (int i = 0; i < state.Count; i++) BuildRequestCore(i, state, reactionDt,
                         hydrogenCo2, hydrogenH2, hydrogenEnergy, hydrogenStoreFraction, hydrogenO2InhibitionEnabled,
                         o2ComfortMax, o2StressMax, hydrogenMinimumO2Efficiency, sulfurCo2, sulfurH2s, sulfurEnergy,
-                        photoCo2, photoEnergy, maxStore, parallelHydrogen ? hydrogenDemandResults[i] : default);
+                        photoCo2, photoEnergy, maxStore, parallelDemand ? reactionDemandResults[i] : default);
                 }
                 using (DemandAggregation.Auto()) AggregateDemands(state.Count);
                 using (AvailabilityResolution.Auto()) ResolveAvailabilityFactors();
@@ -666,7 +666,7 @@ public sealed partial class GeodesicBiologyRuntime
         float hCo2, float hH2, float hEnergy, float hStoreFraction, bool hO2InhibitionEnabled,
         float o2ComfortMax, float o2StressMax, float hMinimumO2Efficiency,
         float sCo2, float sH2s, float sEnergy,
-        float pCo2, float pEnergy, float maximumStore, HydrogenDemandResult hydrogen)
+        float pCo2, float pEnergy, float maximumStore, ReactionDemandResult prepared)
     {
         agentEvaluations++;
         int cell = state.GeodesicCellIndex[i], layer = state.CurrentOceanLayerIndex[i]; Request r = default; r.Cell = cell; r.Layer = layer; r.Metabolism = state.Metabolism[i];
@@ -694,12 +694,11 @@ public sealed partial class GeodesicBiologyRuntime
                 r.Product = GeodesicOceanResource.CO2;
                 break;
             case MetabolismType.Photosynthesis:
-                float light = GetCachedPhotosyntheticLight(r.Node, cell, layer);
                 r.A = GeodesicOceanResource.CO2;
                 r.B = GeodesicOceanResource.CO2;
                 r.Product = GeodesicOceanResource.O2;
-                if (float.IsFinite(pCo2) && pCo2 > 0f && float.IsFinite(pEnergy) && pEnergy >= 0f)
-                    r.NeedA = (double)pCo2 * light;
+                r.NeedA = prepared.Prepared ? prepared.PhotosyntheticCo2Need
+                    : CalculatePhotosyntheticCo2Need(pCo2, pEnergy, GetCachedPhotosyntheticLight(r.Node, cell, layer));
                 break;
             case MetabolismType.Predation:
                 TrackPredator(i, state, dt);
@@ -709,11 +708,11 @@ public sealed partial class GeodesicBiologyRuntime
         }
         r.Supported = true;
         EnsureHabitatSample(r.Node, cell, layer);
-        float temperature = hydrogen.Prepared ? hydrogen.Temperature : GetBiologicalTemperature(i,state);
+        float temperature = prepared.Prepared ? prepared.Temperature : GetBiologicalTemperature(i,state);
         float optimumMin = state.OptimalTempMin[i], optimumMax = state.OptimalTempMax[i];
-        float temperatureScale = hydrogen.Prepared ? hydrogen.Performance : CalculateTemperaturePerformance(temperature, optimumMin, optimumMax,
+        float temperatureScale = prepared.Prepared ? prepared.Performance : CalculateTemperaturePerformance(temperature, optimumMin, optimumMax,
             state.LethalTempMargin[i], temperatureSettings.DormancyFloor);
-        float oxygenEfficiency = !hydrogen.Prepared && r.Metabolism == MetabolismType.Hydrogenotrophy && hO2InhibitionEnabled
+        float oxygenEfficiency = !prepared.Prepared && r.Metabolism == MetabolismType.Hydrogenotrophy && hO2InhibitionEnabled
             ? CalculateAnaerobeO2Efficiency(oxygenByNode[r.Node], o2ComfortMax, o2StressMax, hMinimumO2Efficiency)
             : state.Metabolism[i] == MetabolismType.SulfurChemosynthesis && sulfurO2Inhibition
                 ? CalculateAnaerobeO2Efficiency(oxygenByNode[r.Node], o2ComfortMax, o2StressMax, sulfurO2Floor)
@@ -728,15 +727,15 @@ public sealed partial class GeodesicBiologyRuntime
         r.TemperaturePerformance = temperatureScale;
         if (biologyReportsEnabled) AccumulateTemperature(temperature, temperatureScale);
         if (!float.IsFinite(state.Energy[i]) || !float.IsFinite(state.OrganicCStore[i]) || !float.IsFinite(temperature)) invalidBiologicalStates++;
-        r.Desired = hydrogen.Prepared ? hydrogen.Desired : Math.Max(0,scale*temperatureScale*oxygenEfficiency);
+        r.Desired = prepared.Prepared ? prepared.Desired : Math.Max(0,scale*temperatureScale*oxygenEfficiency);
         if(r.Metabolism == MetabolismType.Fermentation) { r.Desired=GeodesicFermentationBalance.LimitExtent(r.Desired,r.NeedA); ObserveFermentationRequest(r,oxygenEfficiency); }
-        if (r.Metabolism == MetabolismType.Hydrogenotrophy && !hydrogen.Prepared)
+        if (r.Metabolism == MetabolismType.Hydrogenotrophy && !prepared.Prepared)
             r.Desired = GeodesicHydrogenotrophyBalance.LimitExtent(r.Desired * Mathf.Clamp01(hStoreFraction),
                 r.NeedA, r.NeedB, state.OrganicCStore[i], maximumStore);
         else if (r.Metabolism == MetabolismType.SulfurChemosynthesis)
             r.Desired = GeodesicHydrogenotrophyBalance.LimitExtent(r.Desired * sulfurActivity,
                 r.NeedA, r.NeedB, state.OrganicCStore[i], maximumStore);
-        else if (r.Metabolism == MetabolismType.Photosynthesis)
+        else if (r.Metabolism == MetabolismType.Photosynthesis && !prepared.Prepared)
             r.Desired = LimitPhotosyntheticExtent(r.Desired, r.NeedA, state.OrganicCStore[i], maximumStore, state.Energy[i]);
         else if (r.Metabolism == MetabolismType.Saprotrophy)
             BuildSaprotrophyDemand(ref r, state.OrganicCStore[i], maximumStore, state.Energy[i]);
@@ -2005,7 +2004,7 @@ public sealed partial class GeodesicBiologyRuntime
         ClearFounderEmergence();
         ClearBiologicalThermalCache();
         ReleaseLifecycleThermalStorage();
-        ReleaseHydrogenDemandStorage();
+        ReleaseReactionDemandStorage();
         ClearFounderThermalPlacement();
         ResetVisualDiagnostics();
         planet = null; resources = null; suspended = null; oceanTemperature = null;

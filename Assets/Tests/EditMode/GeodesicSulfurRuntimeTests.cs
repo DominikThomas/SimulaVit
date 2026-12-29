@@ -11,13 +11,13 @@ public sealed class GeodesicSulfurRuntimeTests
     [Test]
     public void ParallelHydrogenDemandPreservesMixedCompetition()
     {
-        if (!GeodesicBiologyRuntime.HydrogenDemandBurstAvailable)
+        if (!GeodesicBiologyRuntime.ReactionDemandBurstAvailable)
             Assert.Ignore("Burst is required for the parallel request comparison.");
 
         using var serial = new Fixture(co2: .006d);
         using var parallel = new Fixture(co2: .006d);
-        serial.runtime.HydrogenDemandParallelMinimumCount = int.MaxValue;
-        parallel.runtime.HydrogenDemandParallelMinimumCount = 1;
+        serial.runtime.ReactionDemandParallelMinimumCount = int.MaxValue;
+        parallel.runtime.ReactionDemandParallelMinimumCount = 1;
         foreach (var fixture in new[] { serial, parallel })
         {
             fixture.MaxStore = .01f;
@@ -30,26 +30,101 @@ public sealed class GeodesicSulfurRuntimeTests
             fixture.Step(hydrogenOxygenInhibition: true);
         }
 
+        Assert.That(UsedParallelDemand(parallel, 0), Is.True);
+        Assert.That(UsedParallelDemand(parallel, 1), Is.False);
+        Assert.That(UsedParallelDemand(parallel, 2), Is.True);
+        Assert.That(parallel.State.Count, Is.EqualTo(3));
+        AssertRequestParity(serial, parallel);
+        for (int i = 0; i < parallel.State.Count; i++)
+        {
+            double desired = ReadRequestDouble(serial, i, "Desired");
+            double competed = ReadRequestDouble(serial, i, "CompetedActual");
+            Assert.That(competed, Is.Positive.And.LessThan(desired), $"slot {i} must compete for CO2");
+        }
+
+        foreach (var resource in new[] { GeodesicOceanResource.CO2, GeodesicOceanResource.H2, GeodesicOceanResource.H2S })
+            Assert.That(parallel.Inventory(resource), Is.EqualTo(serial.Inventory(resource)));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ParallelPhotosyntheticDemandMatchesScalarInDaylightAndAtNight(bool illuminated)
+    {
+        if (!GeodesicBiologyRuntime.ReactionDemandBurstAvailable)
+            Assert.Ignore("Burst is required for the parallel request comparison.");
+
+        const double initialCo2 = .003d;
+        using var serial = new Fixture(co2: initialCo2);
+        using var parallel = new Fixture(co2: initialCo2);
+        serial.runtime.ReactionDemandParallelMinimumCount = int.MaxValue;
+        parallel.runtime.ReactionDemandParallelMinimumCount = 1;
+        foreach (var fixture in new[] { serial, parallel })
+        {
+            fixture.MaxStore = .01f;
+            fixture.SetPhotosyntheticLight(illuminated);
+            fixture.AddAgent(.0095f, MetabolismType.Photosynthesis);
+            fixture.State.Energy[0] = 1f;
+            fixture.State.OptimalTempMax[0] = 345f;
+            if (illuminated) fixture.AddAgent(metabolism: MetabolismType.Hydrogenotrophy);
+            fixture.Step(photoCo2: .02f, photoEnergy: 8f);
+        }
+
+        Assert.That(UsedParallelDemand(parallel, 0), Is.True, "photosynthetic slot must be evaluated by the job");
+        Assert.That(parallel.State.Count, Is.EqualTo(illuminated ? 2 : 1));
+        AssertRequestParity(serial, parallel);
+        foreach (var resource in new[] { GeodesicOceanResource.CO2, GeodesicOceanResource.H2, GeodesicOceanResource.O2 })
+            Assert.That(parallel.Inventory(resource), Is.EqualTo(serial.Inventory(resource)));
+
+        if (illuminated)
+        {
+            Assert.That(UsedParallelDemand(parallel, 1), Is.True);
+            Assert.That(ReadRequestDouble(parallel, 0, "NeedA"), Is.Positive.And.LessThan(.02d));
+            for (int i = 0; i < 2; i++)
+            {
+                Assert.That(ReadRequestDouble(parallel, i, "CompetedActual"),
+                    Is.Positive.And.LessThan(ReadRequestDouble(parallel, i, "Desired")));
+                Assert.That(ReadRequestDouble(parallel, i, "Actual"), Is.Positive);
+            }
+            Assert.That(parallel.Inventory(GeodesicOceanResource.O2), Is.Positive);
+        }
+        else
+        {
+            foreach (string field in new[] { "NeedA", "Desired", "CompetedActual", "Actual" })
+                Assert.That(ReadRequestDouble(parallel, 0, field), Is.Zero, field);
+            Assert.That(parallel.Inventory(GeodesicOceanResource.CO2), Is.EqualTo(initialCo2));
+            Assert.That(parallel.Inventory(GeodesicOceanResource.O2), Is.Zero);
+        }
+    }
+
+    private static bool UsedParallelDemand(Fixture fixture, int index)
+    {
+        object results = Get(fixture.runtime, "reactionDemandResults");
+        object result = results.GetType().GetProperty("Item").GetValue(results, new object[] { index });
+        return (bool)Get(result, "Prepared");
+    }
+
+    private static double ReadRequestDouble(Fixture fixture, int index, string field)
+    {
+        object request = ((Array)Get(fixture.runtime, "requests")).GetValue(index);
+        return (double)request.GetType().GetField(field).GetValue(request);
+    }
+
+    private static void AssertRequestParity(Fixture serial, Fixture parallel)
+    {
         var serialRequests = (Array)Get(serial.runtime, "requests");
         var parallelRequests = (Array)Get(parallel.runtime, "requests");
-        Assert.That(parallel.State.Count, Is.EqualTo(3));
         for (int i = 0; i < parallel.State.Count; i++)
         {
             object reference = serialRequests.GetValue(i);
             object actual = parallelRequests.GetValue(i);
             var type = reference.GetType();
-            double desired = (double)type.GetField("Desired").GetValue(reference);
-            double competed = (double)type.GetField("CompetedActual").GetValue(reference);
-            Assert.That(competed, Is.Positive.And.LessThan(desired), $"slot {i} must compete for CO2");
-            foreach (string field in new[] { "Desired", "TemperaturePerformance", "CompetedActual", "Actual" })
+            foreach (string field in new[] { "NeedA", "Desired", "TemperaturePerformance", "CompetedActual", "Actual" })
                 Assert.That(type.GetField(field).GetValue(actual), Is.EqualTo(type.GetField(field).GetValue(reference)),
                     $"slot {i} {field}");
             Assert.That(parallel.State.Energy[i], Is.EqualTo(serial.State.Energy[i]));
             Assert.That(parallel.State.OrganicCStore[i], Is.EqualTo(serial.State.OrganicCStore[i]));
         }
 
-        foreach (var resource in new[] { GeodesicOceanResource.CO2, GeodesicOceanResource.H2, GeodesicOceanResource.H2S })
-            Assert.That(parallel.Inventory(resource), Is.EqualTo(serial.Inventory(resource)));
     }
 
     [Test]
@@ -306,10 +381,24 @@ public sealed class GeodesicSulfurRuntimeTests
         }
         public void Controls(float activity = 1f, bool oxygen = false, float outer = 0f, float inner = 0f) =>
             runtime.SetSulfurControls(activity, oxygen, .6f, outer, inner, .0005f, .001f, new Vector2(333.15f,393.15f), 20f);
-        public void Step(float dt = .5f, float rate = 0f, float maintenance = 0f, bool hydrogenOxygenInhibition = false) =>
+        public void SetPhotosyntheticLight(bool illuminated)
+        {
+            var surface = root.AddComponent<GeodesicSurfaceTemperatureField>();
+            var sun = root.AddComponent<SunSkyRotator>();
+            Vector3 normal = grid.SourceTopology.CellDirections[0].normalized;
+            Vector3 tangent = Vector3.Cross(normal, Vector3.up).normalized;
+            Set(sun, "publishedPlanetToSunDirectionWorld", illuminated ? .6f * normal + .8f * tangent : -normal);
+            Set(sun, "isPublishedDirectionValid", true);
+            Set(surface, "topology", grid.SourceTopology);
+            Set(surface, "sunDirectionProvider", sun);
+            Set(runtime, "surfaceTemperature", surface);
+        }
+
+        public void Step(float dt = .5f, float rate = 0f, float maintenance = 0f, bool hydrogenOxygenInhibition = false,
+            float photoCo2 = 0f, float photoEnergy = 0f) =>
             runtime.Step(dt, agents, State, maintenance,
             .01f, .02f, 8f, .8f, hydrogenOxygenInhibition, .02f, .12f, .25f, Co2Need, H2SNeed, Energy,
-            0f,0f,0f,0f,0f,0f,0f,0f,MaxStore,rate,true,.2f,.5f,2f,.5f,30000,null,
+            0f,0f,0f,0f,0f,0f,photoCo2,photoEnergy,MaxStore,rate,true,.2f,.5f,2f,.5f,30000,null,
             new GeodesicBiologyTemperatureSettings { ReplicationMinEfficiency = .15f, StressMaintenanceMultiplier = 1f });
         public void React(bool observe = true) =>
             GeodesicReactionTestPipeline.React(runtime, State, MaxStore, observe, Co2Need, H2SNeed, Energy, .02f, .12f);

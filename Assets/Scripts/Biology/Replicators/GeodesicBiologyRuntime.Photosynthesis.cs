@@ -136,6 +136,9 @@ public sealed partial class GeodesicBiologyRuntime
         return count;
     }
 
+    private static double CalculatePhotosyntheticCo2Need(float co2, float energy, float light) =>
+        float.IsFinite(co2) && co2 > 0f && float.IsFinite(energy) && energy >= 0f ? (double)co2 * light : 0d;
+
     private static double LimitPhotosyntheticExtent(double desired, double need, float store, float maximumStore, float energy)
     {
         if (!double.IsFinite(desired) || !(desired > 0d) || !(need > 0d) || !float.IsFinite(store)
