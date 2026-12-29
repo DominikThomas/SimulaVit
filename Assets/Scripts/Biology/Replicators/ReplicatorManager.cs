@@ -1616,9 +1616,11 @@ public class ReplicatorManager : MonoBehaviour
     }
 
 
+    private static readonly int DeathCauseCount = System.Enum.GetValues(typeof(DeathCause)).Length;
+
     void EnsureDeathCauseCounters()
     {
-        int len = System.Enum.GetValues(typeof(DeathCause)).Length;
+        int len = DeathCauseCount;
         if (chemoDeathCauseCounts == null || chemoDeathCauseCounts.Length != len) chemoDeathCauseCounts = new int[len];
         if (hydrogenDeathCauseCounts == null || hydrogenDeathCauseCounts.Length != len) hydrogenDeathCauseCounts = new int[len];
         if (photoDeathCauseCounts == null || photoDeathCauseCounts.Length != len) photoDeathCauseCounts = new int[len];
