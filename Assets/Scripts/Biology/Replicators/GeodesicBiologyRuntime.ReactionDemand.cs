@@ -2,10 +2,18 @@ using System;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Jobs;
+using Unity.Profiling;
 using UnityEngine;
 
 public sealed partial class GeodesicBiologyRuntime
 {
+    private static readonly ProfilerMarker RequestBuildInputStaging =
+        new ProfilerMarker("GeodesicBiology.ReactionEvaluation.RequestBuild.InputStaging");
+    private static readonly ProfilerMarker RequestBuildJobSchedule =
+        new ProfilerMarker("GeodesicBiology.ReactionEvaluation.RequestBuild.JobSchedule");
+    private static readonly ProfilerMarker RequestBuildJobComplete =
+        new ProfilerMarker("GeodesicBiology.ReactionEvaluation.RequestBuild.JobComplete");
+
     internal static bool ReactionDemandBurstAvailable => BurstCompiler.IsEnabled;
     internal int ReactionDemandParallelMinimumCount { get; set; } = 1024;
     private NativeArray<ReactionDemandInput> reactionDemandInputs;
@@ -64,65 +72,72 @@ public sealed partial class GeodesicBiologyRuntime
     {
         int count = state.Count;
         if (count < ReactionDemandParallelMinimumCount || !ReactionDemandBurstAvailable) return false;
-        if (reactionDemandInputs.Length < count)
-        {
-            ReleaseReactionDemandStorage();
-            int capacity = Mathf.NextPowerOfTwo(count);
-            reactionDemandInputs = new NativeArray<ReactionDemandInput>(capacity, Allocator.Persistent,
-                NativeArrayOptions.UninitializedMemory);
-            reactionDemandResults = new NativeArray<ReactionDemandResult>(capacity, Allocator.Persistent,
-                NativeArrayOptions.UninitializedMemory);
-        }
-
         bool anySupported = false;
-        for (int i = 0; i < count; i++)
+        using (RequestBuildInputStaging.Auto())
         {
-            int cell = state.GeodesicCellIndex[i], layer = state.CurrentOceanLayerIndex[i];
-            var metabolism = state.Metabolism[i];
-            bool photosynthesis = metabolism == MetabolismType.Photosynthesis;
-            if ((!photosynthesis && metabolism != MetabolismType.Hydrogenotrophy) || !grid.IsNodeActive(cell, layer))
+            if (reactionDemandInputs.Length < count)
             {
-                reactionDemandInputs[i] = default;
-                continue;
+                ReleaseReactionDemandStorage();
+                int capacity = Mathf.NextPowerOfTwo(count);
+                reactionDemandInputs = new NativeArray<ReactionDemandInput>(capacity, Allocator.Persistent,
+                    NativeArrayOptions.UninitializedMemory);
+                reactionDemandResults = new NativeArray<ReactionDemandResult>(capacity, Allocator.Persistent,
+                    NativeArrayOptions.UninitializedMemory);
             }
 
-            anySupported = true;
-            int node = grid.GetNodeIndex(cell, layer);
-            // Sun sampling and the slot's light-scaled CO2 recipe use the existing managed cache.
-            double photoNeed = photosynthesis
-                ? CalculatePhotosyntheticCo2Need(photoCo2, photoEnergy, GetCachedPhotosyntheticLight(node, cell, layer))
-                : 0d;
-            reactionDemandInputs[i] = new ReactionDemandInput
+            for (int i = 0; i < count; i++)
             {
-                Active = true,
-                Metabolism = metabolism,
-                Temperature = GetBiologicalTemperature(i, state),
-                Min = state.OptimalTempMin[i],
-                Max = state.OptimalTempMax[i],
-                Margin = state.LethalTempMargin[i],
-                // Keep the managed oxygen modifier's rounding before demand enters the shared reduction.
-                OxygenEfficiency = !photosynthesis && oxygenInhibition
-                    ? CalculateAnaerobeO2Efficiency(oxygenByNode[node],
-                        oxygenComfort, oxygenStress, oxygenFloor)
-                    : 1f,
-                Store = state.OrganicCStore[i],
-                Energy = photosynthesis ? state.Energy[i] : 0f,
-                PhotosyntheticCo2Need = photoNeed
-            };
+                int cell = state.GeodesicCellIndex[i], layer = state.CurrentOceanLayerIndex[i];
+                var metabolism = state.Metabolism[i];
+                bool photosynthesis = metabolism == MetabolismType.Photosynthesis;
+                if ((!photosynthesis && metabolism != MetabolismType.Hydrogenotrophy) || !grid.IsNodeActive(cell, layer))
+                {
+                    reactionDemandInputs[i] = default;
+                    continue;
+                }
+
+                anySupported = true;
+                int node = grid.GetNodeIndex(cell, layer);
+                // Sun sampling and the slot's light-scaled CO2 recipe use the existing managed cache.
+                double photoNeed = photosynthesis
+                    ? CalculatePhotosyntheticCo2Need(photoCo2, photoEnergy, GetCachedPhotosyntheticLight(node, cell, layer))
+                    : 0d;
+                reactionDemandInputs[i] = new ReactionDemandInput
+                {
+                    Active = true,
+                    Metabolism = metabolism,
+                    Temperature = GetBiologicalTemperature(i, state),
+                    Min = state.OptimalTempMin[i],
+                    Max = state.OptimalTempMax[i],
+                    Margin = state.LethalTempMargin[i],
+                    // Keep the managed oxygen modifier's rounding before demand enters the shared reduction.
+                    OxygenEfficiency = !photosynthesis && oxygenInhibition
+                        ? CalculateAnaerobeO2Efficiency(oxygenByNode[node],
+                            oxygenComfort, oxygenStress, oxygenFloor)
+                        : 1f,
+                    Store = state.OrganicCStore[i],
+                    Energy = photosynthesis ? state.Energy[i] : 0f,
+                    PhotosyntheticCo2Need = photoNeed
+                };
+            }
         }
 
         if (!anySupported) return false;
-        new ReactionDemandJob
-        {
-            Inputs = reactionDemandInputs,
-            Results = reactionDemandResults,
-            Scale = dt / ReferenceTickSeconds,
-            Co2 = co2,
-            H2 = h2,
-            Activity = Mathf.Clamp01(activity),
-            MaximumStore = maximumStore,
-            DormancyFloor = temperatureSettings.DormancyFloor
-        }.Schedule(count, 64).Complete();
+        JobHandle handle;
+        using (RequestBuildJobSchedule.Auto())
+            handle = new ReactionDemandJob
+            {
+                Inputs = reactionDemandInputs,
+                Results = reactionDemandResults,
+                Scale = dt / ReferenceTickSeconds,
+                Co2 = co2,
+                H2 = h2,
+                Activity = Mathf.Clamp01(activity),
+                MaximumStore = maximumStore,
+                DormancyFloor = temperatureSettings.DormancyFloor
+            }.Schedule(count, 64);
+        using (RequestBuildJobComplete.Auto())
+            handle.Complete();
         return true;
     }
 

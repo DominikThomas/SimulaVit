@@ -11,6 +11,8 @@ public sealed partial class GeodesicBiologyRuntime
     private static readonly ProfilerMarker Telemetry = new ProfilerMarker("GeodesicBiology.Telemetry");
     private static readonly ProfilerMarker HabitatSampling = new ProfilerMarker("GeodesicBiology.ReactionEvaluation.HabitatSampling");
     private static readonly ProfilerMarker RequestBuild = new ProfilerMarker("GeodesicBiology.ReactionEvaluation.RequestBuild");
+    private static readonly ProfilerMarker RequestBuildOrderedPass =
+        new ProfilerMarker("GeodesicBiology.ReactionEvaluation.RequestBuild.OrderedPass");
     private static readonly ProfilerMarker DemandAggregation = new ProfilerMarker("GeodesicBiology.ReactionEvaluation.DemandAggregation");
     private static readonly ProfilerMarker AvailabilityResolution = new ProfilerMarker("GeodesicBiology.ReactionEvaluation.AvailabilityResolution");
     private static readonly ProfilerMarker ReactionCommit = new ProfilerMarker("GeodesicBiology.ReactionEvaluation.ReactionCommit");
@@ -627,10 +629,11 @@ public sealed partial class GeodesicBiologyRuntime
                     bool parallelDemand = PrepareReactionDemand(state, reactionDt, hydrogenCo2, hydrogenH2,
                         hydrogenStoreFraction, hydrogenO2InhibitionEnabled, o2ComfortMax, o2StressMax,
                         hydrogenMinimumO2Efficiency, photoCo2, photoEnergy, maxStore);
-                    for (int i = 0; i < state.Count; i++) BuildRequestCore(i, state, reactionDt,
-                        hydrogenCo2, hydrogenH2, hydrogenEnergy, hydrogenStoreFraction, hydrogenO2InhibitionEnabled,
-                        o2ComfortMax, o2StressMax, hydrogenMinimumO2Efficiency, sulfurCo2, sulfurH2s, sulfurEnergy,
-                        photoCo2, photoEnergy, maxStore, parallelDemand ? reactionDemandResults[i] : default);
+                    using (RequestBuildOrderedPass.Auto())
+                        for (int i = 0; i < state.Count; i++) BuildRequestCore(i, state, reactionDt,
+                            hydrogenCo2, hydrogenH2, hydrogenEnergy, hydrogenStoreFraction, hydrogenO2InhibitionEnabled,
+                            o2ComfortMax, o2StressMax, hydrogenMinimumO2Efficiency, sulfurCo2, sulfurH2s, sulfurEnergy,
+                            photoCo2, photoEnergy, maxStore, parallelDemand ? reactionDemandResults[i] : default);
                 }
                 using (DemandAggregation.Auto()) AggregateDemands(state.Count);
                 using (AvailabilityResolution.Auto()) ResolveAvailabilityFactors();
