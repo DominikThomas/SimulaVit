@@ -948,6 +948,12 @@ public sealed partial class GeodesicBiologyRuntime
         var preparedThermal = optimizedThermal
             ? new GeodesicBiologyTemperaturePolicy.LifecycleSettings(temperatureSettings, dt) : default;
         int initialCount = state.Count, capturedPreyBypassed = 0;
+        bool parallelThermal = optimizedThermal && sampleOffset < 0 && !observeAccounting
+            && initialCount > 0 && initialCount >= LifecycleParallelMinimumCount
+            && MetabolismMutated == null && LifecycleThermalBurstAvailable;
+        if (parallelThermal)
+            EvaluateLifecycleThermalParallel(agents, state, preparedVents, preparedThermal);
+
         for (int i = initialCount - 1; i >= 0; i--)
         {
             bool sample = IsPerformanceSample(i, sampleOffset);
@@ -980,8 +986,12 @@ public sealed partial class GeodesicBiologyRuntime
             if (sample) AgeAndDivision.End();
             float temperature, performance;
             DeathCause exposureCause;
+            // Reverse swap-back only moves tail entries into the slot being processed.
+            // The unvisited prefix retains its original indices and newborns are outside it.
+            parallelThermal &= preparedVersion == temperatureSettingsVersion;
             using (LifecycleTemperature.Measure(sample))
-                temperature = GetBiologicalTemperature(i, state, preparedVents, countWork: sample);
+                temperature = parallelThermal ? lifecycleThermalInputs[i].Temperature
+                    : GetBiologicalTemperature(i, state, preparedVents, countWork: sample);
             if (sample && !float.IsFinite(temperature)) attribution.Record(LifecycleAttributionCounters.Counter.NonfiniteTemperature);
             using (LifecycleExposure.Measure(sample))
             {
@@ -996,9 +1006,10 @@ public sealed partial class GeodesicBiologyRuntime
                         preparedThermal = new GeodesicBiologyTemperaturePolicy.LifecycleSettings(temperatureSettings, dt);
                     }
                     if (sample) ThermalEvaluate.Begin();
-                    var thermal = GeodesicBiologyTemperaturePolicy.EvaluateLifecycle(temperature, state.OptimalTempMin[i],
-                        state.OptimalTempMax[i], state.LethalTempMargin[i], state.ColdTemperatureExposureSeconds[i],
-                        state.HeatTemperatureExposureSeconds[i], preparedThermal, attribution);
+                    var thermal = parallelThermal ? lifecycleThermalResults[i]
+                        : GeodesicBiologyTemperaturePolicy.EvaluateLifecycle(temperature, state.OptimalTempMin[i],
+                            state.OptimalTempMax[i], state.LethalTempMargin[i], state.ColdTemperatureExposureSeconds[i],
+                            state.HeatTemperatureExposureSeconds[i], preparedThermal, attribution);
                     if (sample) ThermalEvaluate.End();
                     performance = thermal.Performance;
                     if (sample) ThermalPublish.Begin();
@@ -1977,6 +1988,7 @@ public sealed partial class GeodesicBiologyRuntime
         ClearPredation();
         ClearFounderEmergence();
         ClearBiologicalThermalCache();
+        ReleaseLifecycleThermalStorage();
         ClearFounderThermalPlacement();
         ResetVisualDiagnostics();
         planet = null; resources = null; suspended = null; oceanTemperature = null;

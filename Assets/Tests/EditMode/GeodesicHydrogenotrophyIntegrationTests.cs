@@ -293,12 +293,16 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         }
     }
 
-    [TestCase(false, false)]
-    [TestCase(false, true)]
-    [TestCase(true, false)]
-    [TestCase(true, true)]
-    public void LifecyclePreservesThresholdBirthAndSwapBackTemperatureReads(bool optimizedSampling, bool optimizedExecution)
+    [TestCase(false, false, false)]
+    [TestCase(false, true, false)]
+    [TestCase(true, false, false)]
+    [TestCase(true, true, false)]
+    [TestCase(true, true, true)]
+    public void LifecyclePreservesThresholdBirthAndSwapBackTemperatureReads(bool optimizedSampling, bool optimizedExecution,
+        bool parallelExecution)
     {
+        if (parallelExecution && !GeodesicBiologyRuntime.LifecycleThermalBurstAvailable)
+            Assert.Ignore("Burst is required for the parallel lifecycle case.");
         using (var f = new Fixture(1d, 1d, withVents: true))
         {
             f.SetThermalMode(optimized: true);
@@ -306,6 +310,7 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
             float threshold = f.AssertThermalParity(0, 1, position);
             f.SetThermalMode(optimizedSampling);
             f.EnableThermalExecution(optimizedExecution);
+            if (parallelExecution) f.EnableParallelThermalExecution();
             f.AddVentAgent(f.VentPosition(0f), .005f);
             long doomed = f.AgentId(0);
             f.State.Age[0] = f.State.MaxLifespan[0];
@@ -1092,6 +1097,12 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
             runtime.SetLifecycleThermalExecutionMode(optimized
                 ? LifecycleThermalExecutionMode.OptimizedManaged : LifecycleThermalExecutionMode.ReferenceManaged);
             runtime.DetailedPerformanceEnabled = true;
+        }
+
+        public void EnableParallelThermalExecution()
+        {
+            runtime.DetailedPerformanceEnabled = false;
+            runtime.LifecycleParallelMinimumCount = 1;
         }
 
         public void SetColorResolver(Func<float, float, float, MetabolismType, Color> resolver) =>

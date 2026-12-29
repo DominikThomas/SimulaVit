@@ -956,7 +956,11 @@ public class ReplicatorManager : MonoBehaviour
         {
             enabled = true;
             ClearPopulation();
-            geodesicBiology = new GeodesicBiologyRuntime { UsePrecisePassiveMovement = UsesFixedGeodesicClock };
+            geodesicBiology = new GeodesicBiologyRuntime
+            {
+                UsePrecisePassiveMovement = UsesFixedGeodesicClock,
+                LifecycleParallelMinimumCount = 1024
+            };
             geodesicBiology.SetAccountingDiagnostics(biologyDiagnostics);
             var availability = geodesicBiologyAvailability.Normalized();
             bool scheduleFounders = spawnInitialPopulation && availability.AllowsFounders;

@@ -1,4 +1,8 @@
 using System;
+using System.Collections.Generic;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Jobs;
 using UnityEngine;
 using static GeodesicPerformanceMarkers;
 using static LifecycleAttributionCounters.Counter;
@@ -19,6 +23,76 @@ public sealed partial class GeodesicBiologyRuntime
 {
     internal const LifecycleThermalSamplingMode DefaultLifecycleThermalSampling = LifecycleThermalSamplingMode.Optimized;
     internal const LifecycleThermalExecutionMode DefaultLifecycleThermalExecution = LifecycleThermalExecutionMode.OptimizedManaged;
+
+    // The manager opts in with its known synchronous color and death-counter callbacks.
+    internal int LifecycleParallelMinimumCount { get; set; } = int.MaxValue;
+    internal static bool LifecycleThermalBurstAvailable => BurstCompiler.IsEnabled;
+    private NativeArray<LifecycleThermalInput> lifecycleThermalInputs;
+    private NativeArray<GeodesicBiologyTemperaturePolicy.LifecycleResult> lifecycleThermalResults;
+
+    private struct LifecycleThermalInput
+    {
+        internal float Temperature, Min, Max, Margin, Cold, Heat;
+    }
+
+    [BurstCompile(CompileSynchronously = true, FloatMode = FloatMode.Strict, FloatPrecision = FloatPrecision.High)]
+    private struct LifecycleThermalJob : IJobParallelFor
+    {
+        [ReadOnly] internal NativeArray<LifecycleThermalInput> Inputs;
+        [WriteOnly] internal NativeArray<GeodesicBiologyTemperaturePolicy.LifecycleResult> Results;
+        internal GeodesicBiologyTemperaturePolicy.LifecycleSettings Settings;
+
+        public void Execute(int index)
+        {
+            var input = Inputs[index];
+            Results[index] = GeodesicBiologyTemperaturePolicy.EvaluateLifecycleKernel(input.Temperature,
+                input.Min, input.Max, input.Margin, input.Cold, input.Heat, Settings, false, out _);
+        }
+    }
+
+    private void EvaluateLifecycleThermalParallel(List<Replicator> agents,
+        ReplicatorPopulationState state, GeodesicExperiencedTemperatureField.LifecycleOceanVentLookup vents,
+        in GeodesicBiologyTemperaturePolicy.LifecycleSettings settings)
+    {
+        int count = state.Count;
+        if (lifecycleThermalInputs.Length < count)
+        {
+            ReleaseLifecycleThermalStorage();
+            int capacity = Mathf.NextPowerOfTwo(count);
+            lifecycleThermalInputs = new NativeArray<LifecycleThermalInput>(capacity, Allocator.Persistent,
+                NativeArrayOptions.UninitializedMemory);
+            lifecycleThermalResults = new NativeArray<GeodesicBiologyTemperaturePolicy.LifecycleResult>(capacity,
+                Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+        }
+
+        for (int i = count - 1; i >= 0; i--)
+        {
+            lifecycleThermalInputs[i] = preyIndexReady && preyIndex.IsConsumed(i, agents[i].DiagnosticId)
+                ? default
+                : new LifecycleThermalInput
+                {
+                    Temperature = GetBiologicalTemperature(i, state, vents),
+                    Min = state.OptimalTempMin[i],
+                    Max = state.OptimalTempMax[i],
+                    Margin = state.LethalTempMargin[i],
+                    Cold = state.ColdTemperatureExposureSeconds[i],
+                    Heat = state.HeatTemperatureExposureSeconds[i]
+                };
+        }
+
+        new LifecycleThermalJob
+        {
+            Inputs = lifecycleThermalInputs,
+            Results = lifecycleThermalResults,
+            Settings = settings
+        }.Schedule(count, 64).Complete();
+    }
+
+    private void ReleaseLifecycleThermalStorage()
+    {
+        DisposeNative(ref lifecycleThermalInputs);
+        DisposeNative(ref lifecycleThermalResults);
+    }
 
     private struct BiologicalThermalCache
     {

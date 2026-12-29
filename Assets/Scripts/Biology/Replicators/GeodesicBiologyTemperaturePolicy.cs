@@ -127,6 +127,24 @@ public static class GeodesicBiologyTemperaturePolicy
         float margin, float coldExposure, float heatExposure, in LifecycleSettings settings,
         LifecycleAttributionCounters attribution = null)
     {
+        var result = EvaluateLifecycleKernel(temperature, optimumMin, optimumMax, margin, coldExposure,
+            heatExposure, settings, attribution != null, out uint observations);
+        if (attribution != null)
+        {
+            for (int i = (int)Optimal; i <= (int)InvalidTimers; i++)
+                if ((observations & (1u << i)) != 0) attribution.Record((LifecycleAttributionCounters.Counter)i);
+        }
+        return result;
+    }
+
+    private static void Record(ref uint observations, LifecycleAttributionCounters.Counter counter) =>
+        observations |= 1u << (int)counter;
+
+    internal static LifecycleResult EvaluateLifecycleKernel(float temperature, float optimumMin, float optimumMax,
+        float margin, float coldExposure, float heatExposure, in LifecycleSettings settings,
+        bool collectObservations, out uint observations)
+    {
+        observations = 0;
         bool valid = float.IsFinite(temperature) && float.IsFinite(optimumMin) && float.IsFinite(optimumMax)
             && float.IsFinite(margin) && margin > 0f && optimumMax >= optimumMin;
         float performance = 0f;
@@ -135,7 +153,7 @@ public static class GeodesicBiologyTemperaturePolicy
             if (temperature >= optimumMin && temperature <= optimumMax)
             {
                 performance = 1f;
-                attribution?.Record(Optimal);
+                if (collectObservations) Record(ref observations, Optimal);
             }
             else
             {
@@ -143,25 +161,25 @@ public static class GeodesicBiologyTemperaturePolicy
                 float distance = belowOptimum ? optimumMin - temperature : temperature - optimumMax;
                 float shoulder = Mathf.Clamp01(1f - distance / margin);
                 performance = shoulder > 0f ? Mathf.Max(shoulder, settings.DormancyFloor) : 0f;
-                if (attribution != null) attribution.Record(belowOptimum ? BelowOptimum : AboveOptimum);
+                if (collectObservations) Record(ref observations, belowOptimum ? BelowOptimum : AboveOptimum);
             }
         }
-        else attribution?.Record(InvalidThermalInputs);
+        else if (collectObservations) Record(ref observations, InvalidThermalInputs);
         bool canReproduce = float.IsFinite(performance) && performance > 0f && performance >= settings.ReplicationThreshold;
 
         // Damage disabled clears timers even on invalid inputs. With damage enabled, an
         // invalid duration suppresses timer updates but leaves temperature performance intact.
         if (!settings.DirectDamageEnabled)
         {
-            attribution?.Record(DamageDisabled);
+            if (collectObservations) Record(ref observations, DamageDisabled);
             return new LifecycleResult(performance, canReproduce, 0f, 0f, true);
         }
-        if (attribution != null)
+        if (collectObservations)
         {
-            if (!settings.AdvanceTimers) attribution.Record(InvalidDuration);
-            if (!settings.ColdEnabled) attribution.Record(ColdTimerDisabled);
-            if (!settings.HeatEnabled) attribution.Record(HeatTimerDisabled);
-            if (!float.IsFinite(coldExposure) || !float.IsFinite(heatExposure)) attribution.Record(InvalidTimers);
+            if (!settings.AdvanceTimers) Record(ref observations, InvalidDuration);
+            if (!settings.ColdEnabled) Record(ref observations, ColdTimerDisabled);
+            if (!settings.HeatEnabled) Record(ref observations, HeatTimerDisabled);
+            if (!float.IsFinite(coldExposure) || !float.IsFinite(heatExposure)) Record(ref observations, InvalidTimers);
         }
         if (!valid || !settings.AdvanceTimers)
             return new LifecycleResult(performance, canReproduce, coldExposure, heatExposure, false);
@@ -180,14 +198,14 @@ public static class GeodesicBiologyTemperaturePolicy
             float extreme = settings.ExtremeHeatKelvin > 0f ? Mathf.Max(heatEdge, settings.ExtremeHeatKelvin) : optimumMax + 2f * margin;
             heatSeverity = Mathf.Clamp01((temperature - heatEdge) / Mathf.Max(0.0001f, extreme - heatEdge));
         }
-        if (attribution != null)
+        if (collectObservations)
         {
-            if (coldSeverity > 0f) attribution.Record(ColdStress);
-            if (heatSeverity > 0f) attribution.Record(HeatStress);
+            if (coldSeverity > 0f) Record(ref observations, ColdStress);
+            if (heatSeverity > 0f) Record(ref observations, HeatStress);
             if (settings.Recovery > 0f &&
                 ((settings.ColdEnabled && !(coldSeverity > 0f) && coldExposure > 0f) ||
                  (settings.HeatEnabled && !(heatSeverity > 0f) && heatExposure > 0f)))
-                attribution.Record(Recovery);
+                Record(ref observations, Recovery);
         }
         coldExposure = settings.ColdEnabled
             ? (coldSeverity > 0f ? Mathf.Max(0f, coldExposure) + coldSeverity * settings.DeltaTime
