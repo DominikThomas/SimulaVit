@@ -311,6 +311,7 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
             f.SetThermalMode(optimizedSampling);
             f.EnableThermalExecution(optimizedExecution);
             if (parallelExecution) f.EnableParallelThermalExecution();
+            f.SetStressMaintenanceMultiplier(1f);
             f.AddVentAgent(f.VentPosition(0f), .005f);
             long doomed = f.AgentId(0);
             f.State.Age[0] = f.State.MaxLifespan[0];
@@ -1112,6 +1113,13 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         {
             runtime.DetailedPerformanceEnabled = false;
             runtime.LifecycleParallelMinimumCount = 1;
+        }
+
+        public void SetStressMaintenanceMultiplier(float multiplier)
+        {
+            var settings = (GeodesicBiologyTemperatureSettings)Get(runtime, "temperatureSettings");
+            settings.StressMaintenanceMultiplier = multiplier;
+            Set(runtime, "temperatureSettings", settings);
         }
 
         public void SetColorResolver(Func<float, float, float, MetabolismType, Color> resolver) =>
