@@ -952,7 +952,7 @@ public sealed partial class GeodesicBiologyRuntime
             && initialCount > 0 && initialCount >= LifecycleParallelMinimumCount
             && MetabolismMutated == null && LifecycleThermalBurstAvailable;
         if (parallelThermal)
-            EvaluateLifecycleThermalParallel(agents, state, preparedVents, preparedThermal);
+            EvaluateLifecycleThermalParallel(agents, state, preparedVents, preparedThermal, Mathf.Max(0f, maintenance * dt));
 
         for (int i = initialCount - 1; i >= 0; i--)
         {
@@ -989,6 +989,7 @@ public sealed partial class GeodesicBiologyRuntime
             // Reverse swap-back only moves tail entries into the slot being processed.
             // The unvisited prefix retains its original indices and newborns are outside it.
             parallelThermal &= preparedVersion == temperatureSettingsVersion;
+            var parallelResult = parallelThermal ? lifecycleThermalResults[i] : default;
             using (LifecycleTemperature.Measure(sample))
                 temperature = parallelThermal ? lifecycleThermalInputs[i].Temperature
                     : GetBiologicalTemperature(i, state, preparedVents, countWork: sample);
@@ -1006,7 +1007,7 @@ public sealed partial class GeodesicBiologyRuntime
                         preparedThermal = new GeodesicBiologyTemperaturePolicy.LifecycleSettings(temperatureSettings, dt);
                     }
                     if (sample) ThermalEvaluate.Begin();
-                    var thermal = parallelThermal ? lifecycleThermalResults[i]
+                    var thermal = parallelThermal ? parallelResult.Thermal
                         : GeodesicBiologyTemperaturePolicy.EvaluateLifecycle(temperature, state.OptimalTempMin[i],
                             state.OptimalTempMax[i], state.LethalTempMargin[i], state.ColdTemperatureExposureSeconds[i],
                             state.HeatTemperatureExposureSeconds[i], preparedThermal, attribution);
@@ -1035,7 +1036,9 @@ public sealed partial class GeodesicBiologyRuntime
             using (LifecycleMaintenance.Measure(sample))
             {
                 if (sample) MaintenanceArithmetic.Begin();
-                float paid = Mathf.Max(0f, maintenance * dt) * GeodesicBiologyTemperaturePolicy.MaintenanceMultiplier(performance, temperatureSettings);
+                float paid = parallelThermal ? parallelResult.MaintenanceCost
+                    : Mathf.Max(0f, maintenance * dt) *
+                        GeodesicBiologyTemperaturePolicy.MaintenanceMultiplier(performance, temperatureSettings);
                 if (sample) MaintenanceArithmetic.End();
                 state.Energy[i] -= paid;
                 maintenancePaid += paid;

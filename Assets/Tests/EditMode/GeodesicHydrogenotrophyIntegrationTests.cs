@@ -322,8 +322,14 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
             long survivor = f.AgentId(2);
             f.State.OptimalTempMin[2] = threshold - 10f;
             f.State.OptimalTempMax[2] = BitConverter.Int32BitsToSingle(BitConverter.SingleToInt32Bits(threshold) - 1);
+            f.AddVentAgent(position);
+            f.State.OptimalTempMin[3] = threshold - 8f;
+            f.State.OptimalTempMax[3] = threshold - 4f;
+            f.State.LethalTempMargin[3] = 8f;
+            // Half thermal performance raises the .125 basal charge to exactly .1875.
+            f.State.Energy[3] = .1875f;
 
-            f.Lifecycle(1f, .5f);
+            f.Lifecycle(1f, .5f, maintenance: .125f);
             Assert.That(f.State.Count, Is.EqualTo(3));
             Assert.That(f.AgentId(0), Is.Not.EqualTo(doomed));
             Assert.That(f.AgentId(2), Is.EqualTo(survivor));
@@ -333,6 +339,9 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
             Assert.That(f.State.CanReplicate[2], Is.False);
             Assert.That(f.State.OrganicCStore[0], Is.EqualTo(.01f));
             Assert.That(f.State.OrganicCStore[1], Is.EqualTo(.01f));
+            float expectedDivisionEnergy = (2f - .125f - .2f) * .5f;
+            Assert.That(f.State.Energy[0], Is.EqualTo(expectedDivisionEnergy));
+            Assert.That(f.State.Energy[1], Is.EqualTo(expectedDivisionEnergy));
             Assert.That(f.Inventory(GeodesicOceanResource.OrganicC, 1), Is.EqualTo(.005d).Within(1e-9));
             float newborn = f.ReadLifecycleTemperature(0);
             Assert.That(newborn, Is.Not.EqualTo(doomedTemperature));
@@ -1204,8 +1213,9 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         public void React(bool observe = true) =>
             GeodesicReactionTestPipeline.React(runtime, State, 10f, observe);
 
-        public void Lifecycle(float rate, float split, float dt = 1f) => Invoke(runtime, "RunLifecycle", dt, agents, State,
-            0f, rate, true, .2f, .5f, 2f, split, 10, null, false, false, null);
+        public void Lifecycle(float rate, float split, float dt = 1f, float maintenance = 0f) =>
+            Invoke(runtime, "RunLifecycle", dt, agents, State, maintenance, rate, true, .2f, .5f, 2f, split, 10,
+                null, false, false, null);
 
         public void Step(float dt, float rate, int cap, GeodesicBiologyTemperatureSettings settings, bool empty = false) =>
             runtime.Step(dt, empty ? new List<Replicator>() : agents, empty ? new ReplicatorPopulationState() : State,

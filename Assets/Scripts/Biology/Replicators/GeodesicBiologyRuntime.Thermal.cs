@@ -28,31 +28,44 @@ public sealed partial class GeodesicBiologyRuntime
     internal int LifecycleParallelMinimumCount { get; set; } = int.MaxValue;
     internal static bool LifecycleThermalBurstAvailable => BurstCompiler.IsEnabled;
     private NativeArray<LifecycleThermalInput> lifecycleThermalInputs;
-    private NativeArray<GeodesicBiologyTemperaturePolicy.LifecycleResult> lifecycleThermalResults;
+    private NativeArray<LifecycleThermalOutput> lifecycleThermalResults;
 
     private struct LifecycleThermalInput
     {
         internal float Temperature, Min, Max, Margin, Cold, Heat;
     }
 
+    private struct LifecycleThermalOutput
+    {
+        internal GeodesicBiologyTemperaturePolicy.LifecycleResult Thermal;
+        internal float MaintenanceCost;
+    }
+
     [BurstCompile(CompileSynchronously = true, FloatMode = FloatMode.Strict, FloatPrecision = FloatPrecision.High)]
     private struct LifecycleThermalJob : IJobParallelFor
     {
         [ReadOnly] internal NativeArray<LifecycleThermalInput> Inputs;
-        [WriteOnly] internal NativeArray<GeodesicBiologyTemperaturePolicy.LifecycleResult> Results;
+        [WriteOnly] internal NativeArray<LifecycleThermalOutput> Results;
         internal GeodesicBiologyTemperaturePolicy.LifecycleSettings Settings;
+        internal float BasalMaintenanceCost, StressMultiplier;
 
         public void Execute(int index)
         {
             var input = Inputs[index];
-            Results[index] = GeodesicBiologyTemperaturePolicy.EvaluateLifecycleKernel(input.Temperature,
+            var thermal = GeodesicBiologyTemperaturePolicy.EvaluateLifecycleKernel(input.Temperature,
                 input.Min, input.Max, input.Margin, input.Cold, input.Heat, Settings, false, out _);
+            Results[index] = new LifecycleThermalOutput
+            {
+                Thermal = thermal,
+                MaintenanceCost = BasalMaintenanceCost *
+                    GeodesicBiologyTemperaturePolicy.MaintenanceMultiplier(thermal.Performance, StressMultiplier)
+            };
         }
     }
 
     private void EvaluateLifecycleThermalParallel(List<Replicator> agents,
         ReplicatorPopulationState state, GeodesicExperiencedTemperatureField.LifecycleOceanVentLookup vents,
-        in GeodesicBiologyTemperaturePolicy.LifecycleSettings settings)
+        in GeodesicBiologyTemperaturePolicy.LifecycleSettings settings, float basalMaintenanceCost)
     {
         int count = state.Count;
         if (lifecycleThermalInputs.Length < count)
@@ -61,7 +74,7 @@ public sealed partial class GeodesicBiologyRuntime
             int capacity = Mathf.NextPowerOfTwo(count);
             lifecycleThermalInputs = new NativeArray<LifecycleThermalInput>(capacity, Allocator.Persistent,
                 NativeArrayOptions.UninitializedMemory);
-            lifecycleThermalResults = new NativeArray<GeodesicBiologyTemperaturePolicy.LifecycleResult>(capacity,
+            lifecycleThermalResults = new NativeArray<LifecycleThermalOutput>(capacity,
                 Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
         }
 
@@ -84,7 +97,9 @@ public sealed partial class GeodesicBiologyRuntime
         {
             Inputs = lifecycleThermalInputs,
             Results = lifecycleThermalResults,
-            Settings = settings
+            Settings = settings,
+            BasalMaintenanceCost = basalMaintenanceCost,
+            StressMultiplier = Mathf.Max(0f, temperatureSettings.StressMaintenanceMultiplier)
         }.Schedule(count, 64).Complete();
     }
 

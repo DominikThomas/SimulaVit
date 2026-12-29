@@ -36,7 +36,10 @@ public static class GeodesicBiologyTemperaturePolicy
     }
 
     public static float MaintenanceMultiplier(float performance, in GeodesicBiologyTemperatureSettings settings)
-        => 1f + (1f - Mathf.Clamp01(performance)) * Mathf.Max(0f, settings.StressMaintenanceMultiplier);
+        => MaintenanceMultiplier(performance, Mathf.Max(0f, settings.StressMaintenanceMultiplier));
+
+    internal static float MaintenanceMultiplier(float performance, float nonnegativeStressMultiplier)
+        => 1f + (1f - Mathf.Clamp01(performance)) * nonnegativeStressMultiplier;
 
     public static bool IsDormant(float performance, in GeodesicBiologyTemperatureSettings settings)
         => performance <= Mathf.Max(0.05f, Mathf.Clamp01(settings.DormancyFloor) + 0.01f);
