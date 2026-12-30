@@ -935,8 +935,6 @@ public sealed partial class GeodesicBiologyRuntime
         return 1d - Math.Pow(1d - probabilityAtReference, trials);
     }
 
-    private static bool HasDivisionCarbon(float store, float target, float multiple) => store >= multiple * target;
-
     private void RunLifecycle(float dt, List<Replicator> agents, ReplicatorPopulationState state, float maintenance,
         float rate, bool carbon, float divisionCost, float replicationCost, float multiple, float split,
         int maxPopulation, Action<MetabolismType, DeathCause> registerDeathCause, bool recordReactions, bool observeAccounting,
@@ -952,20 +950,12 @@ public sealed partial class GeodesicBiologyRuntime
         var preparedThermal = optimizedThermal
             ? new GeodesicBiologyTemperaturePolicy.LifecycleSettings(temperatureSettings, dt) : default;
         int initialCount = state.Count, capturedPreyBypassed = 0;
-        bool openTrial = divisionTrialSeconds != 0f;
-        float energyCost = Mathf.Max(0f, carbon ? divisionCost : replicationCost);
-        float carbonMultiple = Mathf.Max(1f, multiple);
-        var preparedColorResolver = metabolicColor;
         bool parallelThermal = optimizedThermal && sampleOffset < 0 && !observeAccounting
             && initialCount > 0 && initialCount >= LifecycleParallelMinimumCount
-            && (registerDeathCause == null || registerDeathCause == trustedLifecycleDeathRecorder)
-            && (preparedColorResolver == null || preparedColorResolver == trustedLifecycleColorResolver)
             && MetabolismMutated == null && LifecycleThermalBurstAvailable;
         if (parallelThermal)
-            EvaluateLifecycleThermalParallel(agents, state, preparedVents, preparedThermal,
-                Mathf.Max(0f, maintenance * dt), dt, openTrial, carbon, energyCost, carbonMultiple);
+            EvaluateLifecycleThermalParallel(agents, state, preparedVents, preparedThermal, Mathf.Max(0f, maintenance * dt));
 
-        using var orderedApplication = LifecycleOrderedApplication.Auto();
         for (int i = initialCount - 1; i >= 0; i--)
         {
             bool sample = IsPerformanceSample(i, sampleOffset);
@@ -984,14 +974,7 @@ public sealed partial class GeodesicBiologyRuntime
             // Fold accounting into this existing pass rather than scanning the population again.
             if (recordReactions) RecordReactionAccounting(i);
             if (sampleObservers) LifecycleObservers.End();
-            // Reverse swap-back only overwrites the current slot. Check identity before using its
-            // original-slot result, and discard the remaining results if the snapshot is stale.
-            parallelThermal = parallelThermal && preparedVersion == temperatureSettingsVersion
-                && ReferenceEquals(preparedColorResolver, metabolicColor)
-                && lifecycleThermalInputs[i].AgentId == agents[i].DiagnosticId;
-            var parallelResult = parallelThermal ? lifecycleThermalResults[i] : default;
-            if (parallelThermal ? lifecycleThermalInputs[i].Captured
-                : preyIndexReady && preyIndex.IsConsumed(i, agents[i].DiagnosticId))
+            if (preyIndexReady && preyIndex.IsConsumed(i, agents[i].DiagnosticId))
             {
                 capturedPreyBypassed++;
                 // Capture already transferred all tracked prey carbon. Only remove and record this death.
@@ -1001,10 +984,14 @@ public sealed partial class GeodesicBiologyRuntime
             }
             if (sample) AgeAndDivision.Begin();
             ReplicatorVisualGrowth.AdvanceDivision(ref state.VisualGrowth[i], dt);
-            state.Age[i] = parallelThermal ? parallelResult.Age : state.Age[i] + dt;
+            state.Age[i] += dt;
             if (sample) AgeAndDivision.End();
             float temperature, performance;
             DeathCause exposureCause;
+            // Reverse swap-back only moves tail entries into the slot being processed.
+            // The unvisited prefix retains its original indices and newborns are outside it.
+            parallelThermal &= preparedVersion == temperatureSettingsVersion;
+            var parallelResult = parallelThermal ? lifecycleThermalResults[i] : default;
             using (LifecycleTemperature.Measure(sample))
                 temperature = parallelThermal ? lifecycleThermalInputs[i].Temperature
                     : GetBiologicalTemperature(i, state, preparedVents, countWork: sample);
@@ -1055,14 +1042,12 @@ public sealed partial class GeodesicBiologyRuntime
                     : Mathf.Max(0f, maintenance * dt) *
                         GeodesicBiologyTemperaturePolicy.MaintenanceMultiplier(performance, temperatureSettings);
                 if (sample) MaintenanceArithmetic.End();
-                state.Energy[i] = parallelThermal ? parallelResult.Energy : state.Energy[i] - paid;
+                state.Energy[i] -= paid;
                 maintenancePaid += paid;
             }
             if (metabolicColor != null)
             {
-                if (parallelThermal)
-                    state.Color[i] = agents[i].color = parallelResult.Color;
-                else if (sample)
+                if (sample)
                 {
                     Color[] sampledColors = state.Color;
                     Color previousColor = sampledColors[i];
@@ -1074,8 +1059,7 @@ public sealed partial class GeodesicBiologyRuntime
                 else
                     state.Color[i] = agents[i].color = metabolicColor(state.Age[i], state.MaxLifespan[i] - state.Age[i], state.Energy[i], state.Metabolism[i]);
             }
-            DeathCause cause = parallelThermal ? parallelResult.Death
-                : ClassifyLifecycleDeath(state.Energy[i], state.Age[i], state.MaxLifespan[i]);
+            DeathCause cause = ClassifyLifecycleDeath(state.Energy[i], state.Age[i], state.MaxLifespan[i]);
             if (cause == DeathCause.Unknown) cause = exposureCause;
             if (cause != DeathCause.Unknown)
             {
@@ -1085,16 +1069,16 @@ public sealed partial class GeodesicBiologyRuntime
                 continue;
             }
 
-            if (!openTrial) continue;
+            if (divisionTrialSeconds == 0f) continue;
 
+            float energyCost;
             using (LifecycleGrowthGate.Measure(sample))
             {
                 if (sample) BeforeDivisionTrial.Begin();
-                bool eligible = parallelThermal ? parallelResult.LocalDivisionCandidate
-                    : state.Energy[i] > energyCost
-                        && (!carbon || HasDivisionCarbon(state.OrganicCStore[i], state.BiomassTarget[i], carbonMultiple))
-                        && state.CanReplicate[i];
-                bool skipTrial = !eligible || agents.Count >= maxPopulation;
+                energyCost = Mathf.Max(0f, carbon ? divisionCost : replicationCost);
+                bool eligible = state.Energy[i] > energyCost
+                    && (!carbon || state.OrganicCStore[i] >= Mathf.Max(1, multiple) * state.BiomassTarget[i]);
+                bool skipTrial = !eligible || !state.CanReplicate[i] || agents.Count >= maxPopulation;
                 if (sample) BeforeDivisionTrial.End();
                 if (skipTrial) continue;
                 attribution?.Record(LifecycleAttributionCounters.Counter.DivisionTrials);
