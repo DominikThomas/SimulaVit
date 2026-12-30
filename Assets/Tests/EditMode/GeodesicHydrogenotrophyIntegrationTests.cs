@@ -353,6 +353,42 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         }
     }
 
+    [Test]
+    public void ParallelLifecycleReplaysSparseEventsAcrossBlocksAndGrowth()
+    {
+        if (!GeodesicBiologyRuntime.LifecycleThermalBurstAvailable) Assert.Ignore("Burst required");
+        using var scalar = new Fixture(1d, 1d, withVents: true);
+        using var parallel = new Fixture(1d, 1d, withVents: true);
+        foreach (var f in new[] { scalar, parallel })
+        {
+            f.UseManagerPalette(f == parallel);
+            for (int i = 0; i < 256; i++)
+            {
+                f.AddVentAgent(f.VentPosition(.14f), i % 2 == 0 ? .02f : 0f);
+                f.State.OptimalTempMin[i] = 270f;
+                f.State.OptimalTempMax[i] = 450f;
+                f.State.Metabolism[i] = MetabolismType.Photosynthesis;
+            }
+            f.Lifecycle(0f, .5f, trialSeconds: 0f);
+            f.State.Energy[128] = 0f; // Funds the highest eligible parent in the lower block.
+            f.Lifecycle(32f, .5f, cap: 256, trialSeconds: .5f);
+            Assert.That(f.State.OrganicCStore[126], Is.EqualTo(.01f));
+            Assert.That(f.State.OrganicCStore[130], Is.EqualTo(.02f));
+            f.Lifecycle(32f, .5f, cap: 270, trialSeconds: .5f);
+            Assert.That(f.State.Count, Is.EqualTo(270));
+        }
+        Assert.That(parallel.ParallelLifecycleCapacity, Is.GreaterThanOrEqualTo(256));
+        Assert.That(parallel.NextLifecycleRandomValues(), Is.EqualTo(scalar.NextLifecycleRandomValues()));
+        for (int i = 0; i < scalar.State.Count; i++)
+        {
+            Assert.That(parallel.State.Age[i], Is.EqualTo(scalar.State.Age[i]));
+            Assert.That(parallel.State.Energy[i], Is.EqualTo(scalar.State.Energy[i]));
+            Assert.That(parallel.State.OrganicCStore[i], Is.EqualTo(scalar.State.OrganicCStore[i]));
+            Assert.That(parallel.State.Color[i], Is.EqualTo(scalar.State.Color[i]));
+            Assert.That(parallel.AgentAt(i).color, Is.EqualTo(scalar.AgentAt(i).color));
+        }
+    }
+
     [TestCase(0f, false)]
     [TestCase(.5f, false)]
     [TestCase(.5f, true)]
@@ -490,24 +526,30 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         fixture.SetupAttributionReplay(detailed, benchmarkWork: !detailed && sampledVisit, sampledVisit: sampledVisit);
         var first = fixture.AgentAt(0);
         var callbackTarget = fixture.AgentAt(1);
-        var originalColors = fixture.State.Color;
+        var originalColors = fixture.State.NativeColor;
         // The packed color is already red, while the companion still needs the callback's result.
         originalColors[1] = Color.red;
         int calls = 0;
         fixture.SetColorResolver((_, _, _, _) =>
         {
             calls++;
-            fixture.State.Color = Array.Empty<Color>();
+            typeof(ReplicatorPopulationState).GetField("nativeColor", Private).SetValue(fixture.State, null);
             fixture.SetColorResolver(null);
             return Color.red;
         });
 
-        fixture.Step(.03125f, 0f, 2, GeodesicBiologyTemperatureSettings.Default);
-
-        Assert.That(originalColors[1], Is.EqualTo(Color.red));
+        try
+        {
+            fixture.Step(.03125f, 0f, 2, GeodesicBiologyTemperatureSettings.Default);
+            Assert.That(originalColors[1], Is.EqualTo(Color.red));
+            Assert.That(fixture.State.Color.Length, Is.Zero);
+        }
+        finally
+        {
+            typeof(ReplicatorPopulationState).GetField("nativeColor", Private).SetValue(fixture.State, originalColors);
+        }
         Assert.That(callbackTarget.color, Is.EqualTo(Color.red));
         Assert.That(first.color, Is.EqualTo(Color.white));
-        Assert.That(fixture.State.Color, Is.Empty);
         Assert.That(calls, Is.EqualTo(1));
         if (detailed)
             Assert.That(fixture.AttributionCounts[(int)LifecycleAttributionCounters.Counter.UnchangedPackedColor],
@@ -1229,6 +1271,18 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
             runtime.DetailedPerformanceEnabled = true;
         }
 
+        public void UseManagerPalette(bool parallel)
+        {
+            var palette = new GeodesicBiologyRuntime.LifecycleColorSettings(true, .2f,
+                ReplicatorManager.MethanogenRenderColor, ReplicatorManager.MethanotrophRenderColor);
+            Color Resolve(float age, float life, float energy, MetabolismType type) =>
+                ReplicatorManager.CalculateAgentColor(age, life, energy, type, palette);
+            SetColorResolver(Resolve);
+            if (!parallel) return;
+            runtime.LifecycleParallelMinimumCount = 1;
+            runtime.SetLifecyclePublicationCallbacks(Resolve, null, palette);
+        }
+
         public void EnableParallelThermalExecution()
         {
             runtime.DetailedPerformanceEnabled = false;
@@ -1363,7 +1417,7 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
             return (int)buffer.GetType().GetProperty("Length").GetValue(buffer);
         }
 
-        public int ParallelLifecycleCapacity => NativeBufferLength("lifecycleThermalResults");
+        public int ParallelLifecycleCapacity => NativeBufferLength("lifecycleEvents");
         public double LifecycleMaintenancePaid => (double)Get(runtime, "maintenancePaid");
 
         public void Lifecycle(float rate, float split, float dt = 1f, float maintenance = 0f,

@@ -950,13 +950,53 @@ public sealed partial class GeodesicBiologyRuntime
         var preparedThermal = optimizedThermal
             ? new GeodesicBiologyTemperaturePolicy.LifecycleSettings(temperatureSettings, dt) : default;
         int initialCount = state.Count, capturedPreyBypassed = 0;
-        bool parallelThermal = optimizedThermal && sampleOffset < 0 && !observeAccounting
+        bool parallelThermal = optimizedThermal && sampleOffset < 0 && !observeAccounting && !recordReactions
+            && !observeEvolution && !chemotaxisABDiagnosticsEnabled
             && initialCount > 0 && initialCount >= LifecycleParallelMinimumCount
             && (metabolicColor == null || metabolicColor == lifecycleColorCalculator)
             && (registerDeathCause == null || registerDeathCause == lifecycleDeathCounter)
             && MetabolismMutated == null && LifecycleThermalBurstAvailable;
         if (parallelThermal)
-            EvaluateLifecycleThermalParallel(agents, state, preparedVents, preparedThermal, Mathf.Max(0f, maintenance * dt));
+        {
+            float cost = Mathf.Max(0f, carbon ? divisionCost : replicationCost);
+            int blocks = EvaluateLifecycleParallel(agents, state, preparedVents, preparedThermal,
+                Mathf.Max(0f, maintenance * dt), divisionTrialSeconds != 0f, carbon, cost, multiple);
+            using var ordered = LifecycleOrderedApplication.Auto();
+            // Reverse swap-back can touch only this slot and the already visited suffix.
+            // Never retain population views across a birth, which can grow every array.
+            for (int block = blocks - 1; block >= 0; --block)
+            {
+                var summary = lifecycleBlocks[block];
+                maintenancePaid += summary.Maintenance;
+                int start = block * LifecycleBlockSize;
+                for (int cursor = start; cursor < start + summary.Events; cursor++)
+                {
+                    var item = lifecycleEvents[cursor];
+                    int slot = item.Slot;
+                    if (item.PublishColor)
+                    {
+                        if (!lifecyclePalette.HasValue)
+                            state.Color[slot] = metabolicColor(state.Age[slot], state.MaxLifespan[slot] - state.Age[slot],
+                                state.Energy[slot], state.Metabolism[slot]);
+                        agents[slot].color = state.Color[slot];
+                    }
+                    if (item.Cause != DeathCause.Unknown)
+                    {
+                        if (item.Cause == DeathCause.Predation) capturedPreyBypassed++;
+                        else RecycleDeathInventory(slot, agents[slot], state, item.Cause);
+                        CommitLifecycleRemoval(slot, item.Cause, agents, state, false, registerDeathCause);
+                        continue;
+                    }
+                    if (!item.Trial || agents.Count >= maxPopulation) continue;
+                    if (reproductionRandom.NextDouble() >= DivisionProbability(rate, item.Performance,
+                        divisionTrialSeconds ?? dt, divisionTrialSeconds.HasValue)) continue;
+                    CommitDivision(slot, agents, state, dt, rate, carbon, divisionCost, replicationCost, multiple, split,
+                        maxPopulation, divisionTrialSeconds, false, false, false, 0f, item.Performance, cost);
+                }
+            }
+            RecordLifecycleWork(initialCount, capturedPreyBypassed);
+            return;
+        }
 
         for (int i = initialCount - 1; i >= 0; i--)
         {
@@ -990,23 +1030,12 @@ public sealed partial class GeodesicBiologyRuntime
             if (sample) AgeAndDivision.End();
             float temperature, performance;
             DeathCause exposureCause;
-            // Reverse swap-back only moves tail entries into the slot being processed.
-            // The unvisited prefix retains its original indices and newborns are outside it.
-            var parallelResult = parallelThermal ? lifecycleThermalResults[i] : default;
             using (LifecycleTemperature.Measure(sample))
-                temperature = parallelThermal ? lifecycleThermalInputs[i].Temperature
-                    : GetBiologicalTemperature(i, state, preparedVents, countWork: sample);
+                temperature = GetBiologicalTemperature(i, state, preparedVents, countWork: sample);
             if (sample && !float.IsFinite(temperature)) attribution.Record(LifecycleAttributionCounters.Counter.NonfiniteTemperature);
             using (LifecycleExposure.Measure(sample))
             {
-                if (parallelThermal)
-                {
-                    // The job already published thermal state. Only take this path with
-                    // callbacks that cannot observe or modify an unvisited agent.
-                    performance = parallelResult.Performance;
-                    exposureCause = parallelResult.ExposureCause;
-                }
-                else if (optimizedThermal)
+                if (optimizedThermal)
                 {
                     // A callback can reenter Step and replace the live settings. Use those
                     // settings with this pass's dt, just as the reference read does.
@@ -1045,8 +1074,7 @@ public sealed partial class GeodesicBiologyRuntime
             using (LifecycleMaintenance.Measure(sample))
             {
                 if (sample) MaintenanceArithmetic.Begin();
-                float paid = parallelThermal ? parallelResult.MaintenanceCost
-                    : Mathf.Max(0f, maintenance * dt) *
+                float paid = Mathf.Max(0f, maintenance * dt) *
                         GeodesicBiologyTemperaturePolicy.MaintenanceMultiplier(performance, temperatureSettings);
                 if (sample) MaintenanceArithmetic.End();
                 state.Energy[i] -= paid;
@@ -1056,7 +1084,7 @@ public sealed partial class GeodesicBiologyRuntime
             {
                 if (sample)
                 {
-                    Color[] sampledColors = state.Color;
+                    var sampledColors = state.Color;
                     Color previousColor = sampledColors[i];
                     using (ColorPublication.Measure(true))
                         state.Color[i] = agents[i].color = metabolicColor(state.Age[i], state.MaxLifespan[i] - state.Age[i], state.Energy[i], state.Metabolism[i]);
@@ -1091,116 +1119,130 @@ public sealed partial class GeodesicBiologyRuntime
                 attribution?.Record(LifecycleAttributionCounters.Counter.DivisionTrials);
                 if (reproductionRandom.NextDouble() >= DivisionProbability(rate, performance, divisionTrialSeconds ?? dt, divisionTrialSeconds.HasValue)) continue;
             }
-            using var reproductionProfile = LifecycleReproduction.Measure(sample);
-            Replicator parent = agents[i];
-            // Capture presentation before the instantaneous biological transfer. No gate or RNG depends on this state.
-            bool animatedDivision = state.Locomotion[i] != LocomotionType.Anchored;
-            float divisionStartDiameter = 1f;
-            Vector3 parentLocal = Vector3.zero, commonVisualLocal = Vector3.zero;
-            if (animatedDivision)
-            {
-                ref ReplicatorVisualState parentVisual = ref state.VisualGrowth[i];
-                if (ReplicatorVisualGrowth.Update(ref parentVisual, state.OrganicCStore[i],
-                    Mathf.Max(1f, multiple) * state.BiomassTarget[i], visualGrowthSettings)) VisualStateCorrections++;
-                divisionStartDiameter = parentVisual.diameterMultiplier;
-                parentLocal = planet.transform.InverseTransformPoint(state.Position[i]);
-                commonVisualLocal = ReplicatorVisualGrowth.ResolveLocalPosition(parentVisual, parentLocal);
-                if (parentVisual.IsDividing) ReplacedDivisionTransitions++;
-            }
-            GeodesicGrowthSnapshot divisionBefore = observeAccounting
-                ? CaptureGrowthSnapshot(i, parent.DiagnosticId, state, temperature, performance,
-                    carbon, divisionCost, replicationCost, multiple, maxPopulation, rate, divisionTrialSeconds ?? dt)
-                : default;
-            float childMovementSeed = (float)reproductionRandom.NextDouble();
-            var child = new Replicator(state.Position[i], state.Rotation[i], state.MaxLifespan[i], parent.color, parent.traits,
-                childMovementSeed, state.Metabolism[i], state.Locomotion[i], parent.locomotionSkill);
-            child.locomotion = ResolveGeodesicInheritedLocomotion(state.Locomotion[i], state.GeodesicCellIndex[i],
-                state.CurrentOceanLayerIndex[i], out var locomotionMutation);
-            float childInitialEnergy = observeAccounting ? child.energy : 0f;
-            float childInitialCarbon = observeAccounting ? child.organicCStore : 0f;
-            child.geodesicCellIndex = state.GeodesicCellIndex[i];
-            child.currentOceanLayerIndex = state.CurrentOceanLayerIndex[i];
-            child.preferredOceanLayerIndex = state.CurrentOceanLayerIndex[i];
-            child.biomassTarget = state.BiomassTarget[i];
-            if (animatedDivision) child.size = state.Size[i];
-            child.optimalTempMin = state.OptimalTempMin[i];
-            child.optimalTempMax = state.OptimalTempMax[i];
-            child.lethalTempMargin = state.LethalTempMargin[i];
-            using (DaughterPlacement.Measure(sample)) PlaceDaughter(i, child, state);
-            MutateChildMetabolism(child, state.Metabolism[i], carbon ? state.OrganicCStore[i]*Mathf.Clamp01(split) : child.organicCStore);
-            TryMutateMethanogenicChild(child, state.Metabolism[i]);
-            TryMutateMethanotrophicChild(child, state.Metabolism[i]);
-            // Legacy saprotrophy rolls independently and can supersede an earlier child metabolism.
-            TryMutateSaprotrophicChild(child, state.Metabolism[i]);
-            TryMutatePredatoryChild(child, i, state, carbon, split);
-            GeodesicBiologyTemperaturePolicy.MutateInheritedTraits(child, temperatureMutationRandom, temperatureSettings);
-            SplitDivisionEnergy(state.Energy[i], energyCost, out float parentEnergy, out float childEnergy);
-            state.Energy[i] = parentEnergy;
-            child.energy = childEnergy;
-            if (carbon) { child.organicCStore = state.OrganicCStore[i] * Mathf.Clamp01(split); state.OrganicCStore[i] -= child.organicCStore; }
-            float childTemperature=SampleBiologicalTemperature(child.geodesicCellIndex,child.currentOceanLayerIndex,child.position).TemperatureKelvin;
-            child.canReplicate=GeodesicBiologyTemperaturePolicy.CanReproduce(CalculateTemperaturePerformance(childTemperature,
-                child.optimalTempMin,child.optimalTempMax,child.lethalTempMargin,temperatureSettings.DormancyFloor),temperatureSettings);
-            if (child.locomotion != LocomotionType.PassiveDrift)
-            {
-                Vector3 birthNormal = planet.transform.InverseTransformPoint(child.position).normalized;
-                Vector3 birthTangent = CreateInitialPassiveTangent(birthNormal, MovementSeedBits(child.movementSeed));
-                child.currentDirection = planet.transform.TransformDirection(birthNormal).normalized;
-                child.moveDirection = child.desiredMoveDir = planet.transform.TransformDirection(birthTangent).normalized;
-                child.rotation = Quaternion.LookRotation(child.moveDirection, child.currentDirection);
-            }
-            EcologyObserver?.RecordFinalTransition(state.Metabolism[i], child.metabolism);
-            agents.Add(child);
-            state.AddAgentFromReplicatorData(child);
-            int childIndex = state.Count - 1;
-            if (observeEvolution)
-                evolutionDiagnostics.Birth(i, parent.DiagnosticId, state.Locomotion[i], childIndex,
-                    child.DiagnosticId, child.locomotion, abSimulationTime, locomotionMutation);
-            if (observeEvolution && grid.IsNodeActive(child.geodesicCellIndex, child.currentOceanLayerIndex))
-            {
-                int birthNode = grid.GetNodeIndex(child.geodesicCellIndex, child.currentOceanLayerIndex);
-                float radius = planet.transform.InverseTransformPoint(child.position).magnitude;
-                // Observe the existing passive visual-layer interpolation asymmetry without
-                // relocating a child or changing its inherited logical habitat.
-                double outside = Math.Max(0d, Math.Max(grid.LayerInnerRadius[birthNode] - radius,
-                    radius - grid.LayerOuterRadius[birthNode]));
-                evolutionDiagnostics.ObserveBirthDepth(child.locomotion, grid.ToPhysicalDepthKm(outside));
-            }
-            // Initialize all newborn transport from the separated world position. Steering memory is not inherited.
-            EnsurePassiveKinematicState(childIndex, state, planet.transform.worldToLocalMatrix);
-            InitializeCurrentPassiveSchedules(state, childIndex);
-            if (animatedDivision)
-            {
-                Vector3 childLocal = planet.transform.InverseTransformPoint(state.Position[childIndex]);
-                // Presentation observes the configured carbon allocation; no inventory or split is changed.
-                // Energy-only reproduction has no carbon split to mirror, so retain equal visual volumes.
-                float childVisualFraction = carbon && float.IsFinite(split) ? Mathf.Clamp01(split) : 0.5f;
-                ReplicatorVisualGrowth.BeginDivision(ref state.VisualGrowth[i], state.OrganicCStore[i], divisionStartDiameter,
-                    commonVisualLocal - parentLocal, parentLocal.normalized, visualGrowthSettings, 1f - childVisualFraction);
-                ReplicatorVisualGrowth.BeginDivision(ref state.VisualGrowth[childIndex], state.OrganicCStore[childIndex], divisionStartDiameter,
-                    commonVisualLocal - childLocal, childLocal.normalized, visualGrowthSettings, childVisualFraction);
-            }
-            if (observeAccounting) accountingDiagnostics.RecordDivision(divisionBefore, i, state.Count - 1,
-                child.DiagnosticId, state, grid, split, childInitialEnergy, childInitialCarbon,
-                planet.transform, visualGrowthSettings.daughterSeparationDistance);
-            RecordFounderParentBirth(parent.DiagnosticId);
-            births++;
-            if (child.metabolism != state.Metabolism[i])
-                MetabolismMutated?.Invoke(state.Metabolism[i], child.metabolism);
-            if (child.metabolism == MetabolismType.SulfurChemosynthesis) sulfurBirths++;
-            if (child.metabolism == MetabolismType.Fermentation) fermentationBirths++;
-            if (state.Metabolism[i] == MetabolismType.Fermentation && (uint)state.Locomotion[i] < 4u) fermentationParentBirths[(int)state.Locomotion[i]]++;
-            if (state.Metabolism[i] == MetabolismType.SulfurChemosynthesis && (uint)state.Locomotion[i] < 4u)
-                sulfurParentBirths[(int)state.Locomotion[i]]++;
-            if (chemotaxisABDiagnosticsEnabled) RecordABBirth(state.Locomotion[i]);
-            RecordLocomotionBirth(state.Metabolism[i], state.Locomotion[i]);
-            if (biologyReportsEnabled) temperatureTelemetry.RecordBirth(performance, temperatureSettings);
+            CommitDivision(i, agents, state, dt, rate, carbon, divisionCost, replicationCost, multiple, split,
+                maxPopulation, divisionTrialSeconds, observeEvolution, observeAccounting, sample, temperature, performance, energyCost);
         }
+        RecordLifecycleWork(initialCount, capturedPreyBypassed);
+    }
+
+    private void RecordLifecycleWork(int initialCount, int capturedPreyBypassed)
+    {
         if (LifecycleWorkCountersEnabled)
         {
             lifecycleThermalWork.Evaluated += initialCount - capturedPreyBypassed;
             lifecycleThermalWork.CapturedPreyBypassed += capturedPreyBypassed;
         }
+    }
+
+    private void CommitDivision(int i, List<Replicator> agents, ReplicatorPopulationState state,
+        float dt, float rate, bool carbon, float divisionCost, float replicationCost, float multiple, float split,
+        int maxPopulation, float? divisionTrialSeconds, bool observeEvolution, bool observeAccounting,
+        bool sample, float temperature, float performance, float energyCost)
+    {
+        using var reproductionProfile = LifecycleReproduction.Measure(sample);
+        Replicator parent = agents[i];
+        // Capture presentation before the instantaneous biological transfer. No gate or RNG depends on this state.
+        bool animatedDivision = state.Locomotion[i] != LocomotionType.Anchored;
+        float divisionStartDiameter = 1f;
+        Vector3 parentLocal = Vector3.zero, commonVisualLocal = Vector3.zero;
+        if (animatedDivision)
+        {
+            ref ReplicatorVisualState parentVisual = ref state.VisualGrowth[i];
+            if (ReplicatorVisualGrowth.Update(ref parentVisual, state.OrganicCStore[i],
+                Mathf.Max(1f, multiple) * state.BiomassTarget[i], visualGrowthSettings)) VisualStateCorrections++;
+            divisionStartDiameter = parentVisual.diameterMultiplier;
+            parentLocal = planet.transform.InverseTransformPoint(state.Position[i]);
+            commonVisualLocal = ReplicatorVisualGrowth.ResolveLocalPosition(parentVisual, parentLocal);
+            if (parentVisual.IsDividing) ReplacedDivisionTransitions++;
+        }
+        GeodesicGrowthSnapshot divisionBefore = observeAccounting
+            ? CaptureGrowthSnapshot(i, parent.DiagnosticId, state, temperature, performance,
+                carbon, divisionCost, replicationCost, multiple, maxPopulation, rate, divisionTrialSeconds ?? dt)
+            : default;
+        float childMovementSeed = (float)reproductionRandom.NextDouble();
+        var child = new Replicator(state.Position[i], state.Rotation[i], state.MaxLifespan[i], parent.color, parent.traits,
+            childMovementSeed, state.Metabolism[i], state.Locomotion[i], parent.locomotionSkill);
+        child.locomotion = ResolveGeodesicInheritedLocomotion(state.Locomotion[i], state.GeodesicCellIndex[i],
+            state.CurrentOceanLayerIndex[i], out var locomotionMutation);
+        float childInitialEnergy = observeAccounting ? child.energy : 0f;
+        float childInitialCarbon = observeAccounting ? child.organicCStore : 0f;
+        child.geodesicCellIndex = state.GeodesicCellIndex[i];
+        child.currentOceanLayerIndex = state.CurrentOceanLayerIndex[i];
+        child.preferredOceanLayerIndex = state.CurrentOceanLayerIndex[i];
+        child.biomassTarget = state.BiomassTarget[i];
+        if (animatedDivision) child.size = state.Size[i];
+        child.optimalTempMin = state.OptimalTempMin[i];
+        child.optimalTempMax = state.OptimalTempMax[i];
+        child.lethalTempMargin = state.LethalTempMargin[i];
+        using (DaughterPlacement.Measure(sample)) PlaceDaughter(i, child, state);
+        MutateChildMetabolism(child, state.Metabolism[i], carbon ? state.OrganicCStore[i]*Mathf.Clamp01(split) : child.organicCStore);
+        TryMutateMethanogenicChild(child, state.Metabolism[i]);
+        TryMutateMethanotrophicChild(child, state.Metabolism[i]);
+        // Legacy saprotrophy rolls independently and can supersede an earlier child metabolism.
+        TryMutateSaprotrophicChild(child, state.Metabolism[i]);
+        TryMutatePredatoryChild(child, i, state, carbon, split);
+        GeodesicBiologyTemperaturePolicy.MutateInheritedTraits(child, temperatureMutationRandom, temperatureSettings);
+        SplitDivisionEnergy(state.Energy[i], energyCost, out float parentEnergy, out float childEnergy);
+        state.Energy[i] = parentEnergy;
+        child.energy = childEnergy;
+        if (carbon) { child.organicCStore = state.OrganicCStore[i] * Mathf.Clamp01(split); state.OrganicCStore[i] -= child.organicCStore; }
+        float childTemperature=SampleBiologicalTemperature(child.geodesicCellIndex,child.currentOceanLayerIndex,child.position).TemperatureKelvin;
+        child.canReplicate=GeodesicBiologyTemperaturePolicy.CanReproduce(CalculateTemperaturePerformance(childTemperature,
+            child.optimalTempMin,child.optimalTempMax,child.lethalTempMargin,temperatureSettings.DormancyFloor),temperatureSettings);
+        if (child.locomotion != LocomotionType.PassiveDrift)
+        {
+            Vector3 birthNormal = planet.transform.InverseTransformPoint(child.position).normalized;
+            Vector3 birthTangent = CreateInitialPassiveTangent(birthNormal, MovementSeedBits(child.movementSeed));
+            child.currentDirection = planet.transform.TransformDirection(birthNormal).normalized;
+            child.moveDirection = child.desiredMoveDir = planet.transform.TransformDirection(birthTangent).normalized;
+            child.rotation = Quaternion.LookRotation(child.moveDirection, child.currentDirection);
+        }
+        EcologyObserver?.RecordFinalTransition(state.Metabolism[i], child.metabolism);
+        agents.Add(child);
+        state.AddAgentFromReplicatorData(child);
+        int childIndex = state.Count - 1;
+        if (observeEvolution)
+            evolutionDiagnostics.Birth(i, parent.DiagnosticId, state.Locomotion[i], childIndex,
+                child.DiagnosticId, child.locomotion, abSimulationTime, locomotionMutation);
+        if (observeEvolution && grid.IsNodeActive(child.geodesicCellIndex, child.currentOceanLayerIndex))
+        {
+            int birthNode = grid.GetNodeIndex(child.geodesicCellIndex, child.currentOceanLayerIndex);
+            float radius = planet.transform.InverseTransformPoint(child.position).magnitude;
+            // Observe the existing passive visual-layer interpolation asymmetry without
+            // relocating a child or changing its inherited logical habitat.
+            double outside = Math.Max(0d, Math.Max(grid.LayerInnerRadius[birthNode] - radius,
+                radius - grid.LayerOuterRadius[birthNode]));
+            evolutionDiagnostics.ObserveBirthDepth(child.locomotion, grid.ToPhysicalDepthKm(outside));
+        }
+        // Initialize all newborn transport from the separated world position. Steering memory is not inherited.
+        EnsurePassiveKinematicState(childIndex, state, planet.transform.worldToLocalMatrix);
+        InitializeCurrentPassiveSchedules(state, childIndex);
+        if (animatedDivision)
+        {
+            Vector3 childLocal = planet.transform.InverseTransformPoint(state.Position[childIndex]);
+            // Presentation observes the configured carbon allocation; no inventory or split is changed.
+            // Energy-only reproduction has no carbon split to mirror, so retain equal visual volumes.
+            float childVisualFraction = carbon && float.IsFinite(split) ? Mathf.Clamp01(split) : 0.5f;
+            ReplicatorVisualGrowth.BeginDivision(ref state.VisualGrowth[i], state.OrganicCStore[i], divisionStartDiameter,
+                commonVisualLocal - parentLocal, parentLocal.normalized, visualGrowthSettings, 1f - childVisualFraction);
+            ReplicatorVisualGrowth.BeginDivision(ref state.VisualGrowth[childIndex], state.OrganicCStore[childIndex], divisionStartDiameter,
+                commonVisualLocal - childLocal, childLocal.normalized, visualGrowthSettings, childVisualFraction);
+        }
+        if (observeAccounting) accountingDiagnostics.RecordDivision(divisionBefore, i, state.Count - 1,
+            child.DiagnosticId, state, grid, split, childInitialEnergy, childInitialCarbon,
+            planet.transform, visualGrowthSettings.daughterSeparationDistance);
+        RecordFounderParentBirth(parent.DiagnosticId);
+        births++;
+        if (child.metabolism != state.Metabolism[i])
+            MetabolismMutated?.Invoke(state.Metabolism[i], child.metabolism);
+        if (child.metabolism == MetabolismType.SulfurChemosynthesis) sulfurBirths++;
+        if (child.metabolism == MetabolismType.Fermentation) fermentationBirths++;
+        if (state.Metabolism[i] == MetabolismType.Fermentation && (uint)state.Locomotion[i] < 4u) fermentationParentBirths[(int)state.Locomotion[i]]++;
+        if (state.Metabolism[i] == MetabolismType.SulfurChemosynthesis && (uint)state.Locomotion[i] < 4u)
+            sulfurParentBirths[(int)state.Locomotion[i]]++;
+        if (chemotaxisABDiagnosticsEnabled) RecordABBirth(state.Locomotion[i]);
+        RecordLocomotionBirth(state.Metabolism[i], state.Locomotion[i]);
+        if (biologyReportsEnabled) temperatureTelemetry.RecordBirth(performance, temperatureSettings);
     }
 
     private void PlaceDaughter(int parentIndex, Replicator child, ReplicatorPopulationState state)

@@ -289,7 +289,7 @@ public sealed class GeodesicPredationTests
             get
             {
                 object inputs = typeof(GeodesicBiologyRuntime)
-                    .GetField("lifecycleThermalInputs", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .GetField("lifecycleInputs", BindingFlags.Instance | BindingFlags.NonPublic)
                     .GetValue(Runtime);
                 return (int)inputs.GetType().GetProperty("Length").GetValue(inputs);
             }

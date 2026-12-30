@@ -8,10 +8,25 @@ using System.Security.Cryptography;
 internal static class GeodesicAuthorityDigest
 {
     private const BindingFlags Fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-    private static readonly FieldInfo[] PackedArrays = typeof(ReplicatorPopulationState).GetFields(Fields)
-        .Where(f => f.FieldType.IsArray && f.Name != "VisualGrowth" && f.Name != "Color"
+    // Both storage kinds participate in replay. Reflection and boxing are diagnostic-only.
+    internal static readonly FieldInfo[] PackedArrays = typeof(ReplicatorPopulationState).GetFields(Fields)
+        .Where(f => (f.FieldType.IsArray || (f.FieldType.IsGenericType &&
+            f.FieldType.GetGenericTypeDefinition() == typeof(Unity.Collections.NativeArray<>)))
+            && f.Name != "nativeVisualGrowth" && f.Name != "nativeColor"
             && f.Name != "PrecisePassiveWanderDeadline" && f.Name != "PrecisePassiveVerticalDeadline")
         .OrderBy(f => f.Name, StringComparer.Ordinal).ToArray();
+
+    internal static System.Collections.IEnumerable LiveValues(FieldInfo field, ReplicatorPopulationState state)
+    {
+        if (state.Count == 0) yield break;
+        int remaining = state.Count;
+        foreach (object value in (System.Collections.IEnumerable)field.GetValue(state))
+        {
+            yield return value;
+            if (--remaining == 0) yield break;
+        }
+    }
+
     private static readonly FieldInfo[] RandomStreams = typeof(GeodesicBiologyRuntime).GetFields(Fields)
         .Where(f => f.FieldType == typeof(System.Random)).OrderBy(f => f.Name, StringComparer.Ordinal).ToArray();
 
@@ -27,8 +42,7 @@ internal static class GeodesicAuthorityDigest
         foreach (var agent in agents) writer.Write(agent.DiagnosticId);
         foreach (var field in PackedArrays)
         {
-            var array = (Array)field.GetValue(packed);
-            for (int i = 0; i < packed.Count; i++) WriteValue(writer, array.GetValue(i));
+            foreach (object value in LiveValues(field, packed)) WriteValue(writer, value);
         }
         HashFields(writer, biology, "births", "deaths", "fermentationAllowed", "passiveMovementTime", "passiveKinematicsAccumulator", "reactionAccumulator");
         if (packed.PrecisePassiveWanderDeadline != null)

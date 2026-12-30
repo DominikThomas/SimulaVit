@@ -1266,7 +1266,9 @@ public class ReplicatorManager : MonoBehaviour
         if (synchronizeControls) ApplyGeodesicRuntimeControls();
         else geodesicBiology.SetLocomotionContext(enableGeodesicChemotacticSteering, simulationTimeSeconds);
         geodesicDeathRecorder ??= RegisterDeathCause;
-        geodesicBiology.SetLifecyclePublicationCallbacks(geodesicColorResolver, geodesicDeathRecorder);
+        geodesicBiology.SetLifecyclePublicationCallbacks(geodesicColorResolver, geodesicDeathRecorder,
+            new GeodesicBiologyRuntime.LifecycleColorSettings(colorByEnergy, energyVisualMultiplier,
+                MethanogenRenderColor, MethanotrophRenderColor));
         geodesicBiology.Step(stepDeltaTime, agents, populationState, basalEnergyCostPerSecond,
             hydrogenotrophyCO2PerTick, hydrogenotrophyH2PerTick, hydrogenotrophyEnergyPerTick, hydrogenotrophyStoreFraction,
             anaerobeO2InhibitionEnabled && anaerobeO2InhibitionAffectsHydrogenotrophy,
@@ -3893,7 +3895,7 @@ public class ReplicatorManager : MonoBehaviour
     internal static readonly Color MethanogenRenderColor = ((Color)MethanogenBaseColor).linear;
     internal static readonly Color MethanotrophRenderColor = ((Color)MethanotrophBaseColor).linear;
 
-    static Color GetMetabolismBaseColor(MetabolismType metabolism)
+    static Color GetMetabolismBaseColor(MetabolismType metabolism, Color methanogen, Color methanotroph)
     {
         switch (metabolism)
         {
@@ -3902,12 +3904,28 @@ public class ReplicatorManager : MonoBehaviour
             case MetabolismType.Predation: return Color.red;
             case MetabolismType.Hydrogenotrophy: return new Color(0.86f, 1f, 0.98f);
             case MetabolismType.Fermentation: return Color.orangeRed;
-            case MetabolismType.Methanogenesis: return MethanogenRenderColor;
-            case MetabolismType.Methanotrophy: return MethanotrophRenderColor;
+            case MetabolismType.Methanogenesis: return methanogen;
+            case MetabolismType.Methanotrophy: return methanotroph;
             default: return Color.yellow;
         }
     }
-    Color CalculateAgentColor(float age, float lifeRemaining, float energy, MetabolismType metabolism)
+    Color CalculateAgentColor(float age, float lifeRemaining, float energy, MetabolismType metabolism) =>
+        CalculateAgentColor(age, lifeRemaining, energy, metabolism,
+            new GeodesicBiologyRuntime.LifecycleColorSettings(colorByEnergy, energyVisualMultiplier,
+                MethanogenRenderColor, MethanotrophRenderColor));
+
+    private static float LifecycleColorLerp(float from, float to, float t)
+    {
+#if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && ENABLE_MONO)
+        // Match Mono's wider intermediate arithmetic when this runs under Burst.
+        return (float)(from + ((double)to - from) * Mathf.Clamp01(t));
+#else
+        return Mathf.Lerp(from, to, t);
+#endif
+    }
+
+    internal static Color CalculateAgentColor(float age, float lifeRemaining, float energy, MetabolismType metabolism,
+        GeodesicBiologyRuntime.LifecycleColorSettings settings)
     {
         float intensity = 1.0f;
         float alpha = 1.0f;
@@ -3915,26 +3933,26 @@ public class ReplicatorManager : MonoBehaviour
         if (lifeRemaining < 3.0f)
         {
             float t = Mathf.Clamp01(lifeRemaining / 3.0f);
-            intensity = Mathf.Lerp(0.01f, 1.0f, t);
-            alpha = Mathf.Lerp(0f, 1.0f, t);
+            intensity = LifecycleColorLerp(0.01f, 1.0f, t);
+            alpha = LifecycleColorLerp(0f, 1.0f, t);
         }
         else if (age < 1.5f)
         {
             float t = age / 1.5f;
-            intensity = Mathf.Lerp(8.0f, 1.0f, t);
+            intensity = LifecycleColorLerp(8.0f, 1.0f, t);
         }
 
-        if (colorByEnergy)
+        if (settings.ByEnergy)
         {
-            float energyScale = Mathf.Clamp01(energy * energyVisualMultiplier);
-            intensity *= Mathf.Lerp(0.2f, 1.5f, energyScale);
+            float energyScale = Mathf.Clamp01(energy * settings.EnergyMultiplier);
+            intensity *= LifecycleColorLerp(0.2f, 1.5f, energyScale);
         }
 
         // Keep these two colours below HDR overdrive during the newborn and energy boosts.
         if (intensity > 1f && (metabolism == MetabolismType.Methanogenesis || metabolism == MetabolismType.Methanotrophy))
             intensity = 1f;
 
-        Color finalColor = GetMetabolismBaseColor(metabolism) * intensity;
+        Color finalColor = GetMetabolismBaseColor(metabolism, settings.Methanogen, settings.Methanotroph) * intensity;
         finalColor.a = alpha;
         return finalColor;
     }

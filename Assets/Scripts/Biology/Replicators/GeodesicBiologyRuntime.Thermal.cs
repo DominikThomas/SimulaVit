@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Jobs;
+using Unity.Collections.LowLevel.Unsafe;
+using Unity.Profiling;
 using UnityEngine;
 using static GeodesicPerformanceMarkers;
 using static LifecycleAttributionCounters.Counter;
@@ -26,110 +28,189 @@ public sealed partial class GeodesicBiologyRuntime
 
     internal int LifecycleParallelMinimumCount { get; set; } = int.MaxValue;
     internal static bool LifecycleThermalBurstAvailable => BurstCompiler.IsEnabled;
-    private NativeArray<LifecycleThermalInput> lifecycleThermalInputs;
-    private NativeArray<LifecycleThermalOutput> lifecycleThermalResults;
+    private const string LifecyclePhaseName = "GeodesicBiology.ReactionEvaluation.MaintenanceAndLifecycle.";
+    private static readonly ProfilerMarker LifecycleInputStaging = new ProfilerMarker(LifecyclePhaseName + "InputStaging");
+    private static readonly ProfilerMarker LifecycleSchedule = new ProfilerMarker(LifecyclePhaseName + "JobSchedule");
+    private static readonly ProfilerMarker LifecycleComplete = new ProfilerMarker(LifecyclePhaseName + "JobComplete");
+    private static readonly ProfilerMarker LifecycleOrderedApplication = new ProfilerMarker(LifecyclePhaseName + "OrderedApplication");
+
+    internal readonly struct LifecycleColorSettings
+    {
+        internal readonly bool ByEnergy;
+        internal readonly float EnergyMultiplier;
+        internal readonly Color Methanogen, Methanotroph;
+
+        internal LifecycleColorSettings(bool byEnergy, float energyMultiplier, Color methanogen, Color methanotroph)
+        {
+            ByEnergy = byEnergy;
+            EnergyMultiplier = energyMultiplier;
+            Methanogen = methanogen;
+            Methanotroph = methanotroph;
+        }
+    }
+
+    private LifecycleColorSettings? lifecyclePalette;
+    private NativeArray<LifecycleInput> lifecycleInputs;
+    private NativeArray<LifecycleEvent> lifecycleEvents;
+    private NativeArray<LifecycleBlock> lifecycleBlocks;
     private Func<float, float, float, MetabolismType, Color> lifecycleColorCalculator;
     private Action<MetabolismType, DeathCause> lifecycleDeathCounter;
 
     // The manager's color function and death counter cannot inspect or change the remaining slots.
     // Any other callbacks require ordered thermal publication.
     internal void SetLifecyclePublicationCallbacks(Func<float, float, float, MetabolismType, Color> colorCalculator,
-        Action<MetabolismType, DeathCause> deathCounter)
+        Action<MetabolismType, DeathCause> deathCounter, LifecycleColorSettings? palette = null)
     {
         lifecycleColorCalculator = colorCalculator;
         lifecycleDeathCounter = deathCounter;
+        lifecyclePalette = palette;
     }
 
-    private struct LifecycleThermalInput
+    private const int LifecycleBlockSize = 128;
+
+    private struct LifecycleInput
     {
-        internal float Temperature, Min, Max, Margin;
+        internal float Temperature;
         internal bool Captured;
     }
 
-    private struct LifecycleThermalOutput
+    private struct LifecycleEvent
     {
-        internal float Performance, MaintenanceCost;
-        internal DeathCause ExposureCause;
+        internal int Slot;
+        internal float Performance;
+        internal DeathCause Cause;
+        internal bool Trial, PublishColor;
+    }
+
+    private struct LifecycleBlock
+    {
+        internal int Events;
+        internal double Maintenance;
     }
 
     [BurstCompile(CompileSynchronously = true, FloatMode = FloatMode.Strict, FloatPrecision = FloatPrecision.High)]
-    private struct LifecycleThermalJob : IJobParallelFor
+    private struct LifecycleJob : IJobParallelFor
     {
-        [ReadOnly] internal NativeArray<LifecycleThermalInput> Inputs;
-        [WriteOnly] internal NativeArray<LifecycleThermalOutput> Results;
-        internal NativeArray<float> ColdExposure, HeatExposure;
-        [WriteOnly] internal NativeArray<bool> CanReplicate;
+        [ReadOnly] internal NativeArray<LifecycleInput> Inputs;
+        [ReadOnly] internal NativeArray<float> Min, Max, Margin, Lifespan, Store, Target;
+        [ReadOnly] internal NativeArray<MetabolismType> Metabolism;
+        [WriteOnly] internal NativeArray<LifecycleBlock> Blocks;
+
+        // Each iteration owns [block * 128, end) in every writable slot array.
+        // Events pack into that same range, highest original slot first.
+        [NativeDisableParallelForRestriction] internal NativeArray<LifecycleEvent> Events;
+        [NativeDisableParallelForRestriction] internal NativeArray<float> Cold, Heat, Age, Energy;
+        [NativeDisableParallelForRestriction] internal NativeArray<bool> Ready;
+        [NativeDisableParallelForRestriction] internal NativeArray<ReplicatorVisualState> Visual;
+        [NativeDisableParallelForRestriction] internal NativeArray<Color> Colors;
         internal GeodesicBiologyTemperaturePolicy.LifecycleSettings Settings;
-        internal float BasalMaintenanceCost, StressMultiplier;
+        internal LifecycleColorSettings Palette;
+        internal int Count;
+        internal bool TrialOpen, Carbon, CalculateColor, CallbackColor;
+        internal float Cost, Multiple, Basal, Stress;
 
-        public void Execute(int index)
+        public void Execute(int block)
         {
-            var input = Inputs[index];
-            if (input.Captured) return;
+            int start = block * LifecycleBlockSize;
+            var summary = new LifecycleBlock();
+            for (int i = Mathf.Min(start + LifecycleBlockSize, Count) - 1; i >= start; --i)
+            {
+                var input = Inputs[i];
+                if (input.Captured)
+                {
+                    Events[start + summary.Events++] = new LifecycleEvent { Slot = i, Cause = DeathCause.Predation };
+                    continue;
+                }
 
-            var thermal = GeodesicBiologyTemperaturePolicy.EvaluateLifecycleKernel(input.Temperature,
-                input.Min, input.Max, input.Margin, ColdExposure[index], HeatExposure[index], Settings, false, out _);
-            CanReplicate[index] = thermal.CanReproduce;
-            if (thermal.WriteExposure)
-            {
-                ColdExposure[index] = thermal.ColdExposure;
-                HeatExposure[index] = thermal.HeatExposure;
+                var visual = Visual[i];
+                if (visual.IsDividing)
+                {
+                    ReplicatorVisualGrowth.AdvanceDivision(ref visual, Settings.DeltaTime);
+                    Visual[i] = visual;
+                }
+                float age = Age[i] + Settings.DeltaTime;
+                Age[i] = age;
+                var thermal = GeodesicBiologyTemperaturePolicy.EvaluateLifecycleKernel(input.Temperature,
+                    Min[i], Max[i], Margin[i], Cold[i], Heat[i], Settings, false, out _);
+                Ready[i] = thermal.CanReproduce;
+                if (thermal.WriteExposure)
+                {
+                    Cold[i] = thermal.ColdExposure;
+                    Heat[i] = thermal.HeatExposure;
+                }
+                float paid = Basal * GeodesicBiologyTemperaturePolicy.MaintenanceMultiplier(thermal.Performance, Stress);
+                float energy = Energy[i] - paid;
+                Energy[i] = energy;
+                summary.Maintenance += paid;
+
+                bool publish = CallbackColor;
+                if (CalculateColor)
+                {
+                    Color next = ReplicatorManager.CalculateAgentColor(age, Lifespan[i] - age, energy, Metabolism[i], Palette);
+                    publish = !Colors[i].Equals(next);
+                    if (publish) Colors[i] = next;
+                }
+                var cause = ClassifyLifecycleDeath(energy, age, Lifespan[i]);
+                if (cause == DeathCause.Unknown) cause = thermal.ExposureCause;
+                bool trial = TrialOpen && thermal.CanReproduce && energy > Cost && (!Carbon || Store[i] >= Multiple * Target[i]);
+                if (publish || trial || cause != DeathCause.Unknown)
+                    Events[start + summary.Events++] = new LifecycleEvent
+                        { Slot = i, Performance = thermal.Performance, Cause = cause, Trial = trial, PublishColor = publish };
             }
-            Results[index] = new LifecycleThermalOutput
-            {
-                Performance = thermal.Performance,
-                ExposureCause = thermal.ExposureCause,
-                MaintenanceCost = BasalMaintenanceCost *
-                    GeodesicBiologyTemperaturePolicy.MaintenanceMultiplier(thermal.Performance, StressMultiplier)
-            };
+            Blocks[block] = summary;
         }
     }
 
-    private void EvaluateLifecycleThermalParallel(List<Replicator> agents,
-        ReplicatorPopulationState state, GeodesicExperiencedTemperatureField.LifecycleOceanVentLookup vents,
-        in GeodesicBiologyTemperaturePolicy.LifecycleSettings settings, float basalMaintenanceCost)
+    private int EvaluateLifecycleParallel(List<Replicator> agents, ReplicatorPopulationState state,
+        GeodesicExperiencedTemperatureField.LifecycleOceanVentLookup vents,
+        in GeodesicBiologyTemperaturePolicy.LifecycleSettings settings, float basal, bool trialOpen,
+        bool carbon, float cost, float multiple)
     {
         int count = state.Count;
-        if (lifecycleThermalInputs.Length < count)
+        int blocks = (count + LifecycleBlockSize - 1) / LifecycleBlockSize;
+        using (LifecycleInputStaging.Auto())
         {
-            ReleaseLifecycleThermalStorage();
-            int capacity = Mathf.NextPowerOfTwo(count);
-            lifecycleThermalInputs = new NativeArray<LifecycleThermalInput>(capacity, Allocator.Persistent,
-                NativeArrayOptions.UninitializedMemory);
-            lifecycleThermalResults = new NativeArray<LifecycleThermalOutput>(capacity,
-                Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            if (lifecycleInputs.Length < count)
+            {
+                ReleaseLifecycleThermalStorage();
+                int capacity = Mathf.NextPowerOfTwo(count);
+                lifecycleInputs = new NativeArray<LifecycleInput>(capacity, Allocator.Persistent);
+                lifecycleEvents = new NativeArray<LifecycleEvent>(capacity, Allocator.Persistent);
+                lifecycleBlocks = new NativeArray<LifecycleBlock>(Mathf.NextPowerOfTwo(blocks), Allocator.Persistent);
+            }
+
+            // Only the managed vent sampler, habitat cache and ID-checked prey index need staging.
+            var inputs = lifecycleInputs.AsSpan();
+            for (int i = count - 1; i >= 0; --i)
+                inputs[i] = preyIndexReady && preyIndex.IsConsumed(i, agents[i].DiagnosticId)
+                    ? new LifecycleInput { Captured = true }
+                    : new LifecycleInput { Temperature = GetBiologicalTemperature(i, state, vents) };
         }
 
-        for (int i = count - 1; i >= 0; i--)
-        {
-            lifecycleThermalInputs[i] = preyIndexReady && preyIndex.IsConsumed(i, agents[i].DiagnosticId)
-                ? new LifecycleThermalInput { Captured = true }
-                : new LifecycleThermalInput
-                {
-                    Temperature = GetBiologicalTemperature(i, state, vents),
-                    Min = state.OptimalTempMin[i],
-                    Max = state.OptimalTempMax[i],
-                    Margin = state.LethalTempMargin[i]
-                };
-        }
-
-        new LifecycleThermalJob
-        {
-            Inputs = lifecycleThermalInputs,
-            Results = lifecycleThermalResults,
-            ColdExposure = state.NativeColdExposure,
-            HeatExposure = state.NativeHeatExposure,
-            CanReplicate = state.NativeCanReplicate,
-            Settings = settings,
-            BasalMaintenanceCost = basalMaintenanceCost,
-            StressMultiplier = Mathf.Max(0f, temperatureSettings.StressMaintenanceMultiplier)
-        }.Schedule(count, 64).Complete();
+        JobHandle handle;
+        using (LifecycleSchedule.Auto())
+            handle = new LifecycleJob
+            {
+                Inputs = lifecycleInputs, Events = lifecycleEvents, Blocks = lifecycleBlocks, Count = count,
+                Min = state.NativeOptimalTempMin, Max = state.NativeOptimalTempMax, Margin = state.NativeLethalTempMargin,
+                Cold = state.NativeColdExposure, Heat = state.NativeHeatExposure, Ready = state.NativeCanReplicate,
+                Age = state.NativeAge, Lifespan = state.NativeMaxLifespan, Visual = state.NativeVisualGrowth,
+                Energy = state.NativeEnergy, Store = state.NativeOrganicCStore, Target = state.NativeBiomassTarget,
+                Metabolism = state.NativeMetabolism, Colors = state.NativeColor, Palette = lifecyclePalette.GetValueOrDefault(),
+                CalculateColor = metabolicColor != null && lifecyclePalette.HasValue,
+                CallbackColor = metabolicColor != null && !lifecyclePalette.HasValue,
+                Settings = settings, Basal = basal, Stress = Mathf.Max(0f, temperatureSettings.StressMaintenanceMultiplier),
+                TrialOpen = trialOpen, Carbon = carbon, Cost = cost, Multiple = Mathf.Max(1f, multiple)
+            }.Schedule(blocks, 1);
+        using (LifecycleComplete.Auto()) handle.Complete();
+        return blocks;
     }
 
     private void ReleaseLifecycleThermalStorage()
     {
-        DisposeNative(ref lifecycleThermalInputs);
-        DisposeNative(ref lifecycleThermalResults);
+        DisposeNative(ref lifecycleInputs);
+        DisposeNative(ref lifecycleEvents);
+        DisposeNative(ref lifecycleBlocks);
     }
 
     private struct BiologicalThermalCache

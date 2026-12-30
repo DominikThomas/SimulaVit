@@ -32,24 +32,41 @@ public class ReplicatorPopulationState : IDisposable
     private bool disposed;
     // Views are valid until capacity growth or disposal. Jobs complete before either can occur.
     public Span<float> Energy => energy.AsSpan();
+    internal NativeArray<float> NativeEnergy => energy;
     internal NativeArray<float>.ReadOnly ReadOnlyEnergy => energy.AsReadOnly();
-    public float[] Age = new float[0];
-    public float[] OrganicCStore = new float[0];
+    private NativeArray<float> nativeAge;
+    public Span<float> Age => nativeAge.IsCreated ? nativeAge.AsSpan() : default;
+    internal NativeArray<float> NativeAge => nativeAge;
+    private NativeArray<float> nativeOrganicCStore;
+    public Span<float> OrganicCStore => nativeOrganicCStore.IsCreated ? nativeOrganicCStore.AsSpan() : default;
+    internal NativeArray<float> NativeOrganicCStore => nativeOrganicCStore;
     public float[] SpeedFactor = new float[0];
     public float[] AttackCooldown = new float[0];
     public float[] FearCooldown = new float[0];
     public bool[] Alive = new bool[0];
     // Habitat identity is simulation authority. Position remains a render coordinate.
     public int[] GeodesicCellIndex = new int[0];
-    public float[] MaxLifespan = new float[0];
-    public float[] BiomassTarget = new float[0];
+    private NativeArray<float> nativeMaxLifespan;
+    public Span<float> MaxLifespan => nativeMaxLifespan.IsCreated ? nativeMaxLifespan.AsSpan() : default;
+    internal NativeArray<float> NativeMaxLifespan => nativeMaxLifespan;
+    private NativeArray<float> nativeBiomassTarget;
+    public Span<float> BiomassTarget => nativeBiomassTarget.IsCreated ? nativeBiomassTarget.AsSpan() : default;
+    internal NativeArray<float> NativeBiomassTarget => nativeBiomassTarget;
 
-    public MetabolismType[] Metabolism = new MetabolismType[0];
+    private NativeArray<MetabolismType> nativeMetabolism;
+    public Span<MetabolismType> Metabolism => nativeMetabolism.IsCreated ? nativeMetabolism.AsSpan() : default;
+    internal NativeArray<MetabolismType> NativeMetabolism => nativeMetabolism;
     public LocomotionType[] Locomotion = new LocomotionType[0];
 
-    public float[] OptimalTempMin = new float[0];
-    public float[] OptimalTempMax = new float[0];
-    public float[] LethalTempMargin = new float[0];
+    private NativeArray<float> nativeOptimalTempMin;
+    public Span<float> OptimalTempMin => nativeOptimalTempMin.IsCreated ? nativeOptimalTempMin.AsSpan() : default;
+    internal NativeArray<float> NativeOptimalTempMin => nativeOptimalTempMin;
+    private NativeArray<float> nativeOptimalTempMax;
+    public Span<float> OptimalTempMax => nativeOptimalTempMax.IsCreated ? nativeOptimalTempMax.AsSpan() : default;
+    internal NativeArray<float> NativeOptimalTempMax => nativeOptimalTempMax;
+    private NativeArray<float> nativeLethalTempMargin;
+    public Span<float> LethalTempMargin => nativeLethalTempMargin.IsCreated ? nativeLethalTempMargin.AsSpan() : default;
+    internal NativeArray<float> NativeLethalTempMargin => nativeLethalTempMargin;
     // Geodesic accumulated full-severity-equivalent exposure, owned by this organism.
     private NativeArray<float> coldExposure;
     private NativeArray<float> heatExposure;
@@ -96,8 +113,12 @@ public class ReplicatorPopulationState : IDisposable
     public GeodesicActiveMovementState[] ActiveMovement = new GeodesicActiveMovementState[0];
     public float[] Size = new float[0];
     // Presentation state follows the same copy/clear/capacity lifecycle as biological state.
-    public ReplicatorVisualState[] VisualGrowth = new ReplicatorVisualState[0];
-    public Color[] Color = new Color[0];
+    private NativeArray<ReplicatorVisualState> nativeVisualGrowth;
+    public Span<ReplicatorVisualState> VisualGrowth => nativeVisualGrowth.IsCreated ? nativeVisualGrowth.AsSpan() : default;
+    internal NativeArray<ReplicatorVisualState> NativeVisualGrowth => nativeVisualGrowth;
+    private NativeArray<Color> nativeColor;
+    public Span<Color> Color => nativeColor.IsCreated ? nativeColor.AsSpan() : default;
+    internal NativeArray<Color> NativeColor => nativeColor;
     public int[] CurrentOceanLayerIndex = new int[0];
     public int[] PreferredOceanLayerIndex = new int[0];
 
@@ -172,6 +193,16 @@ public class ReplicatorPopulationState : IDisposable
         DisposeNative(ref coldExposure);
         DisposeNative(ref heatExposure);
         DisposeNative(ref canReplicate);
+        DisposeNative(ref nativeAge);
+        DisposeNative(ref nativeMaxLifespan);
+        DisposeNative(ref nativeOrganicCStore);
+        DisposeNative(ref nativeBiomassTarget);
+        DisposeNative(ref nativeMetabolism);
+        DisposeNative(ref nativeOptimalTempMin);
+        DisposeNative(ref nativeOptimalTempMax);
+        DisposeNative(ref nativeLethalTempMargin);
+        DisposeNative(ref nativeVisualGrowth);
+        DisposeNative(ref nativeColor);
         disposed = true;
     }
 
@@ -517,20 +548,20 @@ public class ReplicatorPopulationState : IDisposable
         Array.Resize(ref MoveDirection, newCapacity);
         Array.Resize(ref DesiredMoveDirection, newCapacity);
         Array.Resize(ref Velocity, newCapacity);
-        Array.Resize(ref Age, newCapacity);
-        Array.Resize(ref OrganicCStore, newCapacity);
+        GrowNative(ref nativeAge, newCapacity);
+        GrowNative(ref nativeOrganicCStore, newCapacity);
         Array.Resize(ref SpeedFactor, newCapacity);
         Array.Resize(ref AttackCooldown, newCapacity);
         Array.Resize(ref FearCooldown, newCapacity);
         Array.Resize(ref Alive, newCapacity);
         Array.Resize(ref GeodesicCellIndex, newCapacity);
-        Array.Resize(ref MaxLifespan, newCapacity);
-        Array.Resize(ref BiomassTarget, newCapacity);
-        Array.Resize(ref Metabolism, newCapacity);
+        GrowNative(ref nativeMaxLifespan, newCapacity);
+        GrowNative(ref nativeBiomassTarget, newCapacity);
+        GrowNative(ref nativeMetabolism, newCapacity);
         Array.Resize(ref Locomotion, newCapacity);
-        Array.Resize(ref OptimalTempMin, newCapacity);
-        Array.Resize(ref OptimalTempMax, newCapacity);
-        Array.Resize(ref LethalTempMargin, newCapacity);
+        GrowNative(ref nativeOptimalTempMin, newCapacity);
+        GrowNative(ref nativeOptimalTempMax, newCapacity);
+        GrowNative(ref nativeLethalTempMargin, newCapacity);
         Array.Resize(ref StarveCo2Seconds, newCapacity);
         Array.Resize(ref StarveH2sSeconds, newCapacity);
         Array.Resize(ref StarveH2Seconds, newCapacity);
@@ -559,8 +590,8 @@ public class ReplicatorPopulationState : IDisposable
         Array.Resize(ref PassiveVisualRadius, newCapacity);
         Array.Resize(ref ActiveMovement, newCapacity);
         Array.Resize(ref Size, newCapacity);
-        Array.Resize(ref VisualGrowth, newCapacity);
-        Array.Resize(ref Color, newCapacity);
+        GrowNative(ref nativeVisualGrowth, newCapacity);
+        GrowNative(ref nativeColor, newCapacity);
         Array.Resize(ref CurrentOceanLayerIndex, newCapacity);
         Array.Resize(ref PreferredOceanLayerIndex, newCapacity);
         }

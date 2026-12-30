@@ -20,11 +20,6 @@ public sealed partial class GeodesicStepSchedulingTests
     private static readonly int[] Batches = { 1, 2, 5, 10, 20, 50, 100 };
     private static readonly FieldInfo DiagnosticId =
         typeof(Replicator).GetField("nextDiagnosticId", BindingFlags.Static | BindingFlags.NonPublic);
-    private static readonly FieldInfo[] PackedArrays = typeof(ReplicatorPopulationState).GetFields(Fields)
-        .Where(f => f.FieldType.IsArray && f.Name != "VisualGrowth" && f.Name != "Color"
-            && f.Name != "PrecisePassiveWanderDeadline" && f.Name != "PrecisePassiveVerticalDeadline")
-        .OrderBy(f => f.Name, StringComparer.Ordinal).ToArray();
-
     private Scene scene, previousScene;
     private SimulationStartupController startup;
     private PlanetGenerator planet;
@@ -377,8 +372,8 @@ public sealed partial class GeodesicStepSchedulingTests
         }
 
         Record("population.count", packed.Count);
-        foreach (FieldInfo field in PackedArrays)
-            RecordArray("population." + field.Name, (Array)field.GetValue(packed), packed.Count);
+        foreach (FieldInfo field in GeodesicAuthorityDigest.PackedArrays)
+            RecordArray("population." + field.Name, GeodesicAuthorityDigest.LiveValues(field, packed).Cast<object>().ToArray(), packed.Count);
         var concentrations = Read<double[]>(resource, "concentrationsByResourceThenNode");
         RecordArray("resource.concentration", concentrations, concentrations.Length);
         Record("atmosphere.inventory", Read<object>(atmosphere, "inventory"));
