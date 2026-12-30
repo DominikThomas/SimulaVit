@@ -234,12 +234,10 @@ public static class ReplicatorVisualGrowth
     {
         // Invoked in the existing lifecycle pass, even with rendering disabled. Pausing stops
         // the clock; acceleration can finish/replace a transition before another frame is drawn.
-        visual.divisionElapsedSeconds = AdvanceDivisionElapsed(visual.divisionElapsedSeconds,
-            visual.divisionDurationSeconds, simulationDelta);
+        if (visual.IsDividing && simulationDelta > 0f)
+            visual.divisionElapsedSeconds = Mathf.Min(visual.divisionDurationSeconds,
+                visual.divisionElapsedSeconds + simulationDelta);
     }
-
-    internal static float AdvanceDivisionElapsed(float elapsed, float duration, float dt) =>
-        duration > 0f && elapsed < duration && dt > 0f ? Mathf.Min(duration, elapsed + dt) : elapsed;
 
     private static float SafeCarbon(float carbon) => float.IsFinite(carbon) ? Mathf.Max(0f, carbon) : 0f;
     private static bool Finite(Vector3 value) => float.IsFinite(value.x) && float.IsFinite(value.y) && float.IsFinite(value.z);

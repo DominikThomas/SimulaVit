@@ -1000,16 +1000,8 @@ public sealed partial class GeodesicBiologyRuntime
                 continue;
             }
             if (sample) AgeAndDivision.Begin();
-            if (parallelThermal)
-            {
-                state.VisualGrowth[i].divisionElapsedSeconds = parallelResult.DivisionElapsed;
-                state.Age[i] = parallelResult.Age;
-            }
-            else
-            {
-                ReplicatorVisualGrowth.AdvanceDivision(ref state.VisualGrowth[i], dt);
-                state.Age[i] += dt;
-            }
+            ReplicatorVisualGrowth.AdvanceDivision(ref state.VisualGrowth[i], dt);
+            state.Age[i] = parallelThermal ? parallelResult.Age : state.Age[i] + dt;
             if (sample) AgeAndDivision.End();
             float temperature, performance;
             DeathCause exposureCause;

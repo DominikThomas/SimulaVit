@@ -68,7 +68,7 @@ public sealed partial class GeodesicBiologyRuntime
     private struct LifecycleThermalInput
     {
         internal float Temperature, Min, Max, Margin, Cold, Heat;
-        internal float Age, Lifespan, Energy, DivisionElapsed, DivisionDuration;
+        internal float Age, Lifespan, Energy;
         internal long AgentId;
         internal MetabolismType Metabolism;
         internal bool Captured;
@@ -78,7 +78,7 @@ public sealed partial class GeodesicBiologyRuntime
     {
         internal GeodesicBiologyTemperaturePolicy.LifecycleResult Thermal;
         internal float MaintenanceCost;
-        internal float Age, Energy, DivisionElapsed;
+        internal float Age, Energy;
         internal Color Color;
         internal DeathCause Death;
         internal bool LocalDivisionCandidate;
@@ -125,7 +125,6 @@ public sealed partial class GeodesicBiologyRuntime
                 MaintenanceCost = paid,
                 Age = age,
                 Energy = energy,
-                DivisionElapsed = ReplicatorVisualGrowth.AdvanceDivisionElapsed(input.DivisionElapsed, input.DivisionDuration, Dt),
                 Color = PublishColor ? ReplicatorManager.CalculateAgentColor(age, input.Lifespan - age,
                     energy, input.Metabolism, ColorSettings) : default,
                 Death = death,
@@ -192,7 +191,6 @@ public sealed partial class GeodesicBiologyRuntime
                 lifecycleThermalInputs[i] = new LifecycleThermalInput { AgentId = id, Captured = true };
                 continue;
             }
-            ref var visual = ref state.VisualGrowth[i];
             lifecycleThermalInputs[i] = new LifecycleThermalInput
             {
                 AgentId = id,
@@ -205,8 +203,6 @@ public sealed partial class GeodesicBiologyRuntime
                 Age = state.Age[i],
                 Lifespan = state.MaxLifespan[i],
                 Energy = state.Energy[i],
-                DivisionElapsed = visual.divisionElapsedSeconds,
-                DivisionDuration = visual.divisionDurationSeconds,
                 Metabolism = state.Metabolism[i]
             };
             if (stageCarbon)
