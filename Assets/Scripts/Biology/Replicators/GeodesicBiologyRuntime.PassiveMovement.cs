@@ -136,7 +136,7 @@ public sealed partial class GeodesicBiologyRuntime
     }
 
     private bool TryRunStagedPassiveHorizontal(float elapsed, int passiveCount, ReplicatorPopulationState state,
-        Matrix4x4 worldToLocal)
+        Matrix4x4 worldToLocal, double now, bool precise)
     {
         var mode = PassiveMovement.Mode;
         if (mode == PassiveMovementExecutionMode.ReferenceManaged) return false;
@@ -148,6 +148,8 @@ public sealed partial class GeodesicBiologyRuntime
             return false;
         }
 
+        // This scope includes wander refresh when it shares the staging loop.
+        using var kinematicsProfile = MovementKinematics.Auto();
         bool detailed = DetailedPerformanceEnabled;
         int count = 0;
 #if UNITY_ASSERTIONS
@@ -163,6 +165,7 @@ public sealed partial class GeodesicBiologyRuntime
             for (int i = 0; i < state.Count; i++)
             {
                 if (state.Locomotion[i] != LocomotionType.PassiveDrift) continue;
+                RefreshPassiveWander(i, state, now, precise);
                 EnsurePassiveKinematicState(i, state, worldToLocal);
                 passiveSlots[count] = i;
                 passiveInputs[count++] = new PassiveHorizontalInput

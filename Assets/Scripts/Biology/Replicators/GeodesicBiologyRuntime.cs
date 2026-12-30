@@ -1394,38 +1394,20 @@ public sealed partial class GeodesicBiologyRuntime
         int sampleOffset = PerformanceSampleOffset;
         int passiveCount = AccumulateActiveMovementTime(dt, state);
 
-        using (MovementWanderRefresh.Auto())
+        bool horizontalDue = kinematicsDt > 0f && passiveCount > 0;
+        if (horizontalDue) movementPerformance.PassiveHorizontal.DueInputs += passiveCount;
+        if (!horizontalDue || !TryRunStagedPassiveHorizontal(kinematicsDt, passiveCount, state, worldToLocal, now, precise))
         {
-            for (int i = 0; i < state.Count; i++)
+            using (MovementWanderRefresh.Auto())
             {
-                if (state.Locomotion[i] != LocomotionType.PassiveDrift) continue;
-                double deadline = precise ? state.PrecisePassiveWanderDeadline[i] : state.NextPassiveWanderUpdateTime[i];
-                bool uninitialized = !(deadline > 0d);
-                if (!uninitialized && now < deadline) continue;
-                uint sequence = state.PassiveWanderSequence[i];
-                uint seed = MovementSeedBits(state.MovementSeed[i]);
-                int safety = 0;
-                if (uninitialized)
-                {
-                    deadline = RefreshWanderDeadline(state, i, seed, ref sequence, now, precise);
-                    wanderStateRefreshes++;
-                }
-                while (now >= deadline && safety++ < 4)
-                {
-                    deadline = RefreshWanderDeadline(state, i, seed, ref sequence, deadline, precise);
-                    wanderStateRefreshes++;
-                }
-                if (precise) state.PrecisePassiveWanderDeadline[i] = deadline;
-                state.PassiveWanderSequence[i] = sequence;
+                for (int i = 0; i < state.Count; i++)
+                    if (state.Locomotion[i] == LocomotionType.PassiveDrift)
+                        RefreshPassiveWander(i, state, now, precise);
             }
-        }
 
-        using (MovementKinematics.Auto())
-        {
-            if (kinematicsDt > 0f && passiveCount > 0)
+            using (MovementKinematics.Auto())
             {
-                movementPerformance.PassiveHorizontal.DueInputs += passiveCount;
-                if (!TryRunStagedPassiveHorizontal(kinematicsDt, passiveCount, state, worldToLocal))
+                if (horizontalDue)
                 {
                     RunReferencePassiveHorizontal(kinematicsDt, state, worldToLocal, sampleOffset);
                     movementPerformance.PassiveHorizontal.ReferenceBatches++;
@@ -1493,6 +1475,28 @@ public sealed partial class GeodesicBiologyRuntime
             else
                 RunReferencePassiveRadialPose(dt, state, worldToLocal, localToWorld, sampleOffset);
         }
+    }
+
+    private void RefreshPassiveWander(int i, ReplicatorPopulationState state, double now, bool precise)
+    {
+        double deadline = precise ? state.PrecisePassiveWanderDeadline[i] : state.NextPassiveWanderUpdateTime[i];
+        bool uninitialized = !(deadline > 0d);
+        if (!uninitialized && now < deadline) return;
+        uint sequence = state.PassiveWanderSequence[i];
+        uint seed = MovementSeedBits(state.MovementSeed[i]);
+        int safety = 0;
+        if (uninitialized)
+        {
+            deadline = RefreshWanderDeadline(state, i, seed, ref sequence, now, precise);
+            wanderStateRefreshes++;
+        }
+        while (now >= deadline && safety++ < 4)
+        {
+            deadline = RefreshWanderDeadline(state, i, seed, ref sequence, deadline, precise);
+            wanderStateRefreshes++;
+        }
+        if (precise) state.PrecisePassiveWanderDeadline[i] = deadline;
+        state.PassiveWanderSequence[i] = sequence;
     }
 
     private void RunReferencePassiveHorizontal(float kinematicsDt, ReplicatorPopulationState state,

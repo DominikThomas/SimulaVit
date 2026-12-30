@@ -140,8 +140,9 @@ public sealed class GeodesicPassiveHorizontalMovementTests
         Assert.That(result.ExecutedWithBurst, Is.Zero);
     }
 
-    [Test]
-    public void StagedPathMatchesReferenceAcrossRepairsVariableStepsAndSlotReuse()
+    [TestCase(false)]
+    [TestCase(true)]
+    public void StagedPathMatchesReferenceAcrossRepairsVariableStepsAndSlotReuse(bool precise)
     {
         using var oracle = new Fixture(PassiveMovementExecutionMode.ReferenceManaged);
         using var staged = new Fixture(PassiveMovementExecutionMode.StagedManaged);
@@ -152,7 +153,15 @@ public sealed class GeodesicPassiveHorizontalMovementTests
             f.Add(13, LocomotionType.Anchored);
             f.State.PassiveDriftDirection[0] = new Vector3(float.NaN, 0f, 0f);
             f.State.PassiveVisualRadius[0] = float.PositiveInfinity;
+            f.State.NextPassiveWanderUpdateTime[0] = .08f;
             f.State.NextPassiveVerticalDriftTime[1] = .01f;
+            if (precise)
+            {
+                f.State.PrecisePassiveWanderDeadline = new double[f.State.Position.Length];
+                f.State.PrecisePassiveVerticalDeadline = new double[f.State.Position.Length];
+                f.State.PrecisePassiveWanderDeadline[0] = .08;
+                f.State.PrecisePassiveVerticalDeadline[1] = .01;
+            }
         }
         int step = 0;
         foreach (float dt in new[] { 0f, .04f, .06f, .125f, .01f, 1.07f })
@@ -160,6 +169,8 @@ public sealed class GeodesicPassiveHorizontalMovementTests
             oracle.Move(dt);
             staged.Move(dt);
             AssertStateMatches(staged, oracle, ++step, dt);
+            if (step == 2) Assert.That(staged.State.PassiveWanderSequence[0], Is.Zero, "Idle call before the wander deadline");
+            if (step == 3) Assert.That(staged.State.PassiveWanderSequence[0], Is.EqualTo(2u), "Due staging refreshes the target before integration");
         }
         foreach (var f in new[] { oracle, staged })
         {
@@ -290,6 +301,7 @@ public sealed class GeodesicPassiveHorizontalMovementTests
             string slot = $"{context}, slot {i}, organism actual/expected {candidate.Agents[i].DiagnosticId}/{oracle.Agents[i].DiagnosticId}, "
                 + $"cell {a.GeodesicCellIndex[i]}/{b.GeodesicCellIndex[i]}, layer {a.CurrentOceanLayerIndex[i]}/{b.CurrentOceanLayerIndex[i]}";
             AssertFloatBits(a.PassiveWanderRate[i], b.PassiveWanderRate[i], $"{slot}, PassiveWanderRate");
+            AssertFloatBits(a.PassiveTargetWanderRate[i], b.PassiveTargetWanderRate[i], $"{slot}, PassiveTargetWanderRate");
             AssertVectorBits(a.PassiveDriftDirection[i], b.PassiveDriftDirection[i], $"{slot}, PassiveDriftDirection");
             AssertVectorBits(a.PassiveDriftTangent[i], b.PassiveDriftTangent[i], $"{slot}, PassiveDriftTangent");
             Assert.That(a.GeodesicCellIndex[i], Is.EqualTo(b.GeodesicCellIndex[i]), $"{slot}, GeodesicCellIndex");
@@ -301,6 +313,11 @@ public sealed class GeodesicPassiveHorizontalMovementTests
             Assert.That(a.PreferredOceanLayerIndex[i], Is.EqualTo(b.PreferredOceanLayerIndex[i]));
             Assert.That(a.PassiveMovementSequence[i], Is.EqualTo(b.PassiveMovementSequence[i]));
             Assert.That(a.PassiveWanderSequence[i], Is.EqualTo(b.PassiveWanderSequence[i]));
+            if (a.PrecisePassiveWanderDeadline != null)
+            {
+                Assert.That(a.PrecisePassiveWanderDeadline[i], Is.EqualTo(b.PrecisePassiveWanderDeadline[i]));
+                Assert.That(a.PrecisePassiveVerticalDeadline[i], Is.EqualTo(b.PrecisePassiveVerticalDeadline[i]));
+            }
         }
         Assert.That(actual.DueInputs, Is.EqualTo(expected.DueInputs));
         Assert.That(actual.ProcessedInputs, Is.EqualTo(expected.ProcessedInputs));
