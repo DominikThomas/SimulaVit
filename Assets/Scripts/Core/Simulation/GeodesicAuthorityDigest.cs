@@ -13,7 +13,7 @@ internal static class GeodesicAuthorityDigest
         .Where(f => (f.FieldType.IsArray || (f.FieldType.IsGenericType &&
             f.FieldType.GetGenericTypeDefinition() == typeof(Unity.Collections.NativeArray<>)))
             && f.Name != "nativeVisualGrowth" && f.Name != "nativeColor"
-            && f.Name != "PrecisePassiveWanderDeadline" && f.Name != "PrecisePassiveVerticalDeadline")
+            && f.Name != "preciseWander" && f.Name != "preciseVertical")
         .OrderBy(f => f.Name, StringComparer.Ordinal).ToArray();
 
     internal static System.Collections.IEnumerable LiveValues(FieldInfo field, ReplicatorPopulationState state)
@@ -45,7 +45,7 @@ internal static class GeodesicAuthorityDigest
             foreach (object value in LiveValues(field, packed)) WriteValue(writer, value);
         }
         HashFields(writer, biology, "births", "deaths", "fermentationAllowed", "passiveMovementTime", "passiveKinematicsAccumulator", "reactionAccumulator");
-        if (packed.PrecisePassiveWanderDeadline != null)
+        if (packed.PreciseDeadlines)
         {
             writer.Write(Read<double>(biology, "precisePassiveMovementTime"));
             for (int i = 0; i < packed.Count; i++)

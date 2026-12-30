@@ -157,8 +157,7 @@ public sealed class GeodesicPassiveHorizontalMovementTests
             f.State.NextPassiveVerticalDriftTime[1] = .01f;
             if (precise)
             {
-                f.State.PrecisePassiveWanderDeadline = new double[f.State.Position.Length];
-                f.State.PrecisePassiveVerticalDeadline = new double[f.State.Position.Length];
+                f.State.PreciseDeadlines = true;
                 f.State.PrecisePassiveWanderDeadline[0] = .08;
                 f.State.PrecisePassiveVerticalDeadline[1] = .01;
             }
@@ -313,7 +312,7 @@ public sealed class GeodesicPassiveHorizontalMovementTests
             Assert.That(a.PreferredOceanLayerIndex[i], Is.EqualTo(b.PreferredOceanLayerIndex[i]));
             Assert.That(a.PassiveMovementSequence[i], Is.EqualTo(b.PassiveMovementSequence[i]));
             Assert.That(a.PassiveWanderSequence[i], Is.EqualTo(b.PassiveWanderSequence[i]));
-            if (a.PrecisePassiveWanderDeadline != null)
+            if (a.PreciseDeadlines)
             {
                 Assert.That(a.PrecisePassiveWanderDeadline[i], Is.EqualTo(b.PrecisePassiveWanderDeadline[i]));
                 Assert.That(a.PrecisePassiveVerticalDeadline[i], Is.EqualTo(b.PrecisePassiveVerticalDeadline[i]));

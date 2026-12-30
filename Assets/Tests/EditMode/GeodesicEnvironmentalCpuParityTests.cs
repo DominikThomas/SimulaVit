@@ -434,7 +434,10 @@ public sealed class GeodesicEnvironmentalCpuParityTests
                 foreach(string field in new[]{"elementalSulfurS0ByCell","oxidizedIronFe3ByCell","ironSulphideFeSByCell"})Write(writer,field,Get(Sediment,field));
                 foreach(string field in new[]{"reactedH2","reactedH2S","reactedFe2","consumedO2","precipitatedS0","precipitatedFe3","precipitatedFeS","recentOxidizedIronByCell"})Write(writer,"chemistry."+field,Get(Chemistry,field));
                 writer.Write(State.Count);
-                foreach(var field in typeof(ReplicatorPopulationState).GetFields(Fields).OrderBy(f=>f.Name,StringComparer.Ordinal)) if(field.FieldType.IsArray) Write(writer,"biology."+field.Name,field.GetValue(State));
+                foreach (var field in GeodesicAuthorityDigest.PackedArrays)
+                    Write(writer, "biology." + field.Name, GeodesicAuthorityDigest.LiveValues(field, State).Cast<object>().ToArray());
+                Write(writer, "biology.Color", State.Color.Slice(0, State.Count).ToArray());
+                Write(writer, "biology.VisualGrowth", State.VisualGrowth.Slice(0, State.Count).ToArray());
                 if(Agents.Count>0)foreach(string field in new[]{"births","deaths","fermentationBirths","fermentationDeaths","successfulMutations","temperatureByNode"})Write(writer,"biology."+field,Get(Biology,field));
                 writer.Flush(); byte[] data=stream.ToArray(); string reference=Path.Combine(Output,label+".reference.bin");
                 if(Phase=="reference")File.WriteAllBytes(reference,data);

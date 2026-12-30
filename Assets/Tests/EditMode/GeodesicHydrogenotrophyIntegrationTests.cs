@@ -760,6 +760,54 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
                 expected.VerticalTrials, expected.ActiveVerticalArrivals, expected.ActiveDepthRejections)));
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ParallelMovementPublishesMixedSlotsBeforeNextSlice(bool precise)
+    {
+        if (!GeodesicBiologyRuntime.PassiveBurstAvailable) Assert.Ignore("Burst required");
+        using var scalar = new Fixture(1d, 1d, withVents: true);
+        using var jobs = new Fixture(1d, 1d, withVents: true);
+        foreach (var f in new[] { scalar, jobs })
+        {
+            f.PrepareActiveMovementCases(true, true);
+            f.UseMovementJobs(f == jobs);
+            f.State.PreciseDeadlines = precise;
+            for (int i = 10; i < 145; ++i)
+            {
+                f.AddVentAgent(f.WorldCellPosition(0, 1));
+                f.State.Locomotion[i] = i % 3 == 0 ? LocomotionType.Amoeboid : LocomotionType.PassiveDrift;
+                f.State.MovementSeed[i] = i / 145f;
+            }
+            f.State.NextPassiveVerticalDriftTime[9] = .01f;
+            f.State.PrecisePassiveVerticalDeadline[9] = .01;
+        }
+        foreach (float dt in new[] { .04f, .06f, .1f, .1f, .1f, .2f, .1f, .1f })
+        {
+            foreach (var f in new[] { scalar, jobs })
+            {
+                if (dt == .2f) f.TransformPlanet();
+                f.Move(dt);
+            }
+            AssertActiveStateBits(scalar.State, jobs.State);
+            for (int i = 0; i < jobs.State.Count; i++)
+            {
+                AssertBits(jobs.State.PassiveWanderRate[i], scalar.State.PassiveWanderRate[i], "wander");
+                AssertBits(jobs.State.PassiveTargetWanderRate[i], scalar.State.PassiveTargetWanderRate[i], "target");
+                AssertBits(jobs.State.PrecisePassiveWanderDeadline[i], scalar.State.PrecisePassiveWanderDeadline[i], "wander time");
+                AssertBits(jobs.State.PrecisePassiveVerticalDeadline[i], scalar.State.PrecisePassiveVerticalDeadline[i], "drift time");
+                AssertBits(jobs.State.NextPassiveWanderUpdateTime[i], scalar.State.NextPassiveWanderUpdateTime[i], "float wander time");
+                AssertBits(jobs.State.NextPassiveVerticalDriftTime[i], scalar.State.NextPassiveVerticalDriftTime[i], "float drift time");
+            }
+        }
+        Assert.That(jobs.SwimSteps, Is.Positive);
+        Assert.That(jobs.PassiveWork.BurstParallelBatches, Is.Positive);
+        Assert.That(jobs.ActiveWork.CellCrossings, Is.Positive);
+        Assert.That(jobs.ActiveCounter("landBoundaryRejections"), Is.Positive);
+        Assert.That(jobs.ActiveCounter("activeLayerTransitions"), Is.Positive);
+        Assert.That(jobs.ActiveWork.ActiveVerticalArrivals, Is.Positive);
+        Assert.That(jobs.ActiveWork.ActiveDepthRejections, Is.Positive);
+    }
+
     private static void AssertActiveStateBits(ReplicatorPopulationState reference, ReplicatorPopulationState candidate)
     {
         Assert.That(candidate.Count, Is.EqualTo(reference.Count));
@@ -1121,6 +1169,14 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         public ReplicatorRenderSystem.RenderWork Present(ReplicatorVisualPreparationTests.Capture capture, Mesh mesh, Material material,
             ReplicatorMovementDiagnostics observer) =>
             capture.Render(agents, State, mesh, material, root.transform, ReplicatorVisualGrowthSettings.Default, diagnostics: observer);
+
+        public long SwimSteps => runtime.ParallelActiveSteps;
+        public void UseMovementJobs(bool enabled)
+        {
+            runtime.DetailedPerformanceEnabled = false;
+            runtime.MovementParallelMinimumCount = enabled ? 1 : int.MaxValue;
+            SetPassiveMode(PassiveMovementExecutionMode.BurstParallel);
+        }
 
         public void PrepareActiveMovementCases(bool chemotaxis, bool metabolism)
         {

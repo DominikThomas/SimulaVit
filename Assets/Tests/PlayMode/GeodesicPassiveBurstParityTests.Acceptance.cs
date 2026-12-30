@@ -34,7 +34,7 @@ public sealed partial class GeodesicPassiveBurstParityTests
             // Rebase before each step so a previous continuous error cannot change this batch's input.
             // Compare and record the full outputs before any rebase.
             CopyMovementInputs(oracle.State, candidate.State);
-            Array.Copy(oracle.State.GeodesicCellIndex, cellsBefore, cellsBefore.Length);
+            oracle.State.GeodesicCellIndex.Slice(0, cellsBefore.Length).CopyTo(cellsBefore);
             float dt = PackedReplaySteps[step];
             var (expected, actual) = AdvancePair(oracle, candidate, Mode.ReferenceManaged, mode, step + 1, dt);
             string frame = FormattableString.Invariant($"step {step + 1}, dt {dt:R}");
@@ -273,21 +273,21 @@ public sealed partial class GeodesicPassiveBurstParityTests
     {
         int count = from.Count;
         Assert.That(to.Count, Is.EqualTo(count));
-        Array.Copy(from.Locomotion, to.Locomotion, count);
-        Array.Copy(from.MovementSeed, to.MovementSeed, count);
-        Array.Copy(from.Position, to.Position, count);
-        Array.Copy(from.PassiveVisualRadius, to.PassiveVisualRadius, count);
-        Array.Copy(from.PassiveDriftDirection, to.PassiveDriftDirection, count);
-        Array.Copy(from.PassiveDriftTangent, to.PassiveDriftTangent, count);
-        Array.Copy(from.PassiveWanderRate, to.PassiveWanderRate, count);
-        Array.Copy(from.PassiveTargetWanderRate, to.PassiveTargetWanderRate, count);
-        Array.Copy(from.NextPassiveWanderUpdateTime, to.NextPassiveWanderUpdateTime, count);
-        Array.Copy(from.NextPassiveVerticalDriftTime, to.NextPassiveVerticalDriftTime, count);
-        Array.Copy(from.PassiveMovementSequence, to.PassiveMovementSequence, count);
-        Array.Copy(from.PassiveWanderSequence, to.PassiveWanderSequence, count);
-        Array.Copy(from.GeodesicCellIndex, to.GeodesicCellIndex, count);
-        Array.Copy(from.CurrentOceanLayerIndex, to.CurrentOceanLayerIndex, count);
-        Array.Copy(from.PreferredOceanLayerIndex, to.PreferredOceanLayerIndex, count);
+        from.Locomotion.Slice(0, count).CopyTo(to.Locomotion);
+        from.MovementSeed.Slice(0, count).CopyTo(to.MovementSeed);
+        from.Position.Slice(0, count).CopyTo(to.Position);
+        from.PassiveVisualRadius.Slice(0, count).CopyTo(to.PassiveVisualRadius);
+        from.PassiveDriftDirection.Slice(0, count).CopyTo(to.PassiveDriftDirection);
+        from.PassiveDriftTangent.Slice(0, count).CopyTo(to.PassiveDriftTangent);
+        from.PassiveWanderRate.Slice(0, count).CopyTo(to.PassiveWanderRate);
+        from.PassiveTargetWanderRate.Slice(0, count).CopyTo(to.PassiveTargetWanderRate);
+        from.NextPassiveWanderUpdateTime.Slice(0, count).CopyTo(to.NextPassiveWanderUpdateTime);
+        from.NextPassiveVerticalDriftTime.Slice(0, count).CopyTo(to.NextPassiveVerticalDriftTime);
+        from.PassiveMovementSequence.Slice(0, count).CopyTo(to.PassiveMovementSequence);
+        from.PassiveWanderSequence.Slice(0, count).CopyTo(to.PassiveWanderSequence);
+        from.GeodesicCellIndex.Slice(0, count).CopyTo(to.GeodesicCellIndex);
+        from.CurrentOceanLayerIndex.Slice(0, count).CopyTo(to.CurrentOceanLayerIndex);
+        from.PreferredOceanLayerIndex.Slice(0, count).CopyTo(to.PreferredOceanLayerIndex);
     }
 
     private static void CompareDiscreteState(MovementReport report, ReplicatorPopulationState a, ReplicatorPopulationState b,

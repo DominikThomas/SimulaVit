@@ -290,8 +290,22 @@ public sealed partial class GeodesicBiologyRuntime
         * locomotionSettings.activeSpeedMultiplier * (activeMoveSpeed / 4f)
         * (type == LocomotionType.Flagellum ? flagellarSpeed : amoeboidSpeed);
 
-    private void RunActiveMovement(float elapsed, List<Replicator> agents, ReplicatorPopulationState state, Matrix4x4 worldToLocal, Matrix4x4 localToWorld)
+    private void RunActiveMovement(float elapsed, List<Replicator> agents, ReplicatorPopulationState state, Matrix4x4 worldToLocal, Matrix4x4 localToWorld,
+        int activeCount = -1)
     {
+        int queued = 0;
+        bool parallel = activeCount >= 0;
+        using (parallel ? ActivePrepare.Auto() : default)
+            PrepareSwimmers(elapsed, agents, state, worldToLocal, localToWorld, activeCount, ref queued);
+        if (queued > 0) RunSwimJobs(queued, elapsed, state, localToWorld);
+    }
+
+    private void PrepareSwimmers(float elapsed, List<Replicator> agents, ReplicatorPopulationState state,
+        Matrix4x4 worldToLocal, Matrix4x4 localToWorld, int activeCount, ref int queued)
+    {
+        bool parallel = activeCount >= 0;
+        if (parallel) EnsureSwimCapacity(activeCount);
+        var controls = GetSwimControls();
         bool samplesReady = false;
         bool observeMovement = ObserveActiveMovementDiagnostics();
         bool detailed = DetailedPerformanceEnabled;
@@ -303,8 +317,10 @@ public sealed partial class GeodesicBiologyRuntime
         bool tryFastPath = optimize && !callbackFallback;
         int sampleOffset = PerformanceSampleOffset;
         BeginDetailedTaxisBatch();
-        for (int i = 0; i < state.Count; i++)
+        int visits = parallel ? activeCount : state.Count;
+        for (int visit = 0; visit < visits; visit++)
         {
+            int i = parallel ? activeSlots[visit] : visit;
             LocomotionType type = state.Locomotion[i];
             if (!IsActive(type)) continue;
             bool sample = IsPerformanceSample(i, sampleOffset);
@@ -354,6 +370,7 @@ public sealed partial class GeodesicBiologyRuntime
             // Bounded catch-up; never enlarge a geometric step to absorb excess elapsed time.
             // Normal pipeline ticks are <= 1/30s and movement batches are 0.1s.
             int step = 0;
+            bool deferred = false;
             for (; remaining > 1e-6f && step < MaximumKinematicCatchUpSteps; step++)
             {
                 int cell = state.GeodesicCellIndex[i];
@@ -374,47 +391,24 @@ public sealed partial class GeodesicBiologyRuntime
                 bool canReuseObservation;
                 using (ActiveSensingMarker.Auto()) canReuseObservation = SenseActiveHabitat(i, state, stepDt, trackedSlot, observeMovement);
                 using (ActiveVerticalMarker.Auto()) PrepareVerticalExploration(i, state, stepDt, canReuseObservation);
+                // A second integration can sense a different habitat and must see the
+                // preceding crossing. Keep bounded catch-up on the original ordered path.
+                if (parallel && step == 0 && remaining - stepDt <= 1e-6f)
+                {
+                    deferred = true;
+                    swimSteps[queued++] = new SwimStep { Slot = i, Speed = speed, Dt = stepDt, Remaining = remaining };
+                    break;
+                }
                 float effortDt, effortShare;
-                Vector3 direction, tangent, before;
+                Vector3 before = state.PassiveDriftDirection[i], direction = before, tangent = state.PassiveDriftTangent[i];
                 using (ActiveIntegration.Measure(sample))
                 {
-                    float rate = type == LocomotionType.Flagellum ? locomotionSettings.flagellumEnergyPerSecond : locomotionSettings.amoeboidEnergyPerSecond;
-                    bool hasPropulsion = speed > 0f || (active.verticalMoving && locomotionSettings.verticalSpeedMetersPerSecond > 0f);
-                    float energy = state.Energy[i];
-                    if (!float.IsFinite(energy)) { movementCorrections++; energy = state.Energy[i] = 0f; }
-                    float paid = hasPropulsion ? Mathf.Min(Mathf.Max(0f, energy), rate * stepDt) : 0f;
-                    effortDt = !hasPropulsion || energy <= 0f ? 0f : rate > 0f ? paid / rate : stepDt;
-                    if (hasPropulsion && effortDt + 1e-6f < stepDt) energyLimitedSteps++;
-                    state.Energy[i] -= paid;
+                    var work = new SwimBlock();
+                    float paid = Propel(ref active, ref direction, ref tangent, ref state.Energy[i], type, speed, stepDt,
+                        elapsed, remaining, state.Age[i], state.MovementSeed[i], controls, ref work, out effortDt, out effortShare);
+                    movementCorrections += work.Corrections;
+                    energyLimitedSteps += work.Limited;
                     if (observeMovement) locomotionEnergyPaid += paid;
-                    active.runSeconds += effortDt;
-                    effortShare = active.verticalMoving ? 0.70710678f : 1f;
-                    direction = state.PassiveDriftDirection[i];
-                    tangent = state.PassiveDriftTangent[i];
-                    Vector3 desired = Vector3.ProjectOnPlane(active.desiredTangentLocal, direction);
-                    if (desired.sqrMagnitude < 1e-10f || !GeodesicBiologyDiagnostics.FinitePosition(desired))
-                    {
-                        desired = tangent;
-                        active.desiredTangentLocal = tangent;
-                        movementCorrections++;
-                    }
-                    float turnRate = type == LocomotionType.Flagellum ? flagellarTurn : amoeboidTurn;
-                    Vector3 unitDesired = desired.normalized;
-                    float desiredAngle = Mathf.Atan2(Vector3.Dot(direction, Vector3.Cross(tangent, unitDesired)),
-                        Mathf.Clamp(Vector3.Dot(tangent, unitDesired), -1f, 1f));
-                    float turn = Mathf.Clamp(desiredAngle, -turnRate * effortDt, turnRate * effortDt);
-                    tangent = (tangent * Mathf.Cos(turn) + Vector3.Cross(direction, tangent) * Mathf.Sin(turn)).normalized;
-                    if (type == LocomotionType.Amoeboid)
-                    {
-                        float noise = Mathf.Sin((state.Age[i] + state.MovementSeed[i] * 100f + elapsed - remaining) * 2.7f);
-                        float angle = noise * SafeMovementValue(steeringSettings.AmoeboidRunNoiseStrength, 0.08f, 0f, 1f)
-                            * SafeMovementValue(steeringSettings.AmoeboidTurnAngleMax, 60f, 0f, 180f) * effortDt;
-                        tangent = Quaternion.AngleAxis(angle, direction) * tangent;
-                    }
-                    before = direction;
-                    float travel = speed * effortDt * effortShare;
-                    direction = (before * Mathf.Cos(travel) + tangent * Mathf.Sin(travel)).normalized;
-                    tangent = Vector3.ProjectOnPlane(tangent, direction).normalized;
                 }
                 TraverseMovementBoundaries(i, state, ref direction, ref tangent, true, sample);
                 double distance = 0d;
@@ -440,6 +434,7 @@ public sealed partial class GeodesicBiologyRuntime
                 movementUpdates++;
                 continuousKinematicUpdates++;
             }
+            if (deferred) continue;
             movementPerformance.IntegrationSteps += step;
             if (detailed)
             {
@@ -727,20 +722,26 @@ public sealed partial class GeodesicBiologyRuntime
         }
         if (Mathf.Abs(nextRadius - targetRadius) < 1e-7f)
         {
-            movementPerformance.ActiveVerticalArrivals++;
-            active.verticalMoving = false;
-            active.verticalObservationPending = true;
-            // Freeze the actual arrival experience now, before any later horizontal motion.
-            GeodesicTaxisObservation arrival = ObserveSteeringHabitat(i, state);
-            active.verticalArrivalSuitability = arrival.suitability;
-            active.verticalReadinessAfter = arrival.reactionReadiness;
-            active.verticalArrivalCell = arrival.cell;
-            active.verticalArrivalLayer = arrival.layer;
-            active.verticalOriginRecorded &= arrival.valid;
-            active.verticalCountdown = locomotionSettings.verticalExplorationIntervalSeconds * (0.5f + NextActiveRandom(i, state));
-            // The captured origin/arrival pair is classified at the next normal sensing event.
+            RecordVerticalArrival(i, state);
         }
         return distanceKm;
+    }
+
+    private void RecordVerticalArrival(int i, ReplicatorPopulationState state)
+    {
+        ref var active = ref state.ActiveMovement[i];
+        movementPerformance.ActiveVerticalArrivals++;
+        active.verticalMoving = false;
+        active.verticalObservationPending = true;
+        // Freeze the actual arrival experience now, before any later horizontal motion.
+        GeodesicTaxisObservation arrival = ObserveSteeringHabitat(i, state);
+        active.verticalArrivalSuitability = arrival.suitability;
+        active.verticalReadinessAfter = arrival.reactionReadiness;
+        active.verticalArrivalCell = arrival.cell;
+        active.verticalArrivalLayer = arrival.layer;
+        active.verticalOriginRecorded &= arrival.valid;
+        active.verticalCountdown = locomotionSettings.verticalExplorationIntervalSeconds * (0.5f + NextActiveRandom(i, state));
+        // The captured origin/arrival pair is classified at the next normal sensing event.
     }
 
     /// <summary>Shared neighbour/Voronoi/coast handling. Passive mapping is unchanged; swimmers retain physical depth.</summary>

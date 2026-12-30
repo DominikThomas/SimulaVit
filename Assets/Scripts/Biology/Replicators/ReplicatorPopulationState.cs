@@ -22,11 +22,21 @@ public class ReplicatorPopulationState : IDisposable
         unchecked { StructuralVersion++; }
     }
 
-    public Vector3[] Position = new Vector3[0];
-    public Quaternion[] Rotation = new Quaternion[0];
-    public Vector3[] CurrentDirection = new Vector3[0];
-    public Vector3[] MoveDirection = new Vector3[0];
-    public Vector3[] DesiredMoveDirection = new Vector3[0];
+    private NativeArray<Vector3> nativePosition;
+    public Span<Vector3> Position => nativePosition.IsCreated ? nativePosition.AsSpan() : default;
+    internal NativeArray<Vector3> NativePosition => nativePosition;
+    private NativeArray<Quaternion> nativeRotation;
+    public Span<Quaternion> Rotation => nativeRotation.IsCreated ? nativeRotation.AsSpan() : default;
+    internal NativeArray<Quaternion> NativeRotation => nativeRotation;
+    private NativeArray<Vector3> nativeCurrentDirection;
+    public Span<Vector3> CurrentDirection => nativeCurrentDirection.IsCreated ? nativeCurrentDirection.AsSpan() : default;
+    internal NativeArray<Vector3> NativeCurrentDirection => nativeCurrentDirection;
+    private NativeArray<Vector3> nativeMoveDirection;
+    public Span<Vector3> MoveDirection => nativeMoveDirection.IsCreated ? nativeMoveDirection.AsSpan() : default;
+    internal NativeArray<Vector3> NativeMoveDirection => nativeMoveDirection;
+    private NativeArray<Vector3> nativeDesiredMoveDirection;
+    public Span<Vector3> DesiredMoveDirection => nativeDesiredMoveDirection.IsCreated ? nativeDesiredMoveDirection.AsSpan() : default;
+    internal NativeArray<Vector3> NativeDesiredMoveDirection => nativeDesiredMoveDirection;
     public Vector3[] Velocity = new Vector3[0];
     private NativeArray<float> energy;
     private bool disposed;
@@ -45,7 +55,9 @@ public class ReplicatorPopulationState : IDisposable
     public float[] FearCooldown = new float[0];
     public bool[] Alive = new bool[0];
     // Habitat identity is simulation authority. Position remains a render coordinate.
-    public int[] GeodesicCellIndex = new int[0];
+    private NativeArray<int> nativeGeodesicCellIndex;
+    public Span<int> GeodesicCellIndex => nativeGeodesicCellIndex.IsCreated ? nativeGeodesicCellIndex.AsSpan() : default;
+    internal NativeArray<int> NativeGeodesicCellIndex => nativeGeodesicCellIndex;
     private NativeArray<float> nativeMaxLifespan;
     public Span<float> MaxLifespan => nativeMaxLifespan.IsCreated ? nativeMaxLifespan.AsSpan() : default;
     internal NativeArray<float> NativeMaxLifespan => nativeMaxLifespan;
@@ -56,7 +68,9 @@ public class ReplicatorPopulationState : IDisposable
     private NativeArray<MetabolismType> nativeMetabolism;
     public Span<MetabolismType> Metabolism => nativeMetabolism.IsCreated ? nativeMetabolism.AsSpan() : default;
     internal NativeArray<MetabolismType> NativeMetabolism => nativeMetabolism;
-    public LocomotionType[] Locomotion = new LocomotionType[0];
+    private NativeArray<LocomotionType> nativeLocomotion;
+    public Span<LocomotionType> Locomotion => nativeLocomotion.IsCreated ? nativeLocomotion.AsSpan() : default;
+    internal NativeArray<LocomotionType> NativeLocomotion => nativeLocomotion;
 
     private NativeArray<float> nativeOptimalTempMin;
     public Span<float> OptimalTempMin => nativeOptimalTempMin.IsCreated ? nativeOptimalTempMin.AsSpan() : default;
@@ -94,23 +108,51 @@ public class ReplicatorPopulationState : IDisposable
     public float[] LastHabitatValue = new float[0];
     public float[] TumbleProbability = new float[0];
     public float[] NextSenseTime = new float[0];
-    public float[] MovementSeed = new float[0];
+    private NativeArray<float> nativeMovementSeed;
+    public Span<float> MovementSeed => nativeMovementSeed.IsCreated ? nativeMovementSeed.AsSpan() : default;
+    internal NativeArray<float> NativeMovementSeed => nativeMovementSeed;
     // Geodesic passive dispersal owns this deterministic per-agent stream cursor.
     // It is population state so births and swap-back removals cannot desynchronise it.
-    public uint[] PassiveMovementSequence = new uint[0];
+    private NativeArray<uint> nativePassiveMovementSequence;
+    public Span<uint> PassiveMovementSequence => nativePassiveMovementSequence.IsCreated ? nativePassiveMovementSequence.AsSpan() : default;
+    internal NativeArray<uint> NativePassiveMovementSequence => nativePassiveMovementSequence;
     // Geodesic-local kinematic state. These are visual/transport coordinates, never habitat authority.
-    public Vector3[] PassiveDriftDirection = new Vector3[0];
-    public Vector3[] PassiveDriftTangent = new Vector3[0];
-    public float[] PassiveWanderRate = new float[0];
-    public float[] PassiveTargetWanderRate = new float[0];
-    public float[] NextPassiveWanderUpdateTime = new float[0];
-    internal double[] PrecisePassiveWanderDeadline;
-    public uint[] PassiveWanderSequence = new uint[0];
-    public float[] NextPassiveVerticalDriftTime = new float[0];
-    internal double[] PrecisePassiveVerticalDeadline;
-    public float[] PassiveVisualRadius = new float[0];
+    private NativeArray<Vector3> nativePassiveDriftDirection;
+    public Span<Vector3> PassiveDriftDirection => nativePassiveDriftDirection.IsCreated ? nativePassiveDriftDirection.AsSpan() : default;
+    internal NativeArray<Vector3> NativePassiveDriftDirection => nativePassiveDriftDirection;
+    private NativeArray<Vector3> nativePassiveDriftTangent;
+    public Span<Vector3> PassiveDriftTangent => nativePassiveDriftTangent.IsCreated ? nativePassiveDriftTangent.AsSpan() : default;
+    internal NativeArray<Vector3> NativePassiveDriftTangent => nativePassiveDriftTangent;
+    private NativeArray<float> nativePassiveWanderRate;
+    public Span<float> PassiveWanderRate => nativePassiveWanderRate.IsCreated ? nativePassiveWanderRate.AsSpan() : default;
+    internal NativeArray<float> NativePassiveWanderRate => nativePassiveWanderRate;
+    private NativeArray<float> nativePassiveTargetWanderRate;
+    public Span<float> PassiveTargetWanderRate => nativePassiveTargetWanderRate.IsCreated ? nativePassiveTargetWanderRate.AsSpan() : default;
+    internal NativeArray<float> NativePassiveTargetWanderRate => nativePassiveTargetWanderRate;
+    private NativeArray<float> nativeNextPassiveWanderUpdateTime;
+    public Span<float> NextPassiveWanderUpdateTime => nativeNextPassiveWanderUpdateTime.IsCreated ? nativeNextPassiveWanderUpdateTime.AsSpan() : default;
+    internal NativeArray<float> NativeNextPassiveWanderUpdateTime => nativeNextPassiveWanderUpdateTime;
+    // Clock selection belongs to the current world. Both formats retain native
+    // capacity so the job can borrow them without allocating dummy containers.
+    internal bool PreciseDeadlines { get; set; }
+    private NativeArray<double> preciseWander, preciseVertical;
+    internal Span<double> PrecisePassiveWanderDeadline => preciseWander.AsSpan();
+    internal Span<double> PrecisePassiveVerticalDeadline => preciseVertical.AsSpan();
+    internal NativeArray<double> NativeWanderDeadline => preciseWander;
+    internal NativeArray<double> NativeVerticalDeadline => preciseVertical;
+    private NativeArray<uint> nativePassiveWanderSequence;
+    public Span<uint> PassiveWanderSequence => nativePassiveWanderSequence.IsCreated ? nativePassiveWanderSequence.AsSpan() : default;
+    internal NativeArray<uint> NativePassiveWanderSequence => nativePassiveWanderSequence;
+    private NativeArray<float> nativeNextPassiveVerticalDriftTime;
+    public Span<float> NextPassiveVerticalDriftTime => nativeNextPassiveVerticalDriftTime.IsCreated ? nativeNextPassiveVerticalDriftTime.AsSpan() : default;
+    internal NativeArray<float> NativeNextPassiveVerticalDriftTime => nativeNextPassiveVerticalDriftTime;
+    private NativeArray<float> nativePassiveVisualRadius;
+    public Span<float> PassiveVisualRadius => nativePassiveVisualRadius.IsCreated ? nativePassiveVisualRadius.AsSpan() : default;
+    internal NativeArray<float> NativePassiveVisualRadius => nativePassiveVisualRadius;
     // Transport direction/tangent/radius above are shared by passive and active geodesic movement.
-    public GeodesicActiveMovementState[] ActiveMovement = new GeodesicActiveMovementState[0];
+    private NativeArray<GeodesicActiveMovementState> nativeActiveMovement;
+    public Span<GeodesicActiveMovementState> ActiveMovement => nativeActiveMovement.IsCreated ? nativeActiveMovement.AsSpan() : default;
+    internal NativeArray<GeodesicActiveMovementState> NativeActiveMovement => nativeActiveMovement;
     public float[] Size = new float[0];
     // Presentation state follows the same copy/clear/capacity lifecycle as biological state.
     private NativeArray<ReplicatorVisualState> nativeVisualGrowth;
@@ -119,8 +161,12 @@ public class ReplicatorPopulationState : IDisposable
     private NativeArray<Color> nativeColor;
     public Span<Color> Color => nativeColor.IsCreated ? nativeColor.AsSpan() : default;
     internal NativeArray<Color> NativeColor => nativeColor;
-    public int[] CurrentOceanLayerIndex = new int[0];
-    public int[] PreferredOceanLayerIndex = new int[0];
+    private NativeArray<int> nativeCurrentOceanLayerIndex;
+    public Span<int> CurrentOceanLayerIndex => nativeCurrentOceanLayerIndex.IsCreated ? nativeCurrentOceanLayerIndex.AsSpan() : default;
+    internal NativeArray<int> NativeCurrentOceanLayerIndex => nativeCurrentOceanLayerIndex;
+    private NativeArray<int> nativePreferredOceanLayerIndex;
+    public Span<int> PreferredOceanLayerIndex => nativePreferredOceanLayerIndex.IsCreated ? nativePreferredOceanLayerIndex.AsSpan() : default;
+    internal NativeArray<int> NativePreferredOceanLayerIndex => nativePreferredOceanLayerIndex;
 
     public void EnsureMatchesAgentCount(List<Replicator> agents)
     {
@@ -182,7 +228,7 @@ public class ReplicatorPopulationState : IDisposable
     {
         AdvanceStructuralVersion();
         Count = 0;
-        PrecisePassiveWanderDeadline = PrecisePassiveVerticalDeadline = null;
+        PreciseDeadlines = false;
     }
 
     public void Dispose()
@@ -203,6 +249,28 @@ public class ReplicatorPopulationState : IDisposable
         DisposeNative(ref nativeLethalTempMargin);
         DisposeNative(ref nativeVisualGrowth);
         DisposeNative(ref nativeColor);
+        DisposeNative(ref nativePosition);
+        DisposeNative(ref nativeRotation);
+        DisposeNative(ref nativeCurrentDirection);
+        DisposeNative(ref nativeMoveDirection);
+        DisposeNative(ref nativeDesiredMoveDirection);
+        DisposeNative(ref nativeGeodesicCellIndex);
+        DisposeNative(ref nativeLocomotion);
+        DisposeNative(ref nativeMovementSeed);
+        DisposeNative(ref nativePassiveMovementSequence);
+        DisposeNative(ref nativePassiveDriftDirection);
+        DisposeNative(ref nativePassiveDriftTangent);
+        DisposeNative(ref nativePassiveWanderRate);
+        DisposeNative(ref nativePassiveTargetWanderRate);
+        DisposeNative(ref nativeNextPassiveWanderUpdateTime);
+        DisposeNative(ref nativePassiveWanderSequence);
+        DisposeNative(ref nativeNextPassiveVerticalDriftTime);
+        DisposeNative(ref nativePassiveVisualRadius);
+        DisposeNative(ref nativeActiveMovement);
+        DisposeNative(ref nativeCurrentOceanLayerIndex);
+        DisposeNative(ref nativePreferredOceanLayerIndex);
+        DisposeNative(ref preciseWander);
+        DisposeNative(ref preciseVertical);
         disposed = true;
     }
 
@@ -471,10 +539,10 @@ public class ReplicatorPopulationState : IDisposable
         PassiveWanderRate[dstIndex] = PassiveWanderRate[srcIndex];
         PassiveTargetWanderRate[dstIndex] = PassiveTargetWanderRate[srcIndex];
         NextPassiveWanderUpdateTime[dstIndex] = NextPassiveWanderUpdateTime[srcIndex];
-        if (PrecisePassiveWanderDeadline != null) PrecisePassiveWanderDeadline[dstIndex] = PrecisePassiveWanderDeadline[srcIndex];
+        PrecisePassiveWanderDeadline[dstIndex] = PrecisePassiveWanderDeadline[srcIndex];
         PassiveWanderSequence[dstIndex] = PassiveWanderSequence[srcIndex];
         NextPassiveVerticalDriftTime[dstIndex] = NextPassiveVerticalDriftTime[srcIndex];
-        if (PrecisePassiveVerticalDeadline != null) PrecisePassiveVerticalDeadline[dstIndex] = PrecisePassiveVerticalDeadline[srcIndex];
+        PrecisePassiveVerticalDeadline[dstIndex] = PrecisePassiveVerticalDeadline[srcIndex];
         PassiveVisualRadius[dstIndex] = PassiveVisualRadius[srcIndex];
         ActiveMovement[dstIndex] = ActiveMovement[srcIndex];
         Size[dstIndex] = Size[srcIndex];
@@ -518,10 +586,10 @@ public class ReplicatorPopulationState : IDisposable
         PassiveWanderRate[index] = 0f;
         PassiveTargetWanderRate[index] = 0f;
         NextPassiveWanderUpdateTime[index] = 0f;
-        if (PrecisePassiveWanderDeadline != null) PrecisePassiveWanderDeadline[index] = 0d;
+        PrecisePassiveWanderDeadline[index] = 0d;
         PassiveWanderSequence[index] = 0;
         NextPassiveVerticalDriftTime[index] = 0f;
-        if (PrecisePassiveVerticalDeadline != null) PrecisePassiveVerticalDeadline[index] = 0d;
+        PrecisePassiveVerticalDeadline[index] = 0d;
         PassiveVisualRadius[index] = 0f;
         ActiveMovement[index] = default;
     }
@@ -529,7 +597,7 @@ public class ReplicatorPopulationState : IDisposable
     void EnsureCapacity(int required)
     {
         if (disposed) throw new ObjectDisposedException(nameof(ReplicatorPopulationState));
-        if (Position.Length >= required)
+        if (nativePosition.Length >= required)
         {
             return;
         }
@@ -542,11 +610,11 @@ public class ReplicatorPopulationState : IDisposable
         GrowNative(ref coldExposure, newCapacity);
         GrowNative(ref heatExposure, newCapacity);
         GrowNative(ref canReplicate, newCapacity);
-        Array.Resize(ref Position, newCapacity);
-        Array.Resize(ref Rotation, newCapacity);
-        Array.Resize(ref CurrentDirection, newCapacity);
-        Array.Resize(ref MoveDirection, newCapacity);
-        Array.Resize(ref DesiredMoveDirection, newCapacity);
+        GrowNative(ref nativePosition, newCapacity);
+        GrowNative(ref nativeRotation, newCapacity);
+        GrowNative(ref nativeCurrentDirection, newCapacity);
+        GrowNative(ref nativeMoveDirection, newCapacity);
+        GrowNative(ref nativeDesiredMoveDirection, newCapacity);
         Array.Resize(ref Velocity, newCapacity);
         GrowNative(ref nativeAge, newCapacity);
         GrowNative(ref nativeOrganicCStore, newCapacity);
@@ -554,11 +622,11 @@ public class ReplicatorPopulationState : IDisposable
         Array.Resize(ref AttackCooldown, newCapacity);
         Array.Resize(ref FearCooldown, newCapacity);
         Array.Resize(ref Alive, newCapacity);
-        Array.Resize(ref GeodesicCellIndex, newCapacity);
+        GrowNative(ref nativeGeodesicCellIndex, newCapacity);
         GrowNative(ref nativeMaxLifespan, newCapacity);
         GrowNative(ref nativeBiomassTarget, newCapacity);
         GrowNative(ref nativeMetabolism, newCapacity);
-        Array.Resize(ref Locomotion, newCapacity);
+        GrowNative(ref nativeLocomotion, newCapacity);
         GrowNative(ref nativeOptimalTempMin, newCapacity);
         GrowNative(ref nativeOptimalTempMax, newCapacity);
         GrowNative(ref nativeLethalTempMargin, newCapacity);
@@ -576,24 +644,24 @@ public class ReplicatorPopulationState : IDisposable
         Array.Resize(ref LastHabitatValue, newCapacity);
         Array.Resize(ref TumbleProbability, newCapacity);
         Array.Resize(ref NextSenseTime, newCapacity);
-        Array.Resize(ref MovementSeed, newCapacity);
-        Array.Resize(ref PassiveMovementSequence, newCapacity);
-        Array.Resize(ref PassiveDriftDirection, newCapacity);
-        Array.Resize(ref PassiveDriftTangent, newCapacity);
-        Array.Resize(ref PassiveWanderRate, newCapacity);
-        Array.Resize(ref PassiveTargetWanderRate, newCapacity);
-        Array.Resize(ref NextPassiveWanderUpdateTime, newCapacity);
-        if (PrecisePassiveWanderDeadline != null) Array.Resize(ref PrecisePassiveWanderDeadline, newCapacity);
-        Array.Resize(ref PassiveWanderSequence, newCapacity);
-        Array.Resize(ref NextPassiveVerticalDriftTime, newCapacity);
-        if (PrecisePassiveVerticalDeadline != null) Array.Resize(ref PrecisePassiveVerticalDeadline, newCapacity);
-        Array.Resize(ref PassiveVisualRadius, newCapacity);
-        Array.Resize(ref ActiveMovement, newCapacity);
+        GrowNative(ref nativeMovementSeed, newCapacity);
+        GrowNative(ref nativePassiveMovementSequence, newCapacity);
+        GrowNative(ref nativePassiveDriftDirection, newCapacity);
+        GrowNative(ref nativePassiveDriftTangent, newCapacity);
+        GrowNative(ref nativePassiveWanderRate, newCapacity);
+        GrowNative(ref nativePassiveTargetWanderRate, newCapacity);
+        GrowNative(ref nativeNextPassiveWanderUpdateTime, newCapacity);
+        GrowNative(ref preciseWander, newCapacity);
+        GrowNative(ref nativePassiveWanderSequence, newCapacity);
+        GrowNative(ref nativeNextPassiveVerticalDriftTime, newCapacity);
+        GrowNative(ref preciseVertical, newCapacity);
+        GrowNative(ref nativePassiveVisualRadius, newCapacity);
+        GrowNative(ref nativeActiveMovement, newCapacity);
         Array.Resize(ref Size, newCapacity);
         GrowNative(ref nativeVisualGrowth, newCapacity);
         GrowNative(ref nativeColor, newCapacity);
-        Array.Resize(ref CurrentOceanLayerIndex, newCapacity);
-        Array.Resize(ref PreferredOceanLayerIndex, newCapacity);
+        GrowNative(ref nativeCurrentOceanLayerIndex, newCapacity);
+        GrowNative(ref nativePreferredOceanLayerIndex, newCapacity);
         }
     }
 }

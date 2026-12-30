@@ -959,6 +959,7 @@ public class ReplicatorManager : MonoBehaviour
             geodesicBiology = new GeodesicBiologyRuntime
             {
                 UsePrecisePassiveMovement = UsesFixedGeodesicClock,
+                MovementParallelMinimumCount = 1024,
                 LifecycleParallelMinimumCount = 1024
             };
             geodesicBiology.SetAccountingDiagnostics(biologyDiagnostics);

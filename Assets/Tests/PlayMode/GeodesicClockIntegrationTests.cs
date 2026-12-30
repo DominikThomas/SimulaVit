@@ -20,8 +20,8 @@ public sealed partial class GeodesicStepSchedulingTests
         yield return LoadScene();
         yield return StartWorld(GeodesicThermalModel.ApproximateEcologicalProfiles, null, true, 2, useBenchmarkStep: false);
         Assert.That(manager.GeodesicScheduling, Is.EqualTo(GeodesicSchedulingMode.FixedDemand));
-        Assert.That(packed.PrecisePassiveWanderDeadline, Is.Not.Null);
-        Assert.That(packed.PrecisePassiveVerticalDeadline, Is.Not.Null);
+        Assert.That(packed.PreciseDeadlines, Is.True);
+        Assert.That(packed.PreciseDeadlines, Is.True);
         Assert.That(clock.FixedStepBudgetOverrideMilliseconds, Is.Null);
         Assert.That(resource.UsesStepPublication && thermal.UsesStepPublication, Is.True);
 
@@ -56,7 +56,7 @@ public sealed partial class GeodesicStepSchedulingTests
         TestContext.WriteLine(FormattableString.Invariant(
             $"Default={manager.GeodesicScheduling}, h={ClockStep:R}, steps={fixedSteps}, resource={resource.CompletedTransportTicks}, thermal={thermal.SurfaceTemperatureTickSequence}, preciseSolarRestore=True"));
         ReturnToMenu();
-        Assert.That(packed.PrecisePassiveWanderDeadline, Is.Null);
+        Assert.That(packed.PreciseDeadlines, Is.False);
         Assert.That(clock.ResidualWallDemandSeconds, Is.Zero);
         Assert.That(clock.AbandonedWallDemandSeconds, Is.Zero);
         yield return null;
@@ -65,7 +65,7 @@ public sealed partial class GeodesicStepSchedulingTests
             useBenchmarkStep: false);
         Assert.That(manager.GeodesicScheduling, Is.EqualTo(GeodesicSchedulingMode.LegacyFrame));
         Assert.That(resource.UsesStepPublication || thermal.UsesStepPublication, Is.False);
-        Assert.That(packed.PrecisePassiveWanderDeadline, Is.Null);
+        Assert.That(packed.PreciseDeadlines, Is.False);
         Assert.That(sun.CaptureSnapshot().preciseOrbitOffsetAvailable, Is.False);
         yield return AdvanceThroughNativeFrames(5.1d);
         Assert.That(resource.CompletedTransportTicks, Is.GreaterThanOrEqualTo(1));
@@ -206,7 +206,7 @@ public sealed partial class GeodesicStepSchedulingTests
         manager.enabled = true;
         ReturnToMenu();
         Assert.That(clock.AbandonedWallDemandSeconds, Is.Zero);
-        Assert.That(packed.PrecisePassiveWanderDeadline, Is.Null);
+        Assert.That(packed.PreciseDeadlines, Is.False);
         yield return null;
 
         var rows = new List<string> { "policy,h,age,steps,births,deaths,senses,integrations,fermentation,resources,thermal,hash" };
@@ -312,7 +312,7 @@ public sealed partial class GeodesicStepSchedulingTests
         File.WriteAllLines(Path.Combine(output, "movement.csv"), rows);
 
         yield return StartWorld(GeodesicThermalModel.ApproximateEcologicalProfiles, GeodesicSchedulingMode.FixedDemand, true, 2);
-        Assert.That(packed.PrecisePassiveWanderDeadline, Is.Not.Null, "Regeneration owns fresh precise deadline buffers");
+        Assert.That(packed.PreciseDeadlines, Is.True, "Regeneration owns fresh precise deadline buffers");
         StageBiology(true);
         double high = LongAgeSamples.Last();
         Call(biology, "SetPassiveMovementOrigin", high);
@@ -638,7 +638,7 @@ public sealed partial class GeodesicStepSchedulingTests
     {
         RequireIntegratedValidation();
         yield return OwnershipAndClockRestore(GeodesicSchedulingMode.FixedDemand);
-        Assert.That(packed.PrecisePassiveWanderDeadline, Is.Null);
+        Assert.That(packed.PreciseDeadlines, Is.False);
     }
 
     private void RecordClockOperands(StreamWriter writer, Vector3 direction, float light)

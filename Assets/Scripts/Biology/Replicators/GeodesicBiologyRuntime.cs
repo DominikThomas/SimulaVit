@@ -117,8 +117,7 @@ public sealed partial class GeodesicBiologyRuntime
     // Owned by the packed population of the current world and allocated before spawning.
     private void InitializePrecisePassiveMovement(ReplicatorPopulationState state)
     {
-        state.PrecisePassiveWanderDeadline = new double[state.NextPassiveWanderUpdateTime.Length];
-        state.PrecisePassiveVerticalDeadline = new double[state.NextPassiveVerticalDriftTime.Length];
+        state.PreciseDeadlines = true;
         precisePassiveMovementTime = passiveMovementTime;
     }
 
@@ -389,7 +388,7 @@ public sealed partial class GeodesicBiologyRuntime
 
     private void InitializeCurrentPassiveSchedules(ReplicatorPopulationState state, int index)
     {
-        if (state.PrecisePassiveWanderDeadline == null)
+        if (!state.PreciseDeadlines)
         {
             InitializePassiveSchedulesAtSpawn(state, index, passiveMovementTime);
             return;
@@ -1421,7 +1420,7 @@ public sealed partial class GeodesicBiologyRuntime
     private void RunGeodesicMovement(float dt, List<Replicator> agents, ReplicatorPopulationState state)
     {
         if (!(dt > 0f) || state.Count == 0) return;
-        bool precise = state.PrecisePassiveWanderDeadline != null;
+        bool precise = state.PreciseDeadlines;
         if (precise)
         {
             precisePassiveMovementTime += dt;
@@ -1434,6 +1433,11 @@ public sealed partial class GeodesicBiologyRuntime
         Matrix4x4 worldToLocal = planet.transform.worldToLocalMatrix;
         Matrix4x4 localToWorld = planet.transform.localToWorldMatrix;
         int sampleOffset = PerformanceSampleOffset;
+        if (CanRunMovementJobs(state))
+        {
+            RunMovementJobs(dt, kinematicsDt, agents, state, worldToLocal, localToWorld, now, precise);
+            return;
+        }
         int passiveCount = AccumulateActiveMovementTime(dt, state);
 
         bool horizontalDue = kinematicsDt > 0f && passiveCount > 0;

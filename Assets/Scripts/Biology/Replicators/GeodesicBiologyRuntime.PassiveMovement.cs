@@ -92,6 +92,7 @@ public sealed partial class GeodesicBiologyRuntime
     internal long PassiveWorldMirrorBytes => passiveCenters.IsCreated
         ? (long)passiveCenters.Length * UnsafeUtility.SizeOf<Vector3>()
             + (long)passiveNeighbors.Length * sizeof(int) + passiveNeighborCounts.Length + passiveLayerCounts.Length
+            + (long)layerCenters.Length * 3 * sizeof(float)
         : 0L;
     internal double PassiveWorldSetupMilliseconds { get; private set; }
     internal double? PassiveFirstNativeDispatchMilliseconds { get; private set; }
@@ -155,7 +156,7 @@ public sealed partial class GeodesicBiologyRuntime
 #if UNITY_ASSERTIONS
         int originalCount = state.Count;
         uint originalVersion = state.StructuralVersion;
-        var originalDirections = state.PassiveDriftDirection;
+        var originalDirections = state.NativePassiveDriftDirection;
 #endif
         PassiveHorizontalJob job;
         using (PassivePrepare.Measure(detailed))
@@ -225,7 +226,7 @@ public sealed partial class GeodesicBiologyRuntime
         // operations and a direction-column identity also guards storage replacement.
         UnityEngine.Assertions.Assert.AreEqual(originalCount, state.Count);
         UnityEngine.Assertions.Assert.AreEqual(originalVersion, state.StructuralVersion);
-        UnityEngine.Assertions.Assert.IsTrue(ReferenceEquals(originalDirections, state.PassiveDriftDirection));
+        UnityEngine.Assertions.Assert.IsTrue(originalDirections.Equals(state.NativePassiveDriftDirection));
 #endif
         using (PassiveApply.Measure(detailed))
         {
@@ -315,6 +316,7 @@ public sealed partial class GeodesicBiologyRuntime
     internal void ReleasePassiveMovementStorage()
     {
         CompletePassiveJob();
+        ReleaseMovementJobs();
         ReleasePassiveStaging();
         ReleasePassiveWorldMirror();
     }
@@ -328,6 +330,9 @@ public sealed partial class GeodesicBiologyRuntime
 
     private void ReleasePassiveWorldMirror()
     {
+        DisposeNative(ref layerCenters);
+        DisposeNative(ref layerInner);
+        DisposeNative(ref layerOuter);
         DisposeNative(ref passiveCenters);
         DisposeNative(ref passiveNeighbors);
         DisposeNative(ref passiveNeighborCounts);
@@ -357,7 +362,11 @@ public sealed partial class GeodesicBiologyRuntime
 
         public void Execute(int index)
         {
-            var input = Inputs[index];
+            Outputs[index] = Integrate(Inputs[index]);
+        }
+
+        internal PassiveHorizontalOutput Integrate(PassiveHorizontalInput input)
+        {
             var result = new PassiveHorizontalOutput
             {
                 Direction = input.Direction, Tangent = input.Tangent,
@@ -379,7 +388,7 @@ public sealed partial class GeodesicBiologyRuntime
                 }
                 Traverse(ref result);
             }
-            Outputs[index] = result;
+            return result;
         }
 
         [BurstDiscard]
@@ -407,7 +416,7 @@ public sealed partial class GeodesicBiologyRuntime
             }
         }
 
-        private int FindNeighbor(int cell, Vector3 direction, ref PassiveHorizontalOutput result)
+        internal int FindNeighbor(int cell, Vector3 direction, ref PassiveHorizontalOutput result)
         {
             if (CountDetailedWork) result.Searches++;
             if ((uint)cell >= (uint)Centers.Length || (uint)cell >= (uint)NeighborCounts.Length) return -1;
