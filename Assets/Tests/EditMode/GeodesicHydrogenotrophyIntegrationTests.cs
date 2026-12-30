@@ -298,6 +298,7 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
     [TestCase(true, false, false)]
     [TestCase(true, true, false)]
     [TestCase(true, true, true)]
+    [Category("P15Lifecycle")]
     public void LifecyclePreservesThresholdBirthAndSwapBackTemperatureReads(bool optimizedSampling, bool optimizedExecution,
         bool parallelExecution)
     {
@@ -310,6 +311,7 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
             float threshold = f.AssertThermalParity(0, 1, position);
             f.SetThermalMode(optimizedSampling);
             f.EnableThermalExecution(optimizedExecution);
+            f.UseStableLifecycleCallbacks();
             if (parallelExecution) f.EnableParallelThermalExecution();
             f.SetStressMaintenanceMultiplier(1f);
             f.AddVentAgent(f.VentPosition(0f), .005f);
@@ -331,6 +333,7 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
             f.State.Energy[3] = .1875f;
 
             f.Lifecycle(1f, .5f, maintenance: .125f);
+            if (parallelExecution) Assert.That(f.ParallelLifecycleCapacity, Is.GreaterThanOrEqualTo(4));
             Assert.That(f.State.Count, Is.EqualTo(3));
             Assert.That(f.AgentId(0), Is.Not.EqualTo(doomed));
             Assert.That(f.AgentId(2), Is.EqualTo(survivor));
@@ -348,6 +351,89 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
             Assert.That(newborn, Is.Not.EqualTo(doomedTemperature));
             Assert.That(newborn, Is.EqualTo(f.ReferenceTemperature(0, 1, f.State.Position[0], 290f)));
             Assert.That(f.State.CanReplicate[0], Is.EqualTo(newborn >= threshold - 10f && newborn <= threshold));
+        }
+    }
+
+    [TestCase(0f, false)]
+    [TestCase(.5f, false)]
+    [TestCase(.5f, true)]
+    [Category("P15Lifecycle")]
+    public void ExpandedLifecyclePreservesCapOrderMortalityAndRandomStreams(float trialSeconds, bool oldAge)
+    {
+        if (!GeodesicBiologyRuntime.LifecycleThermalBurstAvailable)
+            Assert.Ignore("Burst is required for parallel lifecycle parity.");
+        using var scalar = new Fixture(1d, 1d, withVents: true);
+        using var parallel = new Fixture(1d, 1d, withVents: true);
+        parallel.EnableParallelThermalExecution();
+        foreach (var f in new[] { scalar, parallel })
+        {
+            f.UseStableLifecycleCallbacks();
+            var settings = GeodesicBiologyTemperatureSettings.Default;
+            settings.DirectDamageEnabled = true;
+            settings.ExtremeHeatKelvin = 275f;
+            settings.HeatExposureDeathSeconds = .125f;
+            settings.StressMaintenanceMultiplier = 0f;
+            settings.MutationChance = 1f;
+            f.SetLifecycleSettings(settings);
+            for (int i = 0; i < 4; i++)
+            {
+                f.AddVentAgent(f.VentPosition(.14f), .02f);
+                f.State.OptimalTempMin[i] = 270f;
+                f.State.OptimalTempMax[i] = 450f;
+            }
+            f.State.Metabolism[3] = MetabolismType.Photosynthesis;
+            f.State.VisualGrowth[3].divisionDurationSeconds = 2f;
+            f.State.VisualGrowth[3].divisionElapsedSeconds = .25f;
+            f.State.OptimalTempMin[2] = 150f;
+            f.State.OptimalTempMax[2] = 160f;
+            f.State.Energy[2] = .125f;
+            if (oldAge) f.State.Age[2] = f.State.MaxLifespan[2];
+            long first = f.AgentId(0), parent = f.AgentId(1), blocked = f.AgentId(3);
+
+            f.Lifecycle(32f, .5f, maintenance: .125f, cap: 4, trialSeconds: trialSeconds, recordDeaths: true);
+
+            Assert.That(f.Deaths, Is.EqualTo(new[] { oldAge ? DeathCause.OldAge : DeathCause.EnergyDepletion }));
+            Assert.That(f.AgentId(0), Is.EqualTo(first));
+            Assert.That(f.AgentId(1), Is.EqualTo(parent));
+            Assert.That(f.AgentId(2), Is.EqualTo(blocked), "Swap-back moved the parent that was blocked at cap.");
+            Assert.That(f.State.VisualGrowth[2].divisionElapsedSeconds, Is.EqualTo(1.25f));
+            Assert.That(f.State.OrganicCStore[2], Is.EqualTo(.02f));
+            Assert.That(f.State.OrganicCStore[0], Is.EqualTo(.02f));
+            Assert.That(f.State.Count, Is.EqualTo(trialSeconds == 0f ? 3 : 4));
+            if (trialSeconds != 0f)
+            {
+                Assert.That(f.State.OrganicCStore[1], Is.EqualTo(.01f));
+                Assert.That(f.State.OrganicCStore[3], Is.EqualTo(.01f));
+                Assert.That(f.State.Age[3], Is.Zero);
+            }
+        }
+
+        Assert.That(parallel.ParallelLifecycleCapacity, Is.GreaterThanOrEqualTo(4));
+        if (trialSeconds == 0f)
+            Assert.That(parallel.ParallelCarbonCapacity, Is.Zero);
+        else
+            Assert.That(parallel.ParallelCarbonCapacity, Is.GreaterThanOrEqualTo(4));
+        var expectedReproduction = new System.Random(123456);
+        if (trialSeconds != 0f)
+        {
+            expectedReproduction.NextDouble(); // Only B gets a trial.
+            expectedReproduction.NextDouble(); // Daughter movement seed.
+        }
+        var scalarNext = scalar.NextLifecycleRandomValues();
+        Assert.That(scalarNext.Reproduction, Is.EqualTo(expectedReproduction.Next()));
+        Assert.That(parallel.NextLifecycleRandomValues(), Is.EqualTo(scalarNext));
+        Assert.That(parallel.LifecycleMaintenancePaid, Is.EqualTo(scalar.LifecycleMaintenancePaid));
+        Assert.That(parallel.Inventory(GeodesicOceanResource.OrganicC, 1),
+            Is.EqualTo(scalar.Inventory(GeodesicOceanResource.OrganicC, 1)));
+        for (int i = 0; i < scalar.State.Count; i++)
+        {
+            Assert.That(parallel.State.Energy[i], Is.EqualTo(scalar.State.Energy[i]));
+            Assert.That(parallel.State.Age[i], Is.EqualTo(scalar.State.Age[i]));
+            Assert.That(parallel.State.Metabolism[i], Is.EqualTo(scalar.State.Metabolism[i]));
+            Assert.That(parallel.State.OptimalTempMin[i], Is.EqualTo(scalar.State.OptimalTempMin[i]));
+            Assert.That(parallel.State.OptimalTempMax[i], Is.EqualTo(scalar.State.OptimalTempMax[i]));
+            Assert.That(parallel.State.Color[i], Is.EqualTo(scalar.State.Color[i]));
+            Assert.That(parallel.AgentAt(i).color, Is.EqualTo(scalar.AgentAt(i).color));
         }
     }
 
@@ -827,10 +913,12 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
 
     [TestCase(false)]
     [TestCase(true)]
+    [Category("P15Lifecycle")]
     public void ThermalSettingsReplacedByAReentrantCallbackUseOuterDuration(bool optimized)
     {
         using var f = new Fixture(1d, 1d);
         f.EnableThermalExecution(optimized);
+        if (optimized) f.EnableParallelThermalExecution();
         f.AddAgent();
         f.AddAgent();
         f.State.Energy[0] = f.State.Energy[1] = 1f;
@@ -843,6 +931,7 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
             return Color.white;
         });
         f.Lifecycle(0f, .5f, .25f);
+        Assert.That(f.ParallelLifecycleCapacity, Is.Zero);
         Assert.That(f.State.ColdTemperatureExposureSeconds[0], Is.EqualTo(.75f));
         Assert.That(f.State.HeatTemperatureExposureSeconds[0], Is.EqualTo(.75f));
     }
@@ -1257,9 +1346,35 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         public void React(bool observe = true) =>
             GeodesicReactionTestPipeline.React(runtime, State, 10f, observe);
 
-        public void Lifecycle(float rate, float split, float dt = 1f, float maintenance = 0f) =>
-            Invoke(runtime, "RunLifecycle", dt, agents, State, maintenance, rate, true, .2f, .5f, 2f, split, 10,
-                null, false, false, null);
+        private Action<MetabolismType, DeathCause> lifecycleDeathRecorder;
+
+        public void UseStableLifecycleCallbacks()
+        {
+            var settings = new GeodesicBiologyRuntime.LifecycleColorSettings(true, .5f, Color.blue, Color.cyan);
+            Func<float, float, float, MetabolismType, Color> color = (age, remaining, energy, metabolism) =>
+                ReplicatorManager.CalculateAgentColor(age, remaining, energy, metabolism, settings);
+            lifecycleDeathRecorder = (_, cause) => Deaths.Add(cause);
+            runtime.SetMetabolicColorResolver(color);
+            runtime.ConfigureLifecycleCallbacks(lifecycleDeathRecorder, color, settings);
+        }
+
+        public void SetLifecycleSettings(GeodesicBiologyTemperatureSettings settings) =>
+            Set(runtime, "temperatureSettings", settings);
+
+        private int NativeBufferLength(string name)
+        {
+            object buffer = Get(runtime, name);
+            return (int)buffer.GetType().GetProperty("Length").GetValue(buffer);
+        }
+
+        public int ParallelLifecycleCapacity => NativeBufferLength("lifecycleThermalResults");
+        public int ParallelCarbonCapacity => NativeBufferLength("lifecycleCarbonInputs");
+        public double LifecycleMaintenancePaid => (double)Get(runtime, "maintenancePaid");
+
+        public void Lifecycle(float rate, float split, float dt = 1f, float maintenance = 0f,
+            int cap = 10, float? trialSeconds = null, bool recordDeaths = false) =>
+            Invoke(runtime, "RunLifecycle", dt, agents, State, maintenance, rate, true, .2f, .5f, 2f, split, cap,
+                recordDeaths ? lifecycleDeathRecorder : null, false, false, trialSeconds);
 
         public void Step(float dt, float rate, int cap, GeodesicBiologyTemperatureSettings settings, bool empty = false) =>
             runtime.Step(dt, empty ? new List<Replicator>() : agents, empty ? new ReplicatorPopulationState() : State,
