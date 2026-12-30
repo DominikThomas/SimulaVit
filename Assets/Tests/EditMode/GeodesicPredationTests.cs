@@ -282,6 +282,7 @@ public sealed class GeodesicPredationTests
 
         public void Dispose()
         {
+            State.Dispose();
             Runtime.ReleasePassiveMovementStorage();
             UnityEngine.Object.DestroyImmediate(root);
         }

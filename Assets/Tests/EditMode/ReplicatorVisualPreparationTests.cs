@@ -312,9 +312,10 @@ public sealed class ReplicatorVisualPreparationTests
         public (ReplicatorRenderSystem.RenderWork Reference, ReplicatorRenderSystem.RenderWork Optimized) Render(
             bool usePacked = true, bool matchPacked = true, bool geodesic = true)
         {
-            var expected = Reference.Render(agents, usePacked ? matchPacked ? States[0] : new ReplicatorPopulationState() : null,
+            using var emptyState = usePacked && !matchPacked ? new ReplicatorPopulationState() : null;
+            var expected = Reference.Render(agents, usePacked ? emptyState ?? States[0] : null,
                 mesh, material, planet.transform, Settings, geodesic);
-            var actual = Candidate.Render(agents, usePacked ? matchPacked ? States[1] : new ReplicatorPopulationState() : null,
+            var actual = Candidate.Render(agents, usePacked ? emptyState ?? States[1] : null,
                 mesh, material, planet.transform, Settings, geodesic);
             Assert.That(Candidate.Trace, Is.EqualTo(Reference.Trace));
             Assert.That(Candidate.BatchSizes, Is.EqualTo(Reference.BatchSizes));
@@ -327,6 +328,7 @@ public sealed class ReplicatorVisualPreparationTests
 
         public void Dispose()
         {
+            foreach (var state in States) state.Dispose();
             Object.DestroyImmediate(material);
             Object.DestroyImmediate(mesh);
             Object.DestroyImmediate(planet);

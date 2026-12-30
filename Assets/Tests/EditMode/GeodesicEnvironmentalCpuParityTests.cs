@@ -442,7 +442,7 @@ public sealed class GeodesicEnvironmentalCpuParityTests
                 File.WriteAllText(Path.Combine(Output,label+"."+Phase+".sha256"),BitConverter.ToString(System.Security.Cryptography.SHA256.Create().ComputeHash(data)).Replace("-",""));
             }
         }
-        public void Dispose(){Biology.Clear();UnityEngine.Object.DestroyImmediate(root);}
+        public void Dispose(){Biology.Clear(); State.Dispose();UnityEngine.Object.DestroyImmediate(root);}
     }
 
     private static void Write(BinaryWriter writer,string label,object value){writer.Write(label);WriteValue(writer,value);}

@@ -315,7 +315,7 @@ public class ReplicatorMetabolismSystem
                 bool lackStoredC = !hasStore && desiredResp > 0f;
                 bool lackO2 = hasStore && desiredResp > 0f && o2Available <= Mathf.Epsilon;
 
-                float gained = AerobicRespireFromStore(populationState, i, ref populationState.OrganicCStore[i], ref populationState.Energy[i], cellIndex, desiredResp, o2PerC, energyPerC, planetResourceMap);
+                float gained = AerobicRespireFromStore(populationState, i, ref populationState.OrganicCStore[i], cellIndex, desiredResp, o2PerC, energyPerC, planetResourceMap);
                 if (gained > 0f)
                 {
                     populationState.Energy[i] -= gained * (1f - performance);
@@ -650,7 +650,7 @@ public class ReplicatorMetabolismSystem
             lackStoredC = !hasStore && desiredResp > 0f;
             lackO2 = hasStore && desiredResp > 0f && o2Available <= Mathf.Epsilon;
 
-            float gained = AerobicRespireFromStore(populationState, index, ref populationState.OrganicCStore[index], ref populationState.Energy[index], cellIndex, desiredResp, o2PerC, energyPerC, planetResourceMap);
+            float gained = AerobicRespireFromStore(populationState, index, ref populationState.OrganicCStore[index], cellIndex, desiredResp, o2PerC, energyPerC, planetResourceMap);
             if (gained > 0f)
             {
                 populationState.Energy[index] -= gained * (1f - performance);
@@ -1068,7 +1068,7 @@ public class ReplicatorMetabolismSystem
         lackStoredC = !hasStore && desiredResp > 0f;
         lackO2 = hasStore && desiredResp > 0f && o2Available <= Mathf.Epsilon;
 
-        float gained = AerobicRespireFromStore(populationState, index, ref populationState.OrganicCStore[index], ref populationState.Energy[index], cellIndex, desiredResp, o2PerC, energyPerC, planetResourceMap);
+        float gained = AerobicRespireFromStore(populationState, index, ref populationState.OrganicCStore[index], cellIndex, desiredResp, o2PerC, energyPerC, planetResourceMap);
         if (gained > 0f)
         {
             populationState.Energy[index] -= gained * (1f - performance);
@@ -1668,7 +1668,6 @@ public class ReplicatorMetabolismSystem
         ReplicatorPopulationState populationState,
         int index,
         ref float organicCStore,
-        ref float energy,
         int cellIndex,
         float cMaxThisTick,
         float o2PerC,
@@ -1694,7 +1693,7 @@ public class ReplicatorMetabolismSystem
 
         organicCStore = Mathf.Max(0f, organicCStore - cUsed);
         float gainedEnergy = cUsed * energyPerC;
-        energy += gainedEnergy;
+        populationState.Energy[index] += gainedEnergy;
 
         return gainedEnergy;
     }

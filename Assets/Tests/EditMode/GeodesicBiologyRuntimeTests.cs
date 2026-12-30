@@ -6,6 +6,38 @@ using Math = System.Math;
 
 public sealed class GeodesicBiologyRuntimeTests
 {
+    [Test]
+    public void NativeEnergyFollowsSlotsThroughGrowthSwapBackResetAndDisposal()
+    {
+        using var state = new ReplicatorPopulationState();
+        var agent = new Replicator(Vector3.up, Quaternion.identity, 100f, Color.white,
+            default, .5f, MetabolismType.Hydrogenotrophy);
+        for (int i = 0; i < 9; i++)
+        {
+            agent.energy = i + .5f;
+            state.AddAgentFromReplicatorData(agent);
+        }
+
+        var readOnlyEnergy = state.ReadOnlyEnergy;
+        for (int i = 0; i < state.Count; i++)
+            Assert.That(readOnlyEnergy[i], Is.EqualTo(i + .5f));
+        state.Energy[8] = 17f;
+        Assert.That(readOnlyEnergy[8], Is.EqualTo(17f));
+        state.RemoveAgentAtSwapBack(2);
+        Assert.That(state.Count, Is.EqualTo(8));
+        Assert.That(state.Energy[2], Is.EqualTo(17f));
+        Assert.That(state.Energy[8], Is.Zero);
+
+        state.Reset();
+        Assert.That(state.Count, Is.Zero);
+        agent.energy = .25f;
+        state.AddAgentFromReplicatorData(agent);
+        Assert.That(state.ReadOnlyEnergy[0], Is.EqualTo(.25f));
+        state.Dispose();
+        Assert.That(state.Count, Is.Zero);
+        Assert.Throws<System.ObjectDisposedException>(() => state.AddAgentFromReplicatorData(agent));
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public void FounderWithDirectionButMissingTangentMovesOnFirstKinematicTick(bool delayed)
@@ -13,7 +45,7 @@ public sealed class GeodesicBiologyRuntimeTests
         Vector3 direction = new Vector3(0.31f, 0.87f, -0.38f).normalized;
         var agent = new Replicator(direction * 7.78f, Quaternion.identity, 100f, Color.white,
             default, 0.37f, MetabolismType.Hydrogenotrophy, LocomotionType.PassiveDrift);
-        var state = new ReplicatorPopulationState();
+        using var state = new ReplicatorPopulationState();
         state.AddAgentFromReplicatorData(agent);
         state.GeodesicCellIndex[0] = 12;
         state.CurrentOceanLayerIndex[0] = 4;
@@ -44,7 +76,7 @@ public sealed class GeodesicBiologyRuntimeTests
     {
         var agent = new Replicator(Vector3.up * 7.78f, Quaternion.identity, 100f, Color.white,
             default, 0.37f, MetabolismType.Hydrogenotrophy);
-        var state = new ReplicatorPopulationState();
+        using var state = new ReplicatorPopulationState();
         state.AddAgentFromReplicatorData(agent);
         state.PassiveDriftDirection[0] = Vector3.up;
         state.PassiveDriftTangent[0] = Vector3.right;
@@ -63,7 +95,7 @@ public sealed class GeodesicBiologyRuntimeTests
         Vector3 local = new Vector3(1f, 2f, 3f).normalized * 7.78f;
         var agent = new Replicator(transform.MultiplyPoint3x4(local), Quaternion.identity,
             100f, Color.white, default, 0.9f, MetabolismType.Hydrogenotrophy);
-        var state = new ReplicatorPopulationState();
+        using var state = new ReplicatorPopulationState();
         state.AddAgentFromReplicatorData(agent);
         EnsureKinematicsForTest(state, transform.inverse);
         Assert.That((state.PassiveDriftDirection[0] - local.normalized).magnitude, Is.LessThan(1e-5f));
@@ -119,14 +151,14 @@ public sealed class GeodesicBiologyRuntimeTests
             MetabolismType.Hydrogenotrophy, LocomotionType.PassiveDrift);
         GeodesicBiologyRuntime.InitializeFounderBiologicalState(agent, 2, 1,
             new Vector2(293.15f, 343.15f), 20f, 0.3f, 0f, 0.2f);
-        var state = new ReplicatorPopulationState();
+        using var state = new ReplicatorPopulationState();
         state.AddAgentFromReplicatorData(agent);
         GeodesicBiologyRuntime.InitializePassiveSchedulesAtSpawn(state, 0, 300f);
         Assert.That(state.Age[0], Is.Zero);
         Assert.That(state.NextPassiveWanderUpdateTime[0], Is.GreaterThan(300f));
         Assert.That(state.NextPassiveVerticalDriftTime[0], Is.GreaterThan(300f));
 
-        var secondState = new ReplicatorPopulationState();
+        using var secondState = new ReplicatorPopulationState();
         secondState.AddAgentFromReplicatorData(agent);
         GeodesicBiologyRuntime.InitializePassiveSchedulesAtSpawn(secondState, 0, 300f);
         Assert.That(secondState.NextPassiveWanderUpdateTime[0], Is.EqualTo(state.NextPassiveWanderUpdateTime[0]));
@@ -650,7 +682,7 @@ public sealed class GeodesicBiologyRuntimeTests
             new Replicator(Vector3.up, Quaternion.identity, 10f, Color.white, default, 0.1f, MetabolismType.Hydrogenotrophy),
             new Replicator(Vector3.down, Quaternion.identity, 10f, Color.white, default, 0.2f, MetabolismType.Hydrogenotrophy)
         };
-        var state = new ReplicatorPopulationState();
+        using var state = new ReplicatorPopulationState();
         state.AddAgentFromReplicatorData(agents[0]); state.AddAgentFromReplicatorData(agents[1]);
         state.PassiveMovementSequence[1] = 91u;
         state.PassiveDriftDirection[1] = Vector3.forward;
@@ -678,7 +710,7 @@ public sealed class GeodesicBiologyRuntimeTests
     [Test]
     public void PackedSpawnAndCapacityGrowthPreserveGeodesicAuthority()
     {
-        var state = new ReplicatorPopulationState();
+        using var state = new ReplicatorPopulationState();
         for (int i = 0; i < 9; i++)
         {
             var agent = new Replicator(Vector3.up * (i + 1), Quaternion.identity, 20f + i, Color.white,
@@ -704,7 +736,7 @@ public sealed class GeodesicBiologyRuntimeTests
     [Test]
     public void SwapBackCopiesPackedHabitatLifecycleAndMovementFieldsTogether()
     {
-        var state = new ReplicatorPopulationState();
+        using var state = new ReplicatorPopulationState();
         var agents = new List<Replicator>();
         for (int i = 0; i < 3; i++)
         {
@@ -736,7 +768,7 @@ public sealed class GeodesicBiologyRuntimeTests
     [Test]
     public void ResetRetainsCapacityAndVisualBridgeCannotChangeHabitatAuthority()
     {
-        var state = new ReplicatorPopulationState();
+        using var state = new ReplicatorPopulationState();
         var source = new Replicator(Vector3.up, Quaternion.identity, 10f, Color.white, default, 0.1f,
             MetabolismType.Hydrogenotrophy, LocomotionType.PassiveDrift);
         source.geodesicCellIndex = 42;
@@ -761,7 +793,7 @@ public sealed class GeodesicBiologyRuntimeTests
     [Test]
     public void NewChildPopulationEntryInitializesIndependentWanderState()
     {
-        var state = new ReplicatorPopulationState();
+        using var state = new ReplicatorPopulationState();
         var parent = new Replicator(Vector3.up, Quaternion.identity, 10f, Color.white, default, 0.1f,
             MetabolismType.Hydrogenotrophy, LocomotionType.PassiveDrift);
         var child = new Replicator(Vector3.up, Quaternion.identity, 10f, Color.white, default, 0.9f,
@@ -863,7 +895,7 @@ public sealed class GeodesicBiologyRuntimeTests
         Assert.That(GeodesicBiologyRuntime.ClassifyLifecycleDeath(0f, 2f, 10f), Is.EqualTo(DeathCause.EnergyDepletion));
         Assert.That(GeodesicBiologyRuntime.ClassifyLifecycleDeath(1f, 11f, 10f), Is.EqualTo(DeathCause.OldAge));
         var agents = new List<Replicator> { new Replicator(Vector3.up, Quaternion.identity, 10f, Color.white, default, 0f, MetabolismType.SulfurChemosynthesis) };
-        var state = new ReplicatorPopulationState(); state.AddAgentFromReplicatorData(agents[0]);
+        using var state = new ReplicatorPopulationState(); state.AddAgentFromReplicatorData(agents[0]);
         GeodesicBiologyRuntime.RemoveAgentAtSwapBack(0, agents, state);
         Assert.That(agents, Is.Empty); Assert.That(state.Count, Is.Zero);
     }
@@ -916,7 +948,8 @@ public sealed class GeodesicBiologyRuntimeTests
     public void ZeroPopulationPerformsNoHabitatOrAgentEvaluationWork()
     {
         var runtime = new GeodesicBiologyRuntime();
-        runtime.Step(0.1f, new List<Replicator>(), new ReplicatorPopulationState(), 0.01f,
+        using var state = new ReplicatorPopulationState();
+        runtime.Step(0.1f, new List<Replicator>(), state, 0.01f,
             0.01f, 0.02f, 8f, 0.8f, true, 0.02f, 0.12f, 0.25f,
             0.02f, 0.001f, 0.3f, 0.01f, 0.02f, 0.03f, 0.01f, 0.01f, 0.04f,
             0.02f, 2f, 10f, 0.1f, true, 0.2f, 0.5f, 2f, 0.5f, 50000, null);

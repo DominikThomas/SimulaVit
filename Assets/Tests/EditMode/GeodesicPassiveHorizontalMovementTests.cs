@@ -360,6 +360,7 @@ public sealed class GeodesicPassiveHorizontalMovementTests
 
         public void Dispose()
         {
+            State.Dispose();
             Simulation.Clear();
             UnityEngine.Object.DestroyImmediate(root);
         }

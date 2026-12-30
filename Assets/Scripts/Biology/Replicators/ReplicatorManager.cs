@@ -2746,6 +2746,7 @@ public class ReplicatorManager : MonoBehaviour
     {
         simulationPipeline?.ReleaseGeodesicEnvironment();
         geodesicBiology?.ReleasePassiveMovementStorage();
+        populationState.Dispose();
         movementSystem.Dispose();
     }
 

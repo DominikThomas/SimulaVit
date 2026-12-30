@@ -234,6 +234,29 @@ public sealed class GeodesicSulfurRuntimeTests
         }
     }
 
+    [Test]
+    public void ParallelPhotosyntheticDemandReadsNegativeEnergyFromPopulation()
+    {
+        if (!GeodesicBiologyRuntime.ReactionDemandBurstAvailable)
+            Assert.Ignore("Burst is required for the native energy comparison.");
+
+        using var fixture = new Fixture(co2: .003d);
+        fixture.runtime.ReactionDemandParallelMinimumCount = 1;
+        fixture.SetPhotosyntheticLight(true);
+        fixture.AddAgent(metabolism: MetabolismType.Photosynthesis);
+        fixture.AddAgent(metabolism: MetabolismType.Photosynthesis);
+        fixture.State.Energy[0] = -1f;
+        fixture.State.Energy[1] = 1f;
+        fixture.Step(photoCo2: .02f, photoEnergy: 8f);
+
+        Assert.That(UsedParallelDemand(fixture, 0), Is.True);
+        Assert.That(UsedParallelDemand(fixture, 1), Is.True);
+        Assert.That(ReadRequestDouble(fixture, 0, "Desired"), Is.Zero);
+        Assert.That(ReadRequestDouble(fixture, 1, "Actual"), Is.Positive);
+        Assert.That(fixture.State.Count, Is.EqualTo(1));
+        Assert.That(fixture.State.Energy[0], Is.GreaterThan(1f), "Swap-back keeps the committed survivor energy");
+    }
+
     private static bool UsedParallelDemand(Fixture fixture, int index)
     {
         object results = Get(fixture.runtime, "reactionDemandResults");
@@ -563,6 +586,7 @@ public sealed class GeodesicSulfurRuntimeTests
 
         public void Dispose()
         {
+            State.Dispose();
             runtime.Clear();
             UnityEngine.Object.DestroyImmediate(root);
         }

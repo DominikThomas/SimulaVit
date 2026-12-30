@@ -1357,8 +1357,10 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
                 recordDeaths ? (Action<MetabolismType, DeathCause>)((_, cause) => Deaths.Add(cause)) : null,
                 false, false, trialSeconds);
 
-        public void Step(float dt, float rate, int cap, GeodesicBiologyTemperatureSettings settings, bool empty = false) =>
-            runtime.Step(dt, empty ? new List<Replicator>() : agents, empty ? new ReplicatorPopulationState() : State,
+        public void Step(float dt, float rate, int cap, GeodesicBiologyTemperatureSettings settings, bool empty = false)
+        {
+            using var emptyState = empty ? new ReplicatorPopulationState() : null;
+            runtime.Step(dt, empty ? new List<Replicator>() : agents, emptyState ?? State,
                 maintenance: .01f, hydrogenCo2: .002f, hydrogenH2: .002f, hydrogenEnergy: .5f, hydrogenStoreFraction: 1f,
                 hydrogenO2InhibitionEnabled: false, o2ComfortMax: 0f, o2StressMax: 0f, hydrogenMinimumO2Efficiency: 0f,
                 sulfurCo2: 0f, sulfurH2s: 0f, sulfurEnergy: 0f, methaneCo2: 0f, methaneH2: 0f, methaneEnergy: 0f,
@@ -1366,6 +1368,7 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
                 maxStore: 10f, reproductionRate: rate, carbonDivision: true, divisionCost: .2f, replicationCost: .5f,
                 divisionMultiple: 2f, childSplit: .5f, maxPopulation: cap,
                 registerDeathCause: (_, cause) => Deaths.Add(cause), configuredTemperatureSettings: settings);
+        }
 
         public void AssertCleanAccounting()
         {
@@ -1383,6 +1386,7 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         public void Dispose()
         {
             runtime.Clear();
+            State.Dispose();
             UnityEngine.Object.DestroyImmediate(root);
         }
     }

@@ -709,14 +709,14 @@ public sealed partial class GeodesicBiologyRuntime
             Node = node, Cell = cell, Layer = layer, Metabolism = metabolism,
             Min = state.OptimalTempMin[i], Max = state.OptimalTempMax[i], Margin = state.LethalTempMargin[i],
             Store = metabolism == MetabolismType.Fermentation ? 0f : state.OrganicCStore[i],
-            Energy = RequestUsesEnergy(metabolism) ? state.Energy[i] : 0f,
             OxygenEfficiency = efficiency
         };
         var habitat = new ReactionDemandHabitat
         {
             Oxygen = oxygen, OrganicCarbon = organicCarbonByNode[node], PhotosyntheticCo2Need = photoNeed
         };
-        request = BuildDissolvedRequest(input, temperature, habitat, settings);
+        request = BuildDissolvedRequest(input, temperature, habitat, settings,
+            RequestUsesEnergy(metabolism) ? state.Energy[i] : 0f);
         PublishDissolvedRequest(i, state, request, efficiency);
     }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Collections;
 using UnityEngine;
 using Unity.Profiling;
 
@@ -8,7 +9,7 @@ using Unity.Profiling;
 /// Replicator objects are companion/reference objects, not hot-path authorities.
 /// Do not reintroduce broad SyncFromAgents/SyncToAgents in hot paths.
 /// </summary>
-public class ReplicatorPopulationState
+public class ReplicatorPopulationState : IDisposable
 {
     private static readonly ProfilerMarker CapacityGrowth = new ProfilerMarker("ReplicatorPopulationState.CapacityGrowth");
     private static readonly ProfilerMarker SwapBackRemoval = new ProfilerMarker("ReplicatorPopulationState.SwapBackRemoval");
@@ -27,7 +28,11 @@ public class ReplicatorPopulationState
     public Vector3[] MoveDirection = new Vector3[0];
     public Vector3[] DesiredMoveDirection = new Vector3[0];
     public Vector3[] Velocity = new Vector3[0];
-    public float[] Energy = new float[0];
+    private NativeArray<float> energy;
+    private bool disposed;
+    // Views are valid until capacity growth or disposal. Jobs complete before either can occur.
+    public Span<float> Energy => energy.AsSpan();
+    internal NativeArray<float>.ReadOnly ReadOnlyEnergy => energy.AsReadOnly();
     public float[] Age = new float[0];
     public float[] OrganicCStore = new float[0];
     public float[] SpeedFactor = new float[0];
@@ -150,6 +155,15 @@ public class ReplicatorPopulationState
         AdvanceStructuralVersion();
         Count = 0;
         PrecisePassiveWanderDeadline = PrecisePassiveVerticalDeadline = null;
+    }
+
+    public void Dispose()
+    {
+        if (disposed) return;
+        Reset();
+        if (energy.IsCreated) energy.Dispose();
+        energy = default;
+        disposed = true;
     }
 
     public void CopyToRenderState(int index, Replicator agent)
@@ -460,6 +474,7 @@ public class ReplicatorPopulationState
 
     void EnsureCapacity(int required)
     {
+        if (disposed) throw new ObjectDisposedException(nameof(ReplicatorPopulationState));
         if (Position.Length >= required)
         {
             return;
@@ -469,13 +484,19 @@ public class ReplicatorPopulationState
         {
         AdvanceStructuralVersion();
         int newCapacity = Mathf.NextPowerOfTwo(Mathf.Max(4, required));
+        var newEnergy = new NativeArray<float>(newCapacity, Allocator.Persistent);
+        if (energy.IsCreated)
+        {
+            NativeArray<float>.Copy(energy, newEnergy, Count);
+            energy.Dispose();
+        }
+        energy = newEnergy;
         Array.Resize(ref Position, newCapacity);
         Array.Resize(ref Rotation, newCapacity);
         Array.Resize(ref CurrentDirection, newCapacity);
         Array.Resize(ref MoveDirection, newCapacity);
         Array.Resize(ref DesiredMoveDirection, newCapacity);
         Array.Resize(ref Velocity, newCapacity);
-        Array.Resize(ref Energy, newCapacity);
         Array.Resize(ref Age, newCapacity);
         Array.Resize(ref OrganicCStore, newCapacity);
         Array.Resize(ref SpeedFactor, newCapacity);

@@ -485,6 +485,7 @@ public sealed partial class GeodesicPassiveBurstParityTests
 
         public void Dispose()
         {
+            State.Dispose();
             Runtime.Clear();
             UnityEngine.Object.DestroyImmediate(root);
         }

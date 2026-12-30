@@ -36,7 +36,7 @@ public sealed partial class GeodesicBiologyRuntime
         internal bool Active, UseBackgroundTemperature;
         internal int Node, Cell, Layer;
         internal MetabolismType Metabolism;
-        internal float Temperature, Min, Max, Margin, OxygenEfficiency, Store, Energy;
+        internal float Temperature, Min, Max, Margin, OxygenEfficiency, Store;
     }
 
     private struct ReactionDemandResult
@@ -78,6 +78,7 @@ public sealed partial class GeodesicBiologyRuntime
     {
         [ReadOnly] internal NativeArray<ReactionDemandInput> Inputs;
         [ReadOnly] internal NativeArray<ReactionDemandHabitat> Habitats;
+        [ReadOnly] internal NativeArray<float>.ReadOnly Energy;
         [WriteOnly] internal NativeArray<ReactionDemandResult> Results;
         internal ReactionDemandSettings Settings;
 
@@ -102,7 +103,8 @@ public sealed partial class GeodesicBiologyRuntime
             {
                 Prepared = true,
                 OxygenEfficiency = input.OxygenEfficiency,
-                Request = BuildDissolvedRequest(input, temperature, habitat, Settings)
+                Request = BuildDissolvedRequest(input, temperature, habitat, Settings,
+                    RequestUsesEnergy(input.Metabolism) ? Energy[index] : 0f)
             };
         }
     }
@@ -203,8 +205,7 @@ public sealed partial class GeodesicBiologyRuntime
                     Max = state.OptimalTempMax[i],
                     Margin = state.LethalTempMargin[i],
                     OxygenEfficiency = oxygenEfficiency,
-                    Store = metabolism == MetabolismType.Fermentation ? 0f : state.OrganicCStore[i],
-                    Energy = RequestUsesEnergy(metabolism) ? state.Energy[i] : 0f
+                    Store = metabolism == MetabolismType.Fermentation ? 0f : state.OrganicCStore[i]
                 };
             }
         }
@@ -216,6 +217,7 @@ public sealed partial class GeodesicBiologyRuntime
             {
                 Inputs = reactionDemandInputs,
                 Habitats = reactionDemandHabitats,
+                Energy = state.ReadOnlyEnergy,
                 Results = reactionDemandResults,
                 Settings = settings
             }.Schedule(count, 64);
@@ -272,7 +274,7 @@ public sealed partial class GeodesicBiologyRuntime
     }
 
     private static Request BuildDissolvedRequest(in ReactionDemandInput input, float temperature,
-        in ReactionDemandHabitat habitat, in ReactionDemandSettings settings)
+        in ReactionDemandHabitat habitat, in ReactionDemandSettings settings, float energy)
     {
         float performance = CalculateTemperaturePerformance(temperature, input.Min, input.Max,
             input.Margin, settings.DormancyFloor);
@@ -316,13 +318,13 @@ public sealed partial class GeodesicBiologyRuntime
                 r.A = r.B = GeodesicOceanResource.CO2;
                 r.Product = GeodesicOceanResource.O2;
                 r.NeedA = habitat.PhotosyntheticCo2Need;
-                r.Desired = LimitPhotosyntheticExtent(r.Desired, r.NeedA, input.Store, settings.MaximumStore, input.Energy);
+                r.Desired = LimitPhotosyntheticExtent(r.Desired, r.NeedA, input.Store, settings.MaximumStore, energy);
                 break;
             case MetabolismType.Saprotrophy:
                 r.A = GeodesicOceanResource.OrganicC;
                 r.B = GeodesicOceanResource.O2;
                 r.Product = GeodesicOceanResource.CO2;
-                BuildSaprotrophyDemand(ref r, input.Store, settings.MaximumStore, input.Energy, habitat.Oxygen,
+                BuildSaprotrophyDemand(ref r, input.Store, settings.MaximumStore, energy, habitat.Oxygen,
                     habitat.OrganicCarbon, settings.HasSaprotrophyRecipe, settings.SaprotrophyOxidized,
                     settings.SaprotrophyAssimilation, settings.SaprotrophyOxygenYield);
                 break;
@@ -330,14 +332,14 @@ public sealed partial class GeodesicBiologyRuntime
                 r.A = GeodesicOceanResource.CO2;
                 r.B = GeodesicOceanResource.H2;
                 r.Product = GeodesicOceanResource.CH4;
-                BuildMethanogenesisDemand(ref r, input.Store, settings.MaximumStore, input.Energy,
+                BuildMethanogenesisDemand(ref r, input.Store, settings.MaximumStore, energy,
                     input.OxygenEfficiency, settings.Methane, settings.MethaneAssimilation);
                 break;
             case MetabolismType.Methanotrophy:
                 r.A = GeodesicOceanResource.CH4;
                 r.B = GeodesicOceanResource.O2;
                 r.Product = GeodesicOceanResource.CO2;
-                BuildMethanotrophyDemand(ref r, input.Store, settings.MaximumStore, input.Energy,
+                BuildMethanotrophyDemand(ref r, input.Store, settings.MaximumStore, energy,
                     settings.MethanotrophyOxidized, settings.MethanotrophyAssimilation);
                 break;
         }

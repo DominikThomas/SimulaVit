@@ -406,6 +406,7 @@ public sealed class GeodesicLocomotionEcologyExperiments
         { if (!methods.TryGetValue(name, out MethodInfo method)) methods.Add(name, method = typeof(GeodesicBiologyRuntime).GetMethod(name, Private)); return method.Invoke(runtime, values); }
         public void Dispose()
         {
+            state.Dispose();
             runtime.ReleasePassiveMovementStorage();
             UnityEngine.Object.DestroyImmediate(root);
         }
