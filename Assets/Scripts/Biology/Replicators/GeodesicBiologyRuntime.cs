@@ -1739,7 +1739,15 @@ public sealed partial class GeodesicBiologyRuntime
         generationStamps[node] = generationValue;
         return true;
     }
-    private void BeginSparseStep(){touchedCount=0;if(++generation==int.MaxValue){Array.Clear(stamps,0,stamps.Length);Array.Clear(lightStamps,0,lightStamps.Length);generation=1;}}
+    private void BeginSparseStep()
+    {
+        touchedCount = 0;
+        if (++generation != int.MaxValue) return;
+        Array.Clear(stamps, 0, stamps.Length);
+        Array.Clear(lightStamps, 0, lightStamps.Length);
+        DisposeNative(ref reactionDemandHabitats);
+        generation = 1;
+    }
     private void EnsureRequestCapacity(int count){if(requests.Length<count)Array.Resize(ref requests,Mathf.NextPowerOfTwo(count));}
     private void RefreshTemperatureCache()
     {

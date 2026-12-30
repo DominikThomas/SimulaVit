@@ -18,13 +18,22 @@ public sealed partial class GeodesicBiologyRuntime
     internal int ReactionDemandParallelMinimumCount { get; set; } = 1024;
     private NativeArray<ReactionDemandInput> reactionDemandInputs;
     private NativeArray<ReactionDemandResult> reactionDemandResults;
+    private NativeArray<ReactionDemandHabitat> reactionDemandHabitats;
+
+    private struct ReactionDemandHabitat
+    {
+        internal int Generation;
+        internal bool HasVentCandidates, HasPhotosyntheticRecipe;
+        internal float BackgroundTemperature;
+        internal double PhotosyntheticCo2Need;
+    }
 
     private struct ReactionDemandInput
     {
-        internal bool Active;
+        internal bool Active, UseBackgroundTemperature;
+        internal int Node;
         internal MetabolismType Metabolism;
         internal float Temperature, Min, Max, Margin, OxygenEfficiency, Store, Energy;
-        internal double PhotosyntheticCo2Need;
     }
 
     private struct ReactionDemandResult
@@ -38,6 +47,7 @@ public sealed partial class GeodesicBiologyRuntime
     private struct ReactionDemandJob : IJobParallelFor
     {
         [ReadOnly] internal NativeArray<ReactionDemandInput> Inputs;
+        [ReadOnly] internal NativeArray<ReactionDemandHabitat> Habitats;
         [WriteOnly] internal NativeArray<ReactionDemandResult> Results;
         internal float Scale, Co2, H2, Activity, MaximumStore, DormancyFloor;
 
@@ -50,17 +60,19 @@ public sealed partial class GeodesicBiologyRuntime
                 return;
             }
 
-            float performance = CalculateTemperaturePerformance(input.Temperature, input.Min, input.Max,
+            var habitat = Habitats[input.Node];
+            float temperature = input.UseBackgroundTemperature ? habitat.BackgroundTemperature : input.Temperature;
+            float performance = CalculateTemperaturePerformance(temperature, input.Min, input.Max,
                 input.Margin, DormancyFloor);
             double desired = Math.Max(0, Scale * performance * input.OxygenEfficiency);
             Results[index] = new ReactionDemandResult
             {
                 Prepared = true,
-                Temperature = input.Temperature,
+                Temperature = temperature,
                 Performance = performance,
-                PhotosyntheticCo2Need = input.PhotosyntheticCo2Need,
+                PhotosyntheticCo2Need = habitat.PhotosyntheticCo2Need,
                 Desired = input.Metabolism == MetabolismType.Photosynthesis
-                    ? LimitPhotosyntheticExtent(desired, input.PhotosyntheticCo2Need, input.Store, MaximumStore, input.Energy)
+                    ? LimitPhotosyntheticExtent(desired, habitat.PhotosyntheticCo2Need, input.Store, MaximumStore, input.Energy)
                     : GeodesicHydrogenotrophyBalance.LimitExtent(desired * Activity, Co2, H2, input.Store, MaximumStore)
             };
         }
@@ -77,12 +89,19 @@ public sealed partial class GeodesicBiologyRuntime
         {
             if (reactionDemandInputs.Length < count)
             {
-                ReleaseReactionDemandStorage();
+                DisposeNative(ref reactionDemandInputs);
+                DisposeNative(ref reactionDemandResults);
                 int capacity = Mathf.NextPowerOfTwo(count);
                 reactionDemandInputs = new NativeArray<ReactionDemandInput>(capacity, Allocator.Persistent,
                     NativeArrayOptions.UninitializedMemory);
                 reactionDemandResults = new NativeArray<ReactionDemandResult>(capacity, Allocator.Persistent,
                     NativeArrayOptions.UninitializedMemory);
+            }
+
+            if (reactionDemandHabitats.Length != grid.NodeCapacity)
+            {
+                DisposeNative(ref reactionDemandHabitats);
+                reactionDemandHabitats = new NativeArray<ReactionDemandHabitat>(grid.NodeCapacity, Allocator.Persistent);
             }
 
             for (int i = 0; i < count; i++)
@@ -98,15 +117,33 @@ public sealed partial class GeodesicBiologyRuntime
 
                 anySupported = true;
                 int node = grid.GetNodeIndex(cell, layer);
-                // Sun sampling and the slot's light-scaled CO2 recipe use the existing managed cache.
-                double photoNeed = photosynthesis
-                    ? CalculatePhotosyntheticCo2Need(photoCo2, photoEnergy, GetCachedPhotosyntheticLight(node, cell, layer))
-                    : 0d;
+                var habitat = reactionDemandHabitats[node];
+                if (habitat.Generation != generation)
+                {
+                    // The preceding occupied-habitat pass has already populated the background.
+                    habitat = new ReactionDemandHabitat
+                    {
+                        Generation = generation,
+                        BackgroundTemperature = temperatureByNode[node],
+                        HasVentCandidates = experiencedTemperature != null
+                            && experiencedTemperature.HasLocalInfluenceCandidates(cell, layer)
+                    };
+                    reactionDemandHabitats[node] = habitat;
+                }
+                if (photosynthesis && !habitat.HasPhotosyntheticRecipe)
+                {
+                    habitat.PhotosyntheticCo2Need = CalculatePhotosyntheticCo2Need(photoCo2, photoEnergy,
+                        GetCachedPhotosyntheticLight(node, cell, layer));
+                    habitat.HasPhotosyntheticRecipe = true;
+                    reactionDemandHabitats[node] = habitat;
+                }
                 reactionDemandInputs[i] = new ReactionDemandInput
                 {
                     Active = true,
+                    Node = node,
                     Metabolism = metabolism,
-                    Temperature = GetBiologicalTemperature(i, state),
+                    UseBackgroundTemperature = !habitat.HasVentCandidates && GeodesicBiologyDiagnostics.FinitePosition(state.Position[i]),
+                    Temperature = habitat.HasVentCandidates ? GetBiologicalTemperature(i, state) : float.NaN,
                     Min = state.OptimalTempMin[i],
                     Max = state.OptimalTempMax[i],
                     Margin = state.LethalTempMargin[i],
@@ -116,8 +153,7 @@ public sealed partial class GeodesicBiologyRuntime
                             oxygenComfort, oxygenStress, oxygenFloor)
                         : 1f,
                     Store = state.OrganicCStore[i],
-                    Energy = photosynthesis ? state.Energy[i] : 0f,
-                    PhotosyntheticCo2Need = photoNeed
+                    Energy = photosynthesis ? state.Energy[i] : 0f
                 };
             }
         }
@@ -128,6 +164,7 @@ public sealed partial class GeodesicBiologyRuntime
             handle = new ReactionDemandJob
             {
                 Inputs = reactionDemandInputs,
+                Habitats = reactionDemandHabitats,
                 Results = reactionDemandResults,
                 Scale = dt / ReferenceTickSeconds,
                 Co2 = co2,
@@ -145,5 +182,6 @@ public sealed partial class GeodesicBiologyRuntime
     {
         DisposeNative(ref reactionDemandInputs);
         DisposeNative(ref reactionDemandResults);
+        DisposeNative(ref reactionDemandHabitats);
     }
 }

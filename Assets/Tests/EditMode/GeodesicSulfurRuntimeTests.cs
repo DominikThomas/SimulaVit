@@ -54,8 +54,8 @@ public sealed class GeodesicSulfurRuntimeTests
             Assert.Ignore("Burst is required for the parallel request comparison.");
 
         const double initialCo2 = .003d;
-        using var serial = new Fixture(co2: initialCo2);
-        using var parallel = new Fixture(co2: initialCo2);
+        using var serial = new Fixture(co2: initialCo2, layerCount: 2);
+        using var parallel = new Fixture(co2: initialCo2, layerCount: 2);
         serial.runtime.ReactionDemandParallelMinimumCount = int.MaxValue;
         parallel.runtime.ReactionDemandParallelMinimumCount = 1;
         foreach (var fixture in new[] { serial, parallel })
@@ -65,20 +65,33 @@ public sealed class GeodesicSulfurRuntimeTests
             fixture.AddAgent(.0095f, MetabolismType.Photosynthesis);
             fixture.State.Energy[0] = 1f;
             fixture.State.OptimalTempMax[0] = 345f;
-            if (illuminated) fixture.AddAgent(metabolism: MetabolismType.Hydrogenotrophy);
+            if (illuminated)
+            {
+                fixture.AddAgent(metabolism: MetabolismType.Hydrogenotrophy);
+                fixture.AddAgent(metabolism: MetabolismType.Photosynthesis);
+                fixture.State.Energy[2] = 1f;
+                fixture.State.CurrentOceanLayerIndex[2] = fixture.State.PreferredOceanLayerIndex[2] = 1;
+                int deepNode = fixture.grid.GetNodeIndex(0, 1);
+                ((float[])Get(fixture.runtime, "temperatureByNode"))[deepNode] = 340f;
+                fixture.Write(GeodesicOceanResource.CO2, initialCo2, layer: 1);
+            }
             fixture.Step(photoCo2: .02f, photoEnergy: 8f);
         }
 
         Assert.That(UsedParallelDemand(parallel, 0), Is.True, "photosynthetic slot must be evaluated by the job");
-        Assert.That(parallel.State.Count, Is.EqualTo(illuminated ? 2 : 1));
+        Assert.That(parallel.State.Count, Is.EqualTo(illuminated ? 3 : 1));
         AssertRequestParity(serial, parallel);
         foreach (var resource in new[] { GeodesicOceanResource.CO2, GeodesicOceanResource.H2, GeodesicOceanResource.O2 })
-            Assert.That(parallel.Inventory(resource), Is.EqualTo(serial.Inventory(resource)));
+            for (int layer = 0; layer < 2; layer++)
+                Assert.That(parallel.Inventory(resource, layer), Is.EqualTo(serial.Inventory(resource, layer)));
 
         if (illuminated)
         {
             Assert.That(UsedParallelDemand(parallel, 1), Is.True);
+            Assert.That(UsedParallelDemand(parallel, 2), Is.True);
             Assert.That(ReadRequestDouble(parallel, 0, "NeedA"), Is.Positive.And.LessThan(.02d));
+            Assert.That(ReadRequestDouble(parallel, 2, "NeedA"),
+                Is.Positive.And.LessThan(ReadRequestDouble(parallel, 0, "NeedA")));
             for (int i = 0; i < 2; i++)
             {
                 Assert.That(ReadRequestDouble(parallel, i, "CompetedActual"),
@@ -118,7 +131,7 @@ public sealed class GeodesicSulfurRuntimeTests
             object reference = serialRequests.GetValue(i);
             object actual = parallelRequests.GetValue(i);
             var type = reference.GetType();
-            foreach (string field in new[] { "NeedA", "Desired", "TemperaturePerformance", "CompetedActual", "Actual" })
+            foreach (string field in new[] { "NeedA", "Desired", "Temperature", "TemperaturePerformance", "CompetedActual", "Actual" })
                 Assert.That(type.GetField(field).GetValue(actual), Is.EqualTo(type.GetField(field).GetValue(reference)),
                     $"slot {i} {field}");
             Assert.That(parallel.State.Energy[i], Is.EqualTo(serial.State.Energy[i]));
@@ -362,7 +375,7 @@ public sealed class GeodesicSulfurRuntimeTests
             agents.Add(agent); State.AddAgentFromReplicatorData(agent);
         }
 
-        public double Inventory(GeodesicOceanResource resource) => resources.GetNodeInventory(0, 0, resource);
+        public double Inventory(GeodesicOceanResource resource, int layer = 0) => resources.GetNodeInventory(0, layer, resource);
         public double TotalCarbon
         {
             get

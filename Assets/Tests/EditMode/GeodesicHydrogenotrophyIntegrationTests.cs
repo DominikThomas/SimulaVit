@@ -352,6 +352,34 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
     }
 
     [Test]
+    public void ParallelRequestDemandPreservesDistinctVentTemperaturesWithinOneNode()
+    {
+        if (!GeodesicBiologyRuntime.ReactionDemandBurstAvailable)
+            Assert.Ignore("Burst is required for the parallel request comparison.");
+
+        using var serial = new Fixture(1d, 1d, withVents: true);
+        using var parallel = new Fixture(1d, 1d, withVents: true);
+        parallel.EnableParallelRequestDemand();
+        foreach (var fixture in new[] { serial, parallel })
+        {
+            fixture.AddVentAgent(fixture.VentPosition(0f));
+            fixture.AddVentAgent(fixture.VentPosition(.14f));
+            fixture.Step(.5f, 0f, 10, GeodesicBiologyTemperatureSettings.Default);
+            Assert.That(fixture.State.Count, Is.EqualTo(2));
+            Assert.That(fixture.State.GeodesicCellIndex[0], Is.EqualTo(fixture.State.GeodesicCellIndex[1]));
+            Assert.That(fixture.State.CurrentOceanLayerIndex[0], Is.EqualTo(fixture.State.CurrentOceanLayerIndex[1]));
+            Assert.That(fixture.RequestTemperature(0), Is.GreaterThan(fixture.RequestTemperature(1)));
+        }
+
+        for (int i = 0; i < 2; i++)
+        {
+            Assert.That(parallel.RequestTemperature(i), Is.EqualTo(serial.RequestTemperature(i)));
+            Assert.That(parallel.State.Energy[i], Is.EqualTo(serial.State.Energy[i]));
+            Assert.That(parallel.State.OrganicCStore[i], Is.EqualTo(serial.State.OrganicCStore[i]));
+        }
+    }
+
+    [Test]
     public void ManagedModesMatchOrderedLifecycleAcrossVariableSteps() => CompareOrderedLifecycleAcrossVariableSteps(null);
 
     [Test]
@@ -1115,6 +1143,14 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
             runtime.LifecycleParallelMinimumCount = 1;
         }
 
+        public void EnableParallelRequestDemand() => runtime.ReactionDemandParallelMinimumCount = 1;
+
+        public float RequestTemperature(int index)
+        {
+            object request = ((Array)Get(runtime, "requests")).GetValue(index);
+            return (float)request.GetType().GetField("Temperature").GetValue(request);
+        }
+
         public void SetStressMaintenanceMultiplier(float multiplier)
         {
             var settings = (GeodesicBiologyTemperatureSettings)Get(runtime, "temperatureSettings");
@@ -1250,7 +1286,7 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
 
         public void Dispose()
         {
-            runtime.ReleasePassiveMovementStorage();
+            runtime.Clear();
             UnityEngine.Object.DestroyImmediate(root);
         }
     }
