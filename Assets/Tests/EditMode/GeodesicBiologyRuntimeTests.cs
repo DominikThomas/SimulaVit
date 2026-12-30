@@ -7,7 +7,7 @@ using Math = System.Math;
 public sealed class GeodesicBiologyRuntimeTests
 {
     [Test]
-    public void NativeEnergyFollowsSlotsThroughGrowthSwapBackResetAndDisposal()
+    public void NativeFieldsFollowSlotsThroughGrowthSwapBackResetAndDisposal()
     {
         using var state = new ReplicatorPopulationState();
         var agent = new Replicator(Vector3.up, Quaternion.identity, 100f, Color.white,
@@ -15,24 +15,43 @@ public sealed class GeodesicBiologyRuntimeTests
         for (int i = 0; i < 9; i++)
         {
             agent.energy = i + .5f;
+            agent.coldTemperatureExposureSeconds = i + 1f;
+            agent.heatTemperatureExposureSeconds = i + 2f;
+            agent.canReplicate = i % 2 == 0;
             state.AddAgentFromReplicatorData(agent);
         }
 
         var readOnlyEnergy = state.ReadOnlyEnergy;
         for (int i = 0; i < state.Count; i++)
+        {
             Assert.That(readOnlyEnergy[i], Is.EqualTo(i + .5f));
+            Assert.That(state.ColdTemperatureExposureSeconds[i], Is.EqualTo(i + 1f));
+            Assert.That(state.HeatTemperatureExposureSeconds[i], Is.EqualTo(i + 2f));
+            Assert.That(state.CanReplicate[i], Is.EqualTo(i % 2 == 0));
+        }
         state.Energy[8] = 17f;
         Assert.That(readOnlyEnergy[8], Is.EqualTo(17f));
         state.RemoveAgentAtSwapBack(2);
         Assert.That(state.Count, Is.EqualTo(8));
         Assert.That(state.Energy[2], Is.EqualTo(17f));
         Assert.That(state.Energy[8], Is.Zero);
+        Assert.That(state.ColdTemperatureExposureSeconds[2], Is.EqualTo(9f));
+        Assert.That(state.HeatTemperatureExposureSeconds[2], Is.EqualTo(10f));
+        Assert.That(state.CanReplicate[2], Is.True);
+        Assert.That(state.ColdTemperatureExposureSeconds[8], Is.Zero);
+        Assert.That(state.HeatTemperatureExposureSeconds[8], Is.Zero);
 
         state.Reset();
         Assert.That(state.Count, Is.Zero);
         agent.energy = .25f;
+        agent.coldTemperatureExposureSeconds = .5f;
+        agent.heatTemperatureExposureSeconds = .75f;
+        agent.canReplicate = false;
         state.AddAgentFromReplicatorData(agent);
         Assert.That(state.ReadOnlyEnergy[0], Is.EqualTo(.25f));
+        Assert.That(state.ColdTemperatureExposureSeconds[0], Is.EqualTo(.5f));
+        Assert.That(state.HeatTemperatureExposureSeconds[0], Is.EqualTo(.75f));
+        Assert.That(state.CanReplicate[0], Is.False);
         state.Dispose();
         Assert.That(state.Count, Is.Zero);
         Assert.Throws<System.ObjectDisposedException>(() => state.AddAgentFromReplicatorData(agent));

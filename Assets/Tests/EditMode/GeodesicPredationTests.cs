@@ -6,18 +6,23 @@ using UnityEngine;
 
 public sealed class GeodesicPredationTests
 {
-    [TestCase(false)]
-    [TestCase(true)]
-    public void TwoPredatorsConsumeOnePreyOnceWithoutOrdinaryRecycling(bool optimized)
+    [TestCase(false, false)]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    public void TwoPredatorsConsumeOnePreyOnceWithoutOrdinaryRecycling(bool optimized, bool parallel)
     {
+        if (parallel && !GeodesicBiologyRuntime.LifecycleThermalBurstAvailable)
+            Assert.Ignore("Burst is required for direct thermal publication.");
         using var f = new Fixture();
         f.Runtime.SetLifecycleThermalExecutionMode(optimized
             ? LifecycleThermalExecutionMode.OptimizedManaged : LifecycleThermalExecutionMode.ReferenceManaged);
-        f.Runtime.DetailedPerformanceEnabled = true;
+        f.Runtime.DetailedPerformanceEnabled = !parallel;
+        if (parallel) f.EnableParallelThermalExecution();
         f.Add(MetabolismType.Predation, 0f);
         long prey = f.Add(MetabolismType.Hydrogenotrophy, 2f);
         long otherPredator = f.Add(MetabolismType.Predation, 0f);
         f.Step();
+        if (parallel) Assert.That(f.ParallelThermalCapacity, Is.GreaterThanOrEqualTo(3));
         Assert.That(f.Deaths, Is.EqualTo(new[] { DeathCause.Predation }));
         Assert.That(f.Agents.Exists(agent => agent.DiagnosticId == prey), Is.False);
         Assert.That(f.Agents[1].DiagnosticId, Is.EqualTo(otherPredator));
@@ -270,6 +275,26 @@ public sealed class GeodesicPredationTests
 
         public double Inventory(GeodesicOceanResource resource) => resources.GetNodeInventory(0, 0, resource);
 
+        public void EnableParallelThermalExecution()
+        {
+            Runtime.BenchmarkWorkCountersEnabled = true;
+            Runtime.LifecycleParallelMinimumCount = 1;
+            Runtime.SetLifecyclePublicationCallbacks(null, RecordDeath);
+        }
+
+        private void RecordDeath(MetabolismType metabolism, DeathCause cause) => Deaths.Add(cause);
+
+        public int ParallelThermalCapacity
+        {
+            get
+            {
+                object inputs = typeof(GeodesicBiologyRuntime)
+                    .GetField("lifecycleThermalInputs", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .GetValue(Runtime);
+                return (int)inputs.GetType().GetProperty("Length").GetValue(inputs);
+            }
+        }
+
         public void Step(int capacity = 10, float reproductionRate = 0f) =>
             Runtime.Step(.25f, Agents, State, maintenance: 0f,
                 hydrogenCo2: 0f, hydrogenH2: 0f, hydrogenEnergy: 0f, hydrogenStoreFraction: 0f,
@@ -277,7 +302,7 @@ public sealed class GeodesicPredationTests
                 sulfurCo2: 0f, sulfurH2s: 0f, sulfurEnergy: 0f, methaneCo2: 0f, methaneH2: 0f, methaneEnergy: 0f,
                 methanotrophyCh4: 0f, methanotrophyO2: 0f, methanotrophyEnergy: 0f, photoCo2: 0f, photoEnergy: 0f,
                 maxStore: 10f, reproductionRate: reproductionRate, carbonDivision: true, divisionCost: 0f, replicationCost: 0f,
-                divisionMultiple: 2f, childSplit: .5f, maxPopulation: capacity, registerDeathCause: (_, cause) => Deaths.Add(cause),
+                divisionMultiple: 2f, childSplit: .5f, maxPopulation: capacity, registerDeathCause: RecordDeath,
                 configuredTemperatureSettings: new GeodesicBiologyTemperatureSettings { ReplicationMinEfficiency = .15f });
 
         public void Dispose()

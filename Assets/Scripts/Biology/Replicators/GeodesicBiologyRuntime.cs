@@ -952,6 +952,8 @@ public sealed partial class GeodesicBiologyRuntime
         int initialCount = state.Count, capturedPreyBypassed = 0;
         bool parallelThermal = optimizedThermal && sampleOffset < 0 && !observeAccounting
             && initialCount > 0 && initialCount >= LifecycleParallelMinimumCount
+            && (metabolicColor == null || metabolicColor == lifecycleColorCalculator)
+            && (registerDeathCause == null || registerDeathCause == lifecycleDeathCounter)
             && MetabolismMutated == null && LifecycleThermalBurstAvailable;
         if (parallelThermal)
             EvaluateLifecycleThermalParallel(agents, state, preparedVents, preparedThermal, Mathf.Max(0f, maintenance * dt));
@@ -990,7 +992,6 @@ public sealed partial class GeodesicBiologyRuntime
             DeathCause exposureCause;
             // Reverse swap-back only moves tail entries into the slot being processed.
             // The unvisited prefix retains its original indices and newborns are outside it.
-            parallelThermal &= preparedVersion == temperatureSettingsVersion;
             var parallelResult = parallelThermal ? lifecycleThermalResults[i] : default;
             using (LifecycleTemperature.Measure(sample))
                 temperature = parallelThermal ? lifecycleThermalInputs[i].Temperature
@@ -998,7 +999,14 @@ public sealed partial class GeodesicBiologyRuntime
             if (sample && !float.IsFinite(temperature)) attribution.Record(LifecycleAttributionCounters.Counter.NonfiniteTemperature);
             using (LifecycleExposure.Measure(sample))
             {
-                if (optimizedThermal)
+                if (parallelThermal)
+                {
+                    // The job already published thermal state. Only take this path with
+                    // callbacks that cannot observe or modify an unvisited agent.
+                    performance = parallelResult.Performance;
+                    exposureCause = parallelResult.ExposureCause;
+                }
+                else if (optimizedThermal)
                 {
                     // A callback can reenter Step and replace the live settings. Use those
                     // settings with this pass's dt, just as the reference read does.
@@ -1009,10 +1017,9 @@ public sealed partial class GeodesicBiologyRuntime
                         preparedThermal = new GeodesicBiologyTemperaturePolicy.LifecycleSettings(temperatureSettings, dt);
                     }
                     if (sample) ThermalEvaluate.Begin();
-                    var thermal = parallelThermal ? parallelResult.Thermal
-                        : GeodesicBiologyTemperaturePolicy.EvaluateLifecycle(temperature, state.OptimalTempMin[i],
-                            state.OptimalTempMax[i], state.LethalTempMargin[i], state.ColdTemperatureExposureSeconds[i],
-                            state.HeatTemperatureExposureSeconds[i], preparedThermal, attribution);
+                    var thermal = GeodesicBiologyTemperaturePolicy.EvaluateLifecycle(temperature, state.OptimalTempMin[i],
+                        state.OptimalTempMax[i], state.LethalTempMargin[i], state.ColdTemperatureExposureSeconds[i],
+                        state.HeatTemperatureExposureSeconds[i], preparedThermal, attribution);
                     if (sample) ThermalEvaluate.End();
                     performance = thermal.Performance;
                     if (sample) ThermalPublish.Begin();

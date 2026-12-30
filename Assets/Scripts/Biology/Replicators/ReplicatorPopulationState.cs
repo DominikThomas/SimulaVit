@@ -51,8 +51,16 @@ public class ReplicatorPopulationState : IDisposable
     public float[] OptimalTempMax = new float[0];
     public float[] LethalTempMargin = new float[0];
     // Geodesic accumulated full-severity-equivalent exposure, owned by this organism.
-    public float[] ColdTemperatureExposureSeconds = new float[0];
-    public float[] HeatTemperatureExposureSeconds = new float[0];
+    private NativeArray<float> coldExposure;
+    private NativeArray<float> heatExposure;
+    private NativeArray<bool> canReplicate;
+    public Span<float> ColdTemperatureExposureSeconds => coldExposure.AsSpan();
+    public Span<float> HeatTemperatureExposureSeconds => heatExposure.AsSpan();
+    public Span<bool> CanReplicate => canReplicate.AsSpan();
+    // The lifecycle job borrows these views through its synchronous completion boundary.
+    internal NativeArray<float> NativeColdExposure => coldExposure;
+    internal NativeArray<float> NativeHeatExposure => heatExposure;
+    internal NativeArray<bool> NativeCanReplicate => canReplicate;
 
     public float[] StarveCo2Seconds = new float[0];
     public float[] StarveH2sSeconds = new float[0];
@@ -65,7 +73,6 @@ public class ReplicatorPopulationState : IDisposable
     public float[] O2ToxicSeconds = new float[0];
     public float[] O2ComfortMax = new float[0];
     public float[] O2StressMax = new float[0];
-    public bool[] CanReplicate = new bool[0];
 
     public float[] LastHabitatValue = new float[0];
     public float[] TumbleProbability = new float[0];
@@ -161,9 +168,25 @@ public class ReplicatorPopulationState : IDisposable
     {
         if (disposed) return;
         Reset();
-        if (energy.IsCreated) energy.Dispose();
-        energy = default;
+        DisposeNative(ref energy);
+        DisposeNative(ref coldExposure);
+        DisposeNative(ref heatExposure);
+        DisposeNative(ref canReplicate);
         disposed = true;
+    }
+
+    private static void DisposeNative<T>(ref NativeArray<T> array) where T : struct
+    {
+        if (array.IsCreated) array.Dispose();
+        array = default;
+    }
+
+    private void GrowNative<T>(ref NativeArray<T> array, int capacity) where T : struct
+    {
+        var grown = new NativeArray<T>(capacity, Allocator.Persistent);
+        if (array.IsCreated) NativeArray<T>.Copy(array, grown, Count);
+        DisposeNative(ref array);
+        array = grown;
     }
 
     public void CopyToRenderState(int index, Replicator agent)
@@ -484,13 +507,10 @@ public class ReplicatorPopulationState : IDisposable
         {
         AdvanceStructuralVersion();
         int newCapacity = Mathf.NextPowerOfTwo(Mathf.Max(4, required));
-        var newEnergy = new NativeArray<float>(newCapacity, Allocator.Persistent);
-        if (energy.IsCreated)
-        {
-            NativeArray<float>.Copy(energy, newEnergy, Count);
-            energy.Dispose();
-        }
-        energy = newEnergy;
+        GrowNative(ref energy, newCapacity);
+        GrowNative(ref coldExposure, newCapacity);
+        GrowNative(ref heatExposure, newCapacity);
+        GrowNative(ref canReplicate, newCapacity);
         Array.Resize(ref Position, newCapacity);
         Array.Resize(ref Rotation, newCapacity);
         Array.Resize(ref CurrentDirection, newCapacity);
@@ -511,8 +531,6 @@ public class ReplicatorPopulationState : IDisposable
         Array.Resize(ref OptimalTempMin, newCapacity);
         Array.Resize(ref OptimalTempMax, newCapacity);
         Array.Resize(ref LethalTempMargin, newCapacity);
-        Array.Resize(ref ColdTemperatureExposureSeconds, newCapacity);
-        Array.Resize(ref HeatTemperatureExposureSeconds, newCapacity);
         Array.Resize(ref StarveCo2Seconds, newCapacity);
         Array.Resize(ref StarveH2sSeconds, newCapacity);
         Array.Resize(ref StarveH2Seconds, newCapacity);
@@ -524,7 +542,6 @@ public class ReplicatorPopulationState : IDisposable
         Array.Resize(ref O2ToxicSeconds, newCapacity);
         Array.Resize(ref O2ComfortMax, newCapacity);
         Array.Resize(ref O2StressMax, newCapacity);
-        Array.Resize(ref CanReplicate, newCapacity);
         Array.Resize(ref LastHabitatValue, newCapacity);
         Array.Resize(ref TumbleProbability, newCapacity);
         Array.Resize(ref NextSenseTime, newCapacity);

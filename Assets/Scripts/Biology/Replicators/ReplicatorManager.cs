@@ -1266,6 +1266,7 @@ public class ReplicatorManager : MonoBehaviour
         if (synchronizeControls) ApplyGeodesicRuntimeControls();
         else geodesicBiology.SetLocomotionContext(enableGeodesicChemotacticSteering, simulationTimeSeconds);
         geodesicDeathRecorder ??= RegisterDeathCause;
+        geodesicBiology.SetLifecyclePublicationCallbacks(geodesicColorResolver, geodesicDeathRecorder);
         geodesicBiology.Step(stepDeltaTime, agents, populationState, basalEnergyCostPerSecond,
             hydrogenotrophyCO2PerTick, hydrogenotrophyH2PerTick, hydrogenotrophyEnergyPerTick, hydrogenotrophyStoreFraction,
             anaerobeO2InhibitionEnabled && anaerobeO2InhibitionAffectsHydrogenotrophy,

@@ -24,21 +24,32 @@ public sealed partial class GeodesicBiologyRuntime
     internal const LifecycleThermalSamplingMode DefaultLifecycleThermalSampling = LifecycleThermalSamplingMode.Optimized;
     internal const LifecycleThermalExecutionMode DefaultLifecycleThermalExecution = LifecycleThermalExecutionMode.OptimizedManaged;
 
-    // The manager opts in with its known synchronous color and death-counter callbacks.
     internal int LifecycleParallelMinimumCount { get; set; } = int.MaxValue;
     internal static bool LifecycleThermalBurstAvailable => BurstCompiler.IsEnabled;
     private NativeArray<LifecycleThermalInput> lifecycleThermalInputs;
     private NativeArray<LifecycleThermalOutput> lifecycleThermalResults;
+    private Func<float, float, float, MetabolismType, Color> lifecycleColorCalculator;
+    private Action<MetabolismType, DeathCause> lifecycleDeathCounter;
+
+    // The manager's color function and death counter cannot inspect or change the remaining slots.
+    // Any other callbacks require ordered thermal publication.
+    internal void SetLifecyclePublicationCallbacks(Func<float, float, float, MetabolismType, Color> colorCalculator,
+        Action<MetabolismType, DeathCause> deathCounter)
+    {
+        lifecycleColorCalculator = colorCalculator;
+        lifecycleDeathCounter = deathCounter;
+    }
 
     private struct LifecycleThermalInput
     {
-        internal float Temperature, Min, Max, Margin, Cold, Heat;
+        internal float Temperature, Min, Max, Margin;
+        internal bool Captured;
     }
 
     private struct LifecycleThermalOutput
     {
-        internal GeodesicBiologyTemperaturePolicy.LifecycleResult Thermal;
-        internal float MaintenanceCost;
+        internal float Performance, MaintenanceCost;
+        internal DeathCause ExposureCause;
     }
 
     [BurstCompile(CompileSynchronously = true, FloatMode = FloatMode.Strict, FloatPrecision = FloatPrecision.High)]
@@ -46,17 +57,28 @@ public sealed partial class GeodesicBiologyRuntime
     {
         [ReadOnly] internal NativeArray<LifecycleThermalInput> Inputs;
         [WriteOnly] internal NativeArray<LifecycleThermalOutput> Results;
+        internal NativeArray<float> ColdExposure, HeatExposure;
+        [WriteOnly] internal NativeArray<bool> CanReplicate;
         internal GeodesicBiologyTemperaturePolicy.LifecycleSettings Settings;
         internal float BasalMaintenanceCost, StressMultiplier;
 
         public void Execute(int index)
         {
             var input = Inputs[index];
+            if (input.Captured) return;
+
             var thermal = GeodesicBiologyTemperaturePolicy.EvaluateLifecycleKernel(input.Temperature,
-                input.Min, input.Max, input.Margin, input.Cold, input.Heat, Settings, false, out _);
+                input.Min, input.Max, input.Margin, ColdExposure[index], HeatExposure[index], Settings, false, out _);
+            CanReplicate[index] = thermal.CanReproduce;
+            if (thermal.WriteExposure)
+            {
+                ColdExposure[index] = thermal.ColdExposure;
+                HeatExposure[index] = thermal.HeatExposure;
+            }
             Results[index] = new LifecycleThermalOutput
             {
-                Thermal = thermal,
+                Performance = thermal.Performance,
+                ExposureCause = thermal.ExposureCause,
                 MaintenanceCost = BasalMaintenanceCost *
                     GeodesicBiologyTemperaturePolicy.MaintenanceMultiplier(thermal.Performance, StressMultiplier)
             };
@@ -81,15 +103,13 @@ public sealed partial class GeodesicBiologyRuntime
         for (int i = count - 1; i >= 0; i--)
         {
             lifecycleThermalInputs[i] = preyIndexReady && preyIndex.IsConsumed(i, agents[i].DiagnosticId)
-                ? default
+                ? new LifecycleThermalInput { Captured = true }
                 : new LifecycleThermalInput
                 {
                     Temperature = GetBiologicalTemperature(i, state, vents),
                     Min = state.OptimalTempMin[i],
                     Max = state.OptimalTempMax[i],
-                    Margin = state.LethalTempMargin[i],
-                    Cold = state.ColdTemperatureExposureSeconds[i],
-                    Heat = state.HeatTemperatureExposureSeconds[i]
+                    Margin = state.LethalTempMargin[i]
                 };
         }
 
@@ -97,6 +117,9 @@ public sealed partial class GeodesicBiologyRuntime
         {
             Inputs = lifecycleThermalInputs,
             Results = lifecycleThermalResults,
+            ColdExposure = state.NativeColdExposure,
+            HeatExposure = state.NativeHeatExposure,
+            CanReplicate = state.NativeCanReplicate,
             Settings = settings,
             BasalMaintenanceCost = basalMaintenanceCost,
             StressMultiplier = Mathf.Max(0f, temperatureSettings.StressMaintenanceMultiplier)

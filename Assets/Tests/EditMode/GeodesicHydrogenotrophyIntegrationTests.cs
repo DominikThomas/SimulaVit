@@ -385,6 +385,8 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
             f.State.OptimalTempMin[2] = 150f;
             f.State.OptimalTempMax[2] = 160f;
             f.State.Energy[2] = .125f;
+            f.State.ColdTemperatureExposureSeconds[3] = 2f;
+            f.State.HeatTemperatureExposureSeconds[3] = .1f;
             if (oldAge) f.State.Age[2] = f.State.MaxLifespan[2];
             long first = f.AgentId(0), parent = f.AgentId(1), blocked = f.AgentId(3);
 
@@ -394,6 +396,9 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
             Assert.That(f.AgentId(0), Is.EqualTo(first));
             Assert.That(f.AgentId(1), Is.EqualTo(parent));
             Assert.That(f.AgentId(2), Is.EqualTo(blocked), "Swap-back moved the parent that was blocked at cap.");
+            Assert.That(f.State.ColdTemperatureExposureSeconds[2], Is.EqualTo(1f));
+            Assert.That(f.State.HeatTemperatureExposureSeconds[2], Is.Zero);
+            Assert.That(f.State.CanReplicate[2], Is.True);
             Assert.That(f.State.VisualGrowth[2].divisionElapsedSeconds, Is.EqualTo(1.25f));
             Assert.That(f.State.OrganicCStore[2], Is.EqualTo(.02f));
             Assert.That(f.State.OrganicCStore[0], Is.EqualTo(.02f));
@@ -403,6 +408,8 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
                 Assert.That(f.State.OrganicCStore[1], Is.EqualTo(.01f));
                 Assert.That(f.State.OrganicCStore[3], Is.EqualTo(.01f));
                 Assert.That(f.State.Age[3], Is.Zero);
+                Assert.That(f.State.ColdTemperatureExposureSeconds[3], Is.Zero);
+                Assert.That(f.State.HeatTemperatureExposureSeconds[3], Is.Zero);
             }
         }
 
@@ -920,11 +927,14 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         f.State.HeatTemperatureExposureSeconds[0] = 1f;
         f.SetColorResolver((_, _, _, _) =>
         {
+            Assert.That(f.State.ColdTemperatureExposureSeconds[0], Is.EqualTo(1f));
+            Assert.That(f.State.HeatTemperatureExposureSeconds[0], Is.EqualTo(1f));
             f.SetColorResolver(null);
             f.Step(.75f, 0f, 10, GeodesicBiologyTemperatureSettings.Default, empty: true);
             return Color.white;
         });
         f.Lifecycle(0f, .5f, .25f);
+        Assert.That(f.ParallelLifecycleCapacity, Is.Zero);
         Assert.That(f.State.ColdTemperatureExposureSeconds[0], Is.EqualTo(.75f));
         Assert.That(f.State.HeatTemperatureExposureSeconds[0], Is.EqualTo(.75f));
     }
@@ -1038,7 +1048,7 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
             runtime.BenchmarkWorkCountersEnabled = benchmarkWork;
             // Ordinal 76 selects slot 1. Ordinal 75 selects slot 56, outside the two-slot color fixture.
             Set(runtime, "biologySteps", sampledVisit ? 75L : 74L);
-            runtime.SetMetabolicColorResolver((_, _, _, _) => Color.white);
+            runtime.SetMetabolicColorResolver(TestColor);
         }
         public GeodesicBiologyRuntime.PassiveHorizontalWork PassiveWork => runtime.MovementPerformance.PassiveHorizontal;
 
@@ -1223,7 +1233,12 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         {
             runtime.DetailedPerformanceEnabled = false;
             runtime.LifecycleParallelMinimumCount = 1;
+            runtime.SetLifecyclePublicationCallbacks(TestColor, RecordLifecycleDeath);
         }
+
+        private static Color TestColor(float age, float remaining, float energy, MetabolismType metabolism) => Color.white;
+
+        private void RecordLifecycleDeath(MetabolismType metabolism, DeathCause cause) => Deaths.Add(cause);
 
         public void EnableParallelRequestDemand() => runtime.ReactionDemandParallelMinimumCount = 1;
 
@@ -1354,7 +1369,7 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         public void Lifecycle(float rate, float split, float dt = 1f, float maintenance = 0f,
             int cap = 10, float? trialSeconds = null, bool recordDeaths = false) =>
             Invoke(runtime, "RunLifecycle", dt, agents, State, maintenance, rate, true, .2f, .5f, 2f, split, cap,
-                recordDeaths ? (Action<MetabolismType, DeathCause>)((_, cause) => Deaths.Add(cause)) : null,
+                recordDeaths ? (Action<MetabolismType, DeathCause>)RecordLifecycleDeath : null,
                 false, false, trialSeconds);
 
         public void Step(float dt, float rate, int cap, GeodesicBiologyTemperatureSettings settings, bool empty = false)
