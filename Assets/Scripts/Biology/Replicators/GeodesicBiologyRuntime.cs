@@ -708,7 +708,9 @@ public sealed partial class GeodesicBiologyRuntime
         {
             Node = node, Cell = cell, Layer = layer, Metabolism = metabolism,
             Min = state.OptimalTempMin[i], Max = state.OptimalTempMax[i], Margin = state.LethalTempMargin[i],
-            Store = state.OrganicCStore[i], Energy = state.Energy[i], OxygenEfficiency = efficiency
+            Store = metabolism == MetabolismType.Fermentation ? 0f : state.OrganicCStore[i],
+            Energy = RequestUsesEnergy(metabolism) ? state.Energy[i] : 0f,
+            OxygenEfficiency = efficiency
         };
         var habitat = new ReactionDemandHabitat
         {

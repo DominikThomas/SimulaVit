@@ -24,8 +24,10 @@ public sealed partial class GeodesicBiologyRuntime
     {
         internal int Generation;
         internal bool HasVentCandidates, HasPhotosyntheticRecipe;
+        internal bool HasHydrogenOxygenEfficiency, HasFermentationOxygenEfficiency;
         internal float BackgroundTemperature;
         internal float Oxygen, OrganicCarbon;
+        internal float HydrogenOxygenEfficiency, FermentationOxygenEfficiency;
         internal double PhotosyntheticCo2Need;
     }
 
@@ -90,6 +92,12 @@ public sealed partial class GeodesicBiologyRuntime
 
             var habitat = Habitats[input.Node];
             float temperature = input.UseBackgroundTemperature ? habitat.BackgroundTemperature : input.Temperature;
+            input.OxygenEfficiency = input.Metabolism switch
+            {
+                MetabolismType.Hydrogenotrophy => habitat.HydrogenOxygenEfficiency,
+                MetabolismType.Fermentation => habitat.FermentationOxygenEfficiency,
+                _ => input.OxygenEfficiency
+            };
             Results[index] = new ReactionDemandResult
             {
                 Prepared = true,
@@ -128,7 +136,6 @@ public sealed partial class GeodesicBiologyRuntime
             {
                 int cell = state.GeodesicCellIndex[i], layer = state.CurrentOceanLayerIndex[i];
                 var metabolism = state.Metabolism[i];
-                bool photosynthesis = metabolism == MetabolismType.Photosynthesis;
                 if (!CanBuildDissolvedRequest(metabolism) || !grid.IsNodeActive(cell, layer))
                 {
                     reactionDemandInputs[i] = default;
@@ -138,7 +145,8 @@ public sealed partial class GeodesicBiologyRuntime
                 anySupported = true;
                 int node = grid.GetNodeIndex(cell, layer);
                 var habitat = reactionDemandHabitats[node];
-                if (habitat.Generation != generation)
+                bool writeHabitat = habitat.Generation != generation;
+                if (writeHabitat)
                 {
                     // The preceding occupied-habitat pass has already populated the background.
                     habitat = new ReactionDemandHabitat
@@ -150,15 +158,38 @@ public sealed partial class GeodesicBiologyRuntime
                         HasVentCandidates = experiencedTemperature != null
                             && experiencedTemperature.HasLocalInfluenceCandidates(cell, layer)
                     };
-                    reactionDemandHabitats[node] = habitat;
                 }
-                if (photosynthesis && !habitat.HasPhotosyntheticRecipe)
+                // Oxygen and inhibition settings are fixed for the pass. Use the same
+                // managed calculation as the scalar path before sending the float to Burst.
+                float oxygenEfficiency = 1f;
+                switch (metabolism)
                 {
-                    habitat.PhotosyntheticCo2Need = CalculatePhotosyntheticCo2Need(photoCo2, photoEnergy,
-                        GetCachedPhotosyntheticLight(node, cell, layer));
-                    habitat.HasPhotosyntheticRecipe = true;
-                    reactionDemandHabitats[node] = habitat;
+                    case MetabolismType.Photosynthesis when !habitat.HasPhotosyntheticRecipe:
+                        habitat.PhotosyntheticCo2Need = CalculatePhotosyntheticCo2Need(photoCo2, photoEnergy,
+                            GetCachedPhotosyntheticLight(node, cell, layer));
+                        habitat.HasPhotosyntheticRecipe = true;
+                        writeHabitat = true;
+                        break;
+                    case MetabolismType.Hydrogenotrophy when !habitat.HasHydrogenOxygenEfficiency:
+                        habitat.HydrogenOxygenEfficiency = GetRequestOxygenEfficiency(metabolism, habitat.Oxygen,
+                            oxygenInhibition, oxygenComfort, oxygenStress, oxygenFloor);
+                        habitat.HasHydrogenOxygenEfficiency = true;
+                        writeHabitat = true;
+                        break;
+                    case MetabolismType.Fermentation when !habitat.HasFermentationOxygenEfficiency:
+                        habitat.FermentationOxygenEfficiency = GetRequestOxygenEfficiency(metabolism, habitat.Oxygen,
+                            oxygenInhibition, oxygenComfort, oxygenStress, oxygenFloor);
+                        habitat.HasFermentationOxygenEfficiency = true;
+                        writeHabitat = true;
+                        break;
+                    case MetabolismType.SulfurChemosynthesis:
+                    case MetabolismType.Methanogenesis:
+                        oxygenEfficiency = GetRequestOxygenEfficiency(metabolism, habitat.Oxygen,
+                            oxygenInhibition, oxygenComfort, oxygenStress, oxygenFloor);
+                        break;
                 }
+                if (writeHabitat) reactionDemandHabitats[node] = habitat;
+
                 reactionDemandInputs[i] = new ReactionDemandInput
                 {
                     Active = true,
@@ -171,11 +202,9 @@ public sealed partial class GeodesicBiologyRuntime
                     Min = state.OptimalTempMin[i],
                     Max = state.OptimalTempMax[i],
                     Margin = state.LethalTempMargin[i],
-                    // Keep the managed oxygen modifier's rounding before demand enters the shared reduction.
-                    OxygenEfficiency = GetRequestOxygenEfficiency(metabolism, habitat.Oxygen,
-                        oxygenInhibition, oxygenComfort, oxygenStress, oxygenFloor),
-                    Store = state.OrganicCStore[i],
-                    Energy = state.Energy[i]
+                    OxygenEfficiency = oxygenEfficiency,
+                    Store = metabolism == MetabolismType.Fermentation ? 0f : state.OrganicCStore[i],
+                    Energy = RequestUsesEnergy(metabolism) ? state.Energy[i] : 0f
                 };
             }
         }
@@ -219,6 +248,10 @@ public sealed partial class GeodesicBiologyRuntime
                 return false;
         }
     }
+
+    private static bool RequestUsesEnergy(MetabolismType metabolism) =>
+        metabolism is MetabolismType.Photosynthesis or MetabolismType.Saprotrophy
+            or MetabolismType.Methanogenesis or MetabolismType.Methanotrophy;
 
     private float GetRequestOxygenEfficiency(MetabolismType metabolism, float oxygen,
         bool hydrogenInhibition, float comfort, float stress, float hydrogenFloor)

@@ -105,6 +105,72 @@ public sealed class GeodesicSulfurRuntimeTests
             Assert.That(parallel.Inventory(resource), Is.EqualTo(serial.Inventory(resource)), resource.ToString());
     }
 
+    [TestCase(true, .019f)]
+    [TestCase(true, .02f)]
+    [TestCase(false, .019f)]
+    public void ParallelAnaerobeOxygenEfficiencyMatchesScalarAcrossLayersAndPasses(bool inhibition, float lowOxygen)
+    {
+        if (!GeodesicBiologyRuntime.ReactionDemandBurstAvailable)
+            Assert.Ignore("Burst is required for the parallel request comparison.");
+
+        const float highOxygen = .021f, comfort = .02f, stress = .12f;
+        const float fermentationFloor = .5f, hydrogenFloor = .25f;
+        const float dt = GeodesicBiologyRuntime.ReactionIntervalSeconds;
+        using var serial = new Fixture(layerCount: 2);
+        using var parallel = new Fixture(layerCount: 2);
+        serial.runtime.ReactionDemandParallelMinimumCount = int.MaxValue;
+        parallel.runtime.ReactionDemandParallelMinimumCount = 1;
+        var fixtures = new[] { serial, parallel };
+        foreach (var fixture in fixtures)
+        {
+            fixture.runtime.SetFermentationControls(.02f, .5f, .25f, inhibition, fermentationFloor,
+                0f, 0f, new Vector2(330f, 390f), 20f);
+            for (int i = 0; i < 8; i++)
+            {
+                var metabolism = i % 4 is 0 or 3 ? MetabolismType.Fermentation : MetabolismType.Hydrogenotrophy;
+                fixture.AddAgent(.004f * i, metabolism);
+                fixture.State.Energy[i] = 1f + i;
+                fixture.State.CurrentOceanLayerIndex[i] = fixture.State.PreferredOceanLayerIndex[i] = i % 2;
+            }
+        }
+
+        // Swap oxygen between the same two nodes to exercise invalidation on the next pass.
+        foreach (var concentrations in new[] { new[] { lowOxygen, highOxygen }, new[] { highOxygen, lowOxygen } })
+        {
+            foreach (var fixture in fixtures)
+            {
+                for (int layer = 0; layer < concentrations.Length; layer++)
+                {
+                    int node = fixture.grid.GetNodeIndex(0, layer);
+                    fixture.Write(GeodesicOceanResource.O2,
+                        concentrations[layer] * fixture.grid.PhysicalLayerVolumeKm3[node], layer: layer);
+                    fixture.Write(GeodesicOceanResource.OrganicC, 1d, layer: layer);
+                    fixture.Write(GeodesicOceanResource.CO2, 1d, layer: layer);
+                    fixture.Write(GeodesicOceanResource.H2, 1d, layer: layer);
+                }
+                fixture.Step(dt: dt, hydrogenOxygenInhibition: inhibition);
+            }
+
+            Assert.That(parallel.State.Count, Is.EqualTo(8));
+            AssertRequestParity(serial, parallel);
+            for (int i = 0; i < parallel.State.Count; i++)
+            {
+                bool fermentation = parallel.State.Metabolism[i] == MetabolismType.Fermentation;
+                float oxygen = concentrations[i % 2];
+                float efficiency = inhibition ? GeodesicBiologyRuntime.CalculateAnaerobeO2Efficiency(
+                    oxygen, comfort, stress, fermentation ? fermentationFloor : hydrogenFloor) : 1f;
+                double expected = (dt / GeodesicBiologyRuntime.ReferenceTickSeconds) * efficiency;
+                if (!fermentation) expected *= .8f;
+                Assert.That(UsedParallelDemand(parallel, i), Is.True, $"slot {i}");
+                Assert.That(ReadRequestDouble(parallel, i, "Desired"), Is.EqualTo(expected), $"slot {i}");
+            }
+            foreach (var resource in new[] { GeodesicOceanResource.CO2, GeodesicOceanResource.H2,
+                GeodesicOceanResource.O2, GeodesicOceanResource.OrganicC })
+                for (int layer = 0; layer < concentrations.Length; layer++)
+                    Assert.That(parallel.Inventory(resource, layer), Is.EqualTo(serial.Inventory(resource, layer)));
+        }
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public void ParallelPhotosyntheticDemandMatchesScalarInDaylightAndAtNight(bool illuminated)
