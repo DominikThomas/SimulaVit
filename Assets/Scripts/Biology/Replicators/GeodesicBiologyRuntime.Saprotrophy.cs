@@ -117,10 +117,10 @@ public sealed partial class GeodesicBiologyRuntime
         pendingSaprotrophFounders = 0;
     }
 
-    private void BuildSaprotrophyDemand(ref Request request, float store, float maximumStore, float energy)
+    private static void BuildSaprotrophyDemand(ref Request request, float store, float maximumStore, float energy,
+        float oxygen, float organicC, bool hasRecipe, double oxidized, double assimilation, double oxygenYield)
     {
-        float oxygen = oxygenByNode[request.Node], organicC = organicCarbonByNode[request.Node];
-        if (!HasSaprotrophyRecipe || !double.IsFinite(request.Desired) || !(request.Desired > 0d)
+        if (!hasRecipe || !double.IsFinite(request.Desired) || !(request.Desired > 0d)
             || !float.IsFinite(store) || store < 0f || !float.IsFinite(maximumStore) || maximumStore < 0f
             || !float.IsFinite(energy) || energy < 0f || !float.IsFinite(oxygen) || !(oxygen > 0f)
             || !float.IsFinite(organicC) || !(organicC > 0f))
@@ -130,10 +130,9 @@ public sealed partial class GeodesicBiologyRuntime
         }
 
         double freeStore = Math.Max(0d, (double)maximumStore - store);
-        request.ProductCoefficient = saprotrophyOxidizedPerTick;
-        request.NeedA = saprotrophyOxidizedPerTick
-            + Math.Min(saprotrophyAssimilatedPerTick, freeStore / request.Desired);
-        request.NeedB = saprotrophyOxidizedPerTick * saprotrophyOxygenYield;
+        request.ProductCoefficient = oxidized;
+        request.NeedA = oxidized + Math.Min(assimilation, freeStore / request.Desired);
+        request.NeedB = oxidized * oxygenYield;
     }
 
     private void CommitAerobicCarbon(int index, ReplicatorPopulationState state, float maximumStore,

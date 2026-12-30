@@ -31,7 +31,7 @@ public sealed class GeodesicSulfurRuntimeTests
         }
 
         Assert.That(UsedParallelDemand(parallel, 0), Is.True);
-        Assert.That(UsedParallelDemand(parallel, 1), Is.False);
+        Assert.That(UsedParallelDemand(parallel, 1), Is.True);
         Assert.That(UsedParallelDemand(parallel, 2), Is.True);
         Assert.That(parallel.State.Count, Is.EqualTo(3));
         AssertRequestParity(serial, parallel);
@@ -44,6 +44,65 @@ public sealed class GeodesicSulfurRuntimeTests
 
         foreach (var resource in new[] { GeodesicOceanResource.CO2, GeodesicOceanResource.H2, GeodesicOceanResource.H2S })
             Assert.That(parallel.Inventory(resource), Is.EqualTo(serial.Inventory(resource)));
+    }
+
+    [Test]
+    public void ParallelRequestBuildPreservesAllDissolvedMetabolismsInMixedCompetition()
+    {
+        if (!GeodesicBiologyRuntime.ReactionDemandBurstAvailable)
+            Assert.Ignore("Burst is required for the parallel request comparison.");
+
+        using var serial = new Fixture(co2: .006d);
+        using var parallel = new Fixture(co2: .006d);
+        serial.runtime.ReactionDemandParallelMinimumCount = int.MaxValue;
+        parallel.runtime.ReactionDemandParallelMinimumCount = 1;
+        var metabolisms = new[]
+        {
+            MetabolismType.Hydrogenotrophy, MetabolismType.Fermentation, MetabolismType.Photosynthesis,
+            MetabolismType.Saprotrophy, MetabolismType.SulfurChemosynthesis, MetabolismType.Methanogenesis,
+            MetabolismType.Methanotrophy, MetabolismType.Predation
+        };
+        foreach (var fixture in new[] { serial, parallel })
+        {
+            Set(fixture.runtime, "availability", new GeodesicBiologyAvailability
+            {
+                metabolismMask = GeodesicBiologyAvailability.AllMetabolisms,
+                locomotionMask = GeodesicBiologyAvailability.AllLocomotions
+            });
+            fixture.SetPhotosyntheticLight(true);
+            fixture.Controls(oxygen: true);
+            var thermalRange = new Vector2(330f, 390f);
+            fixture.runtime.SetFermentationControls(.02f, .5f, .25f, true, .5f, 0f, 0f, thermalRange, 20f);
+            fixture.runtime.SetSaprotrophyControls(.02f, .25f, 1f, 2f, 0f, 0f, 0f, 0f, thermalRange, 20f);
+            fixture.runtime.SetMethanogenesisControls(.25f, true, .5f, 0f, 0f, 0f, 1f, thermalRange, 20f);
+            fixture.runtime.SetMethanotrophyControls(.25f, 0f, 0f, 0f, thermalRange, 20f);
+            fixture.Write(GeodesicOceanResource.O2, .07d);
+            fixture.Write(GeodesicOceanResource.OrganicC, .004d);
+            fixture.Write(GeodesicOceanResource.CH4, .005d);
+            foreach (var metabolism in metabolisms)
+            {
+                fixture.AddAgent(metabolism: metabolism);
+                fixture.State.Energy[fixture.State.Count - 1] = 1f;
+            }
+            fixture.Step(hydrogenOxygenInhibition: true, photoCo2: .02f, photoEnergy: 8f, methaneRecipes: true);
+        }
+
+        Assert.That(parallel.State.Count, Is.EqualTo(metabolisms.Length));
+        AssertRequestParity(serial, parallel);
+        for (int i = 0; i < metabolisms.Length; i++)
+        {
+            bool dissolved = metabolisms[i] != MetabolismType.Predation;
+            Assert.That(UsedParallelDemand(parallel, i), Is.EqualTo(dissolved), metabolisms[i].ToString());
+            if (dissolved)
+                Assert.That(ReadRequestDouble(parallel, i, "Actual"), Is.Positive, metabolisms[i].ToString());
+        }
+        // H and Photo compete for CO2. Fermentation and saprotrophy compete for organic carbon.
+        foreach (int i in new[] { 0, 1, 2, 3 })
+            Assert.That(ReadRequestDouble(parallel, i, "CompetedActual"),
+                Is.Positive.And.LessThan(ReadRequestDouble(parallel, i, "Desired")), metabolisms[i].ToString());
+
+        foreach (GeodesicOceanResource resource in Enum.GetValues(typeof(GeodesicOceanResource)))
+            Assert.That(parallel.Inventory(resource), Is.EqualTo(serial.Inventory(resource)), resource.ToString());
     }
 
     [TestCase(true)]
@@ -131,7 +190,9 @@ public sealed class GeodesicSulfurRuntimeTests
             object reference = serialRequests.GetValue(i);
             object actual = parallelRequests.GetValue(i);
             var type = reference.GetType();
-            foreach (string field in new[] { "NeedA", "Desired", "Temperature", "TemperaturePerformance", "CompetedActual", "Actual" })
+            foreach (string field in new[] { "Metabolism", "Node", "A", "B", "Product", "Supported", "NeedA", "NeedB",
+                "ProductCoefficient", "EnergyPerExtent", "StorePerExtent", "Desired", "Temperature",
+                "TemperaturePerformance", "CompetedActual", "Actual" })
                 Assert.That(type.GetField(field).GetValue(actual), Is.EqualTo(type.GetField(field).GetValue(reference)),
                     $"slot {i} {field}");
             Assert.That(parallel.State.Energy[i], Is.EqualTo(serial.State.Energy[i]));
@@ -408,10 +469,12 @@ public sealed class GeodesicSulfurRuntimeTests
         }
 
         public void Step(float dt = .5f, float rate = 0f, float maintenance = 0f, bool hydrogenOxygenInhibition = false,
-            float photoCo2 = 0f, float photoEnergy = 0f) =>
+            float photoCo2 = 0f, float photoEnergy = 0f, bool methaneRecipes = false) =>
             runtime.Step(dt, agents, State, maintenance,
             .01f, .02f, 8f, .8f, hydrogenOxygenInhibition, .02f, .12f, .25f, Co2Need, H2SNeed, Energy,
-            0f,0f,0f,0f,0f,0f,photoCo2,photoEnergy,MaxStore,rate,true,.2f,.5f,2f,.5f,30000,null,
+            methaneRecipes ? .01f : 0f, methaneRecipes ? .04f : 0f, methaneRecipes ? 3f : 0f,
+            methaneRecipes ? .01f : 0f, methaneRecipes ? .02f : 0f, methaneRecipes ? 3f : 0f,
+            photoCo2,photoEnergy,MaxStore,rate,true,.2f,.5f,2f,.5f,30000,null,
             new GeodesicBiologyTemperatureSettings { ReplicationMinEfficiency = .15f, StressMaintenanceMultiplier = 1f });
         public void React(bool observe = true) =>
             GeodesicReactionTestPipeline.React(runtime, State, MaxStore, observe, Co2Need, H2SNeed, Energy, .02f, .12f);

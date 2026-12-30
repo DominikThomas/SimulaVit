@@ -56,10 +56,11 @@ public sealed partial class GeodesicBiologyRuntime
         return CalculateAnaerobeO2Efficiency((float)oxygen, methaneO2Comfort, methaneO2Stress, methaneO2Floor);
     }
 
-    private void BuildMethanogenesisDemand(ref Request request, float store, float maximumStore, float energy)
+    private static void BuildMethanogenesisDemand(ref Request request, float store, float maximumStore, float energy,
+        float oxygenEfficiency, double methane, double assimilation)
     {
-        request.Desired *= MethanogenesisOxygenEfficiency(oxygenByNode[request.Node]);
-        if (!(methanePerTick > 0d) || !double.IsFinite(request.Desired) || !(request.Desired > 0d)
+        request.Desired *= oxygenEfficiency;
+        if (!(methane > 0d) || !double.IsFinite(request.Desired) || !(request.Desired > 0d)
             || !float.IsFinite(store) || store < 0f || !float.IsFinite(maximumStore) || maximumStore < 0f
             || !float.IsFinite(energy) || energy < 0f)
         {
@@ -68,9 +69,9 @@ public sealed partial class GeodesicBiologyRuntime
         }
 
         double freeStore = Math.Max(0d, (double)maximumStore - store);
-        request.ProductCoefficient = methanePerTick;
-        request.NeedA = methanePerTick + Math.Min(methaneAssimilatedPerTick, freeStore / request.Desired);
-        request.NeedB = methanePerTick * GeodesicOceanResourceField.MethanogenesisHydrogenPerMethane;
+        request.ProductCoefficient = methane;
+        request.NeedA = methane + Math.Min(assimilation, freeStore / request.Desired);
+        request.NeedB = methane * GeodesicOceanResourceField.MethanogenesisHydrogenPerMethane;
     }
 
     private void CommitMethanogenesis(int index, ReplicatorPopulationState state, float maximumStore, bool observeAccounting, bool sample)

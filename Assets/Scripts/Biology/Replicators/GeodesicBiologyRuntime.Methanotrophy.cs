@@ -48,9 +48,10 @@ public sealed partial class GeodesicBiologyRuntime
         methanotrophyEnergyPerOxidizedCarbon = (double)energy / methane;
     }
 
-    private void BuildMethanotrophyDemand(ref Request request, float store, float maximumStore, float energy)
+    private static void BuildMethanotrophyDemand(ref Request request, float store, float maximumStore, float energy,
+        double oxidized, double assimilation)
     {
-        if (!(methanotrophyOxidizedPerTick > 0d) || !double.IsFinite(request.Desired) || !(request.Desired > 0d)
+        if (!(oxidized > 0d) || !double.IsFinite(request.Desired) || !(request.Desired > 0d)
             || !float.IsFinite(store) || store < 0f || !float.IsFinite(maximumStore) || maximumStore < 0f
             || !float.IsFinite(energy) || energy < 0f)
         {
@@ -59,10 +60,10 @@ public sealed partial class GeodesicBiologyRuntime
         }
 
         double freeStore = Math.Max(0d, (double)maximumStore - store);
-        double assimilated = Math.Min(methanotrophyAssimilatedPerTick, freeStore / request.Desired);
-        request.ProductCoefficient = methanotrophyOxidizedPerTick;
-        request.NeedA = methanotrophyOxidizedPerTick + assimilated;
-        request.NeedB = methanotrophyOxidizedPerTick * MethanotrophyOxygenPerOxidizedCarbon
+        double assimilated = Math.Min(assimilation, freeStore / request.Desired);
+        request.ProductCoefficient = oxidized;
+        request.NeedA = oxidized + assimilated;
+        request.NeedB = oxidized * MethanotrophyOxygenPerOxidizedCarbon
             + assimilated * MethanotrophyOxygenPerStoredCarbon;
     }
 
