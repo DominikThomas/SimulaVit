@@ -44,6 +44,95 @@ public sealed partial class GeodesicStepSchedulingTests
     private string output;
     private bool HasGraphics => SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null;
 
+    private float BurstRequestTemperature(int slot)
+    {
+        object results = Read<object>(biology, "reactionDemandResults");
+        object result = results.GetType().GetProperty("Item").GetValue(results, new object[] { slot });
+        Assert.That(Read<bool>(result, "SampledInBurst"), Is.True);
+        return Read<float>(Read<Array>(biology, "requests").GetValue(slot), "Temperature");
+    }
+
+    [UnityTest]
+    public IEnumerator ReactionMatchesManagedVentRoundingInPlayerAndEditor()
+    {
+        if (!GeodesicBiologyRuntime.ReactionDemandBurstAvailable) Assert.Ignore("Burst required.");
+        yield return LoadScene();
+        yield return StartWorld(GeodesicThermalModel.ApproximateEcologicalProfiles, GeodesicSchedulingMode.FixedDemand,
+            false, 2, biologicalStep: .5f);
+        DriveClockDirectly();
+        biology.ReactionDemandParallelMinimumCount = 1;
+        manager.reproductionRate = 0f;
+        manager.temperatureDirectDamageEnabled = false;
+        var vents = planet.GetComponent<GeodesicExperiencedTemperatureField>();
+        // Use generated outlet strengths. A unit-strength vent hides rounding
+        // between the smootherstep polynomial and the strength multiplication.
+        for (int i = 0; i < resource.CompactOutletCount && packed.Count < 512; i++)
+        {
+            if (!resource.TryGetVentInjectionHabitat(i, out var outlet, out int cell, out int layer)
+                || outlet.Habitat != GeodesicVentHabitat.Submarine || layer < 1) continue;
+            for (int j = 0; j < 128; j++)
+                AddAgent(cell, layer, LocomotionType.Anchored, MetabolismType.Hydrogenotrophy,
+                    .21f, 1f, 0f, offset: .02f + j * .00144f);
+        }
+        int count = packed.Count;
+        Assert.That(count, Is.Positive);
+        manager.SetSimulationTiming(1);
+        clock.UseBenchmarkFixedStep = true;
+        clock.RunFrame(ClockStep);
+        Assert.That(packed.Count, Is.EqualTo(count));
+        for (int i = 0; i < count; i++)
+        {
+            int cell = packed.GeodesicCellIndex[i], layer = packed.CurrentOceanLayerIndex[i];
+            float expected = vents.SampleKnownOceanTemperature(cell, layer, packed.Position[i],
+                ocean.GetLayerTemperatureKelvin(cell, layer), false, out _, out _);
+            Assert.That(BurstRequestTemperature(i), Is.EqualTo(expected), $"slot {i}");
+        }
+        ReturnToMenu();
+    }
+
+    [UnityTest]
+    public IEnumerator ReactionAtThermalDeadlineReadsPreviousPublication()
+    {
+        if (!GeodesicBiologyRuntime.ReactionDemandBurstAvailable) Assert.Ignore("Burst required.");
+        yield return LoadScene();
+        yield return StartWorld(GeodesicThermalModel.ApproximateEcologicalProfiles, GeodesicSchedulingMode.FixedDemand,
+            false, 2, biologicalStep: .5f);
+        DriveClockDirectly();
+        biology.ReactionDemandParallelMinimumCount = 1;
+        biology.LifecycleParallelMinimumCount = 1;
+        var vents = planet.GetComponent<GeodesicExperiencedTemperatureField>();
+        int cell = Enumerable.Range(0, resource.SourceGrid.CellCount).First(i =>
+            resource.SourceGrid.IsNodeActive(i, 0) && !vents.HasLocalInfluenceCandidates(i, 0));
+        AddAgent(cell, 0, LocomotionType.Anchored, MetabolismType.Hydrogenotrophy, .21f, 1f, 0f);
+        manager.reproductionRate = 0f;
+        manager.temperatureDirectDamageEnabled = false;
+        manager.SetSimulationTiming(1);
+        clock.UseBenchmarkFixedStep = true;
+        // A night-side cell can start exactly at equilibrium. Give the first real
+        // thermal update a measurable gradient before any biology samples it.
+        Read<float[]>(thermal, "surfaceTemperatureKelvinByCell")[cell] += 10f;
+        float before = ocean.GetLayerTemperatureKelvin(cell, 0);
+
+        for (int i = 0; i < 3; i++) clock.RunFrame(ClockStep);
+        Assert.That(thermal.SurfaceTemperatureTickSequence, Is.Zero);
+        Assert.That(biology.AgentEvaluations, Is.EqualTo(6));
+        clock.RunFrame(ClockStep);
+        Assert.That(clock.SimulationTimeSeconds, Is.EqualTo(2d));
+        Assert.That(biology.AgentEvaluations, Is.EqualTo(8));
+        Assert.That(thermal.SurfaceTemperatureTickSequence, Is.EqualTo(1));
+        Assert.That(ocean.LastCompletedOceanTemperatureTick, Is.EqualTo(2d));
+        float after = ocean.GetLayerTemperatureKelvin(cell, 0);
+        Assert.That(after, Is.Not.EqualTo(before));
+        Assert.That(BurstRequestTemperature(0), Is.EqualTo(before));
+        Assert.That(biology.LastLifecycleSampledInBurst, Is.True);
+        Assert.That(Read<double>(biology, "cachedOceanTemperatureTick"), Is.Zero);
+        clock.RunFrame(ClockStep);
+        Assert.That(biology.AgentEvaluations, Is.EqualTo(10));
+        Assert.That(BurstRequestTemperature(0), Is.EqualTo(after));
+        Assert.That(Read<double>(biology, "cachedOceanTemperatureTick"), Is.EqualTo(2d));
+        ReturnToMenu();
+    }
+
     [UnityTest]
     [Timeout(650000)]
     public IEnumerator PlanetSceneGroupingMatrix()

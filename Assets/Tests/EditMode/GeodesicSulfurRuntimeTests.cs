@@ -70,6 +70,7 @@ public sealed class GeodesicSulfurRuntimeTests
                 locomotionMask = GeodesicBiologyAvailability.AllLocomotions
             });
             fixture.SetPhotosyntheticLight(true);
+            fixture.SetPublishedTemperature(350f);
             fixture.Controls(oxygen: true);
             var thermalRange = new Vector2(330f, 390f);
             fixture.runtime.SetFermentationControls(.02f, .5f, .25f, true, .5f, 0f, 0f, thermalRange, 20f);
@@ -94,7 +95,10 @@ public sealed class GeodesicSulfurRuntimeTests
             bool dissolved = metabolisms[i] != MetabolismType.Predation;
             Assert.That(UsedParallelDemand(parallel, i), Is.EqualTo(dissolved), metabolisms[i].ToString());
             if (dissolved)
+            {
+                Assert.That(Get(DemandResult(parallel, i), "SampledInBurst"), Is.True);
                 Assert.That(ReadRequestDouble(parallel, i, "Actual"), Is.Positive, metabolisms[i].ToString());
+            }
         }
         // H and Photo compete for CO2. Fermentation and saprotrophy compete for organic carbon.
         foreach (int i in new[] { 0, 1, 2, 3 })
@@ -257,11 +261,13 @@ public sealed class GeodesicSulfurRuntimeTests
         Assert.That(fixture.State.Energy[0], Is.GreaterThan(1f), "Swap-back keeps the committed survivor energy");
     }
 
-    private static bool UsedParallelDemand(Fixture fixture, int index)
+    private static bool UsedParallelDemand(Fixture fixture, int index) =>
+        (bool)Get(DemandResult(fixture, index), "Prepared");
+
+    private static object DemandResult(Fixture fixture, int index)
     {
         object results = Get(fixture.runtime, "reactionDemandResults");
-        object result = results.GetType().GetProperty("Item").GetValue(results, new object[] { index });
-        return (bool)Get(result, "Prepared");
+        return results.GetType().GetProperty("Item").GetValue(results, new object[] { index });
     }
 
     private static double ReadRequestDouble(Fixture fixture, int index, string field)
@@ -544,6 +550,23 @@ public sealed class GeodesicSulfurRuntimeTests
         }
         public void Controls(float activity = 1f, bool oxygen = false, float outer = 0f, float inner = 0f) =>
             runtime.SetSulfurControls(activity, oxygen, .6f, outer, inner, .0005f, .001f, new Vector2(333.15f,393.15f), 20f);
+        public void SetPublishedTemperature(float kelvin)
+        {
+            var surface = root.GetComponent<GeodesicSurfaceTemperatureField>();
+            var ocean = root.AddComponent<GeodesicOceanTemperatureField>();
+            var temperatures = new float[grid.CellCount];
+            Array.Fill(temperatures, kelvin);
+            Set(surface, "initialized", true);
+            Set(surface, "runtimeCellCount", grid.CellCount);
+            Set(surface, "surfaceTemperatureKelvinByCell", temperatures);
+            Set(ocean, "surfaceField", surface);
+            Set(ocean, "sourceGrid", grid);
+            Set(ocean, "initialized", true);
+            Set(ocean, "subsurfaceTemperatureKelvinByNode", new float[grid.NodeCapacity]);
+            Set(runtime, "oceanTemperature", ocean);
+            runtime.SetLifecycleThermalSamplingMode(LifecycleThermalSamplingMode.Optimized);
+        }
+
         public void SetPhotosyntheticLight(bool illuminated)
         {
             var surface = root.AddComponent<GeodesicSurfaceTemperatureField>();

@@ -688,7 +688,7 @@ public sealed partial class GeodesicBiologyRuntime
 
         int node = grid.GetNodeIndex(cell, layer);
         request.Node = node;
-        if (!CanBuildDissolvedRequest(metabolism))
+        if (!CanBuildDissolvedRequest(metabolism, availability))
         {
             if (metabolism == MetabolismType.Predation) TrackPredator(i, state, dt);
             requests[i] = request;
@@ -943,8 +943,7 @@ public sealed partial class GeodesicBiologyRuntime
         bool observeEvolution = evolutionDiagnostics.Enabled;
         int sampleOffset = PerformanceSampleOffset;
         if (sampleOffset >= 0) lifecycleAttribution ??= new LifecycleAttributionCounters();
-        var preparedVents = ThermalSamplingMode == LifecycleThermalSamplingMode.Optimized && experiencedTemperature != null
-            ? experiencedTemperature.GetLifecycleOceanVentLookup(grid) : null;
+        var preparedVents = PreparedOceanVents;
         bool optimizedThermal = ThermalExecutionMode == LifecycleThermalExecutionMode.OptimizedManaged;
         uint preparedVersion = temperatureSettingsVersion;
         var preparedThermal = optimizedThermal

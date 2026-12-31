@@ -51,7 +51,9 @@ public sealed partial class GeodesicBiologyRuntime
     }
 
     private LifecycleColorSettings? lifecyclePalette;
-    private NativeArray<LifecycleInput> lifecycleInputs;
+    // Demand and lifecycle complete synchronously. Each phase writes its own exceptions
+    // (managed samples or exact Unity transforms) before reading this scratch.
+    private NativeArray<ThermalInput> lifecycleInputs;
     private NativeArray<LifecycleEvent> lifecycleEvents;
     private NativeArray<LifecycleBlock> lifecycleBlocks;
     private Func<float, float, float, MetabolismType, Color> lifecycleColorCalculator;
@@ -69,7 +71,7 @@ public sealed partial class GeodesicBiologyRuntime
 
     private const int LifecycleBlockSize = 128;
 
-    private struct LifecycleInput
+    private struct ThermalInput
     {
         internal float Temperature;
         internal Vector3 Local;
@@ -95,22 +97,22 @@ public sealed partial class GeodesicBiologyRuntime
 
     // Owned by this runtime. No slot data is retained here. The layer counts are borrowed
     // from the immutable movement mirror for the duration of a dispatch.
-    private LifecycleTemperatures lifecycleTemperatures;
+    private BiologicalTemperatures biologicalTemperatures;
     private float[] mirroredSurface, mirroredSubsurface;
     private int mirroredTemperatureGeneration;
     private VentLookup mirroredVents;
 
-    private struct LifecycleTemperatures
+    private struct BiologicalTemperatures
     {
         [ReadOnly] internal NativeArray<float> Surface, Subsurface;
         [ReadOnly] internal NativeArray<int> Offsets;
         [ReadOnly] internal NativeArray<VentLookup.Column> Candidates;
-        internal bool UseStagedLocal;
+        internal bool UseStagedLocal, RoundVentSmooth;
         internal float Falloff, Source;
         internal int Stride;
 
         internal float Sample(int cell, int layer, Vector3 position, NativeArray<byte> layers,
-            int slot, NativeArray<LifecycleInput> inputs)
+            int slot, NativeArray<ThermalInput> inputs)
         {
             if ((uint)cell >= (uint)layers.Length || (uint)layer >= layers[cell]
                 || !GeodesicBiologyDiagnostics.FinitePosition(position)) return float.NaN;
@@ -134,7 +136,7 @@ public sealed partial class GeodesicBiologyRuntime
                 if (!float.IsFinite(distance)) continue;
                 finiteDistance = true;
                 if (!(Falloff > 0f) || !float.IsFinite(Falloff) || !float.IsFinite(column.BoundedStrength)) continue;
-                float influence = Influence(distance, column.CoreRadius, Falloff, column.BoundedStrength);
+                float influence = Influence(distance, column.CoreRadius, Falloff, column.BoundedStrength, RoundVentSmooth);
                 if (influence > strongest) strongest = influence;
             }
             if (!finiteDistance) return background;
@@ -147,13 +149,14 @@ public sealed partial class GeodesicBiologyRuntime
         }
 
         // Match Windows Mono's intermediate precision in the smootherstep and blend.
-        private static float Influence(float distance, float core, float falloff, float strength)
+        internal static float Influence(float distance, float core, float falloff, float strength, bool roundSmooth)
         {
 #if UNITY_EDITOR_WIN || (UNITY_STANDALONE_WIN && ENABLE_MONO)
             if (distance <= core) return strength;
             if (distance >= (double)core + falloff) return 0f;
             double x = Mathf.Clamp01((float)(((double)distance - core) / falloff));
             double smooth = 1d - x * x * x * (x * (x * 6d - 15d) + 10d);
+            if (roundSmooth) smooth = (float)smooth;
             return Mathf.Clamp01((float)(smooth * strength));
 #else
             return GeodesicVentThermalModel.EvaluateBoundedInfluence(distance, core, falloff, strength);
@@ -161,8 +164,12 @@ public sealed partial class GeodesicBiologyRuntime
         }
     }
 
-    private bool PrepareLifecycleTemperatures(VentLookup vents, out Transform inverse)
+    private VentLookup PreparedOceanVents => ThermalSamplingMode == LifecycleThermalSamplingMode.Optimized
+        && experiencedTemperature != null ? experiencedTemperature.GetLifecycleOceanVentLookup(grid) : null;
+
+    private bool PrepareBiologicalTemperatures(VentLookup vents, out Transform inverse)
     {
+        EnsurePassiveWorldMirror();
         var surface = oceanTemperature != null ? oceanTemperature.SurfaceKelvinByCell : null;
         var subsurface = oceanTemperature != null ? oceanTemperature.SubsurfaceKelvinByNode : null;
         bool available = ThermalSamplingMode == LifecycleThermalSamplingMode.Optimized
@@ -171,7 +178,7 @@ public sealed partial class GeodesicBiologyRuntime
             && (vents != null || experiencedTemperature == null || !experiencedTemperature.IsInitialized);
 
         // A scheduled job needs valid containers even when it uses staged scalar samples.
-        ref var view = ref lifecycleTemperatures;
+        ref var view = ref biologicalTemperatures;
         if (!available)
         {
             surface = subsurface = Array.Empty<float>();
@@ -221,6 +228,12 @@ public sealed partial class GeodesicBiologyRuntime
         return available;
     }
 
+    private void EnsureThermalInputs(int required)
+    {
+        if (!lifecycleInputs.IsCreated || lifecycleInputs.Length < required)
+            ResizeLifecycleBuffer(ref lifecycleInputs, required == 0 ? 0 : Mathf.NextPowerOfTwo(required));
+    }
+
     private static void ResizeLifecycleBuffer<T>(ref NativeArray<T> array, int length) where T : struct
     {
         if (array.IsCreated && array.Length == length) return;
@@ -228,14 +241,17 @@ public sealed partial class GeodesicBiologyRuntime
         array = new NativeArray<T>(length, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
     }
 
+    [BurstDiscard]
+    private static void MarkManaged(ref bool sampledInBurst) => sampledInBurst = false;
+
     [BurstCompile(CompileSynchronously = true, FloatMode = FloatMode.Strict, FloatPrecision = FloatPrecision.High)]
     private struct LifecycleJob : IJobParallelFor
     {
-        [ReadOnly] internal NativeArray<LifecycleInput> Inputs;
+        [ReadOnly] internal NativeArray<ThermalInput> Inputs;
         [ReadOnly] internal NativeArray<int> Cells, Layers;
         [ReadOnly] internal NativeArray<Vector3> Positions;
         [ReadOnly] internal NativeArray<byte> LayerCounts;
-        internal LifecycleTemperatures Temperatures;
+        internal BiologicalTemperatures Temperatures;
         internal bool NativeSampling, CheckCaptures;
         [ReadOnly] internal NativeArray<float> Min, Max, Margin, Lifespan, Store, Target;
         [ReadOnly] internal NativeArray<MetabolismType> Metabolism;
@@ -253,9 +269,6 @@ public sealed partial class GeodesicBiologyRuntime
         internal int Count;
         internal bool TrialOpen, Carbon, CalculateColor, CallbackColor;
         internal float Cost, Multiple, Basal, Stress;
-
-        [BurstDiscard]
-        private static void MarkManaged(ref bool sampledInBurst) => sampledInBurst = false;
 
         public void Execute(int block)
         {
@@ -327,12 +340,10 @@ public sealed partial class GeodesicBiologyRuntime
                 ResizeLifecycleBuffer(ref lifecycleBlocks, Mathf.NextPowerOfTwo(blocks));
             }
 
-            EnsurePassiveWorldMirror();
-            nativeSampling = PrepareLifecycleTemperatures(vents, out var inverse);
-            bool transformCandidates = lifecycleTemperatures.UseStagedLocal;
+            nativeSampling = PrepareBiologicalTemperatures(vents, out var inverse);
+            bool transformCandidates = biologicalTemperatures.UseStagedLocal;
             bool stageInputs = !nativeSampling || preyIndexReady || transformCandidates;
-            if (!lifecycleInputs.IsCreated || (stageInputs && lifecycleInputs.Length < count))
-                ResizeLifecycleBuffer(ref lifecycleInputs, stageInputs ? lifecycleEvents.Length : 0);
+            EnsureThermalInputs(stageInputs ? count : 0);
             if (stageInputs)
             {
                 // Capture identity belongs to the managed prey index. Ordinary native
@@ -346,7 +357,7 @@ public sealed partial class GeodesicBiologyRuntime
                     bool local = transformCandidates && !captured && (uint)cells[i] < (uint)grid.CellCount
                         && vents.TryGetCandidateRange(cells[i], out _, out _);
                     if (nativeSampling && !preyIndexReady && !local) continue;
-                    inputs[i] = new LifecycleInput
+                    inputs[i] = new ThermalInput
                     {
                         Local = local ? inverse.InverseTransformPoint(positions[i]) : default,
                         Captured = captured,
@@ -360,7 +371,7 @@ public sealed partial class GeodesicBiologyRuntime
         using (LifecycleSchedule.Auto())
             handle = new LifecycleJob
             {
-                Temperatures = lifecycleTemperatures, NativeSampling = nativeSampling, CheckCaptures = preyIndexReady,
+                Temperatures = biologicalTemperatures, NativeSampling = nativeSampling, CheckCaptures = preyIndexReady,
                 Positions = state.NativePosition, Cells = state.NativeGeodesicCellIndex,
                 Layers = state.NativeCurrentOceanLayerIndex, LayerCounts = passiveLayerCounts,
                 Inputs = lifecycleInputs, Events = lifecycleEvents, Blocks = lifecycleBlocks, Count = count,
@@ -381,10 +392,10 @@ public sealed partial class GeodesicBiologyRuntime
 
     private void ReleaseLifecycleThermalStorage()
     {
-        DisposeNative(ref lifecycleTemperatures.Surface);
-        DisposeNative(ref lifecycleTemperatures.Subsurface);
-        DisposeNative(ref lifecycleTemperatures.Offsets);
-        DisposeNative(ref lifecycleTemperatures.Candidates);
+        DisposeNative(ref biologicalTemperatures.Surface);
+        DisposeNative(ref biologicalTemperatures.Subsurface);
+        DisposeNative(ref biologicalTemperatures.Offsets);
+        DisposeNative(ref biologicalTemperatures.Candidates);
         mirroredSurface = mirroredSubsurface = null;
         mirroredVents = null;
         DisposeNative(ref lifecycleInputs);

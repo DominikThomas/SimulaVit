@@ -542,8 +542,10 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         }
     }
 
-    [Test]
-    public void ParallelRequestDemandPreservesDistinctVentTemperaturesWithinOneNode()
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    [TestCase(false, true)]
+    public void ParallelRequestDemandPreservesDistinctVentTemperaturesWithinOneNode(bool native, bool transformed)
     {
         if (!GeodesicBiologyRuntime.ReactionDemandBurstAvailable)
             Assert.Ignore("Burst is required for the parallel request comparison.");
@@ -551,8 +553,10 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         using var serial = new Fixture(1d, 1d, withVents: true);
         using var parallel = new Fixture(1d, 1d, withVents: true);
         parallel.EnableParallelRequestDemand();
+        parallel.SetThermalMode(native);
         foreach (var fixture in new[] { serial, parallel })
         {
+            if (transformed) fixture.TransformPlanet();
             fixture.AddVentAgent(fixture.VentPosition(0f));
             fixture.AddVentAgent(fixture.VentPosition(.14f));
             fixture.Step(.5f, 0f, 10, GeodesicBiologyTemperatureSettings.Default);
@@ -564,10 +568,71 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
 
         for (int i = 0; i < 2; i++)
         {
+            parallel.AssertRequestSampling(i, native);
             Assert.That(parallel.RequestTemperature(i), Is.EqualTo(serial.RequestTemperature(i)));
+            Assert.That(parallel.RequestTemperature(i), Is.EqualTo(
+                parallel.ReferenceTemperature(0, 1, parallel.State.Position[i], 290f)));
             Assert.That(parallel.State.Energy[i], Is.EqualTo(serial.State.Energy[i]));
             Assert.That(parallel.State.OrganicCStore[i], Is.EqualTo(serial.State.OrganicCStore[i]));
         }
+    }
+
+    [Test]
+    public void DemandMatchesScalarAcrossVentGradientAndPublicationChanges()
+    {
+        if (!GeodesicBiologyRuntime.ReactionDemandBurstAvailable) Assert.Ignore("Burst required.");
+        using var f = new Fixture(1d, 1d, withVents: true);
+        f.SetThermalMode(true);
+        f.EnableParallelRequestDemand();
+        const int count = 1025;
+        var random = new System.Random(123456);
+        for (int i = 0; i < count; ++i) f.AddVentAgent(f.VentPosition(0f));
+        foreach (float background in new[] { 290f, 283.7412f, 312.8934f, 277.153f })
+        {
+            f.PublishTemperature(300f, background);
+            for (int i = 0; i < count; ++i)
+                f.State.Position[i] = f.VentPosition((float)random.NextDouble() * .22f,
+                    7.48f + (float)random.NextDouble() * .2f);
+            f.Step(.25f, 0f, count, GeodesicBiologyTemperatureSettings.Default);
+            f.AssertRequestSampling(count - 1, true);
+            for (int i = 0; i < count; ++i)
+            {
+                float reference = f.ReferenceTemperature(0, 1, f.State.Position[i], background);
+                Assert.That(BitConverter.SingleToInt32Bits(f.RequestTemperature(i)),
+                    Is.EqualTo(BitConverter.SingleToInt32Bits(reference)), $"slot {i} at {background:R} K");
+            }
+        }
+    }
+
+    [Test]
+    public void DemandSamplesLayerAfterMovementAndRefreshesBothBackgrounds()
+    {
+        if (!GeodesicBiologyRuntime.ReactionDemandBurstAvailable) Assert.Ignore("Burst required.");
+        using var f = new Fixture(1d, 1d, withVents: true);
+        f.SetThermalMode(true);
+        f.EnableParallelRequestDemand();
+        for (int i = 0; i < 2; i++)
+        {
+            f.AddVentAgent(f.WorldCellPosition(f.FarCell, 1));
+            f.State.GeodesicCellIndex[i] = f.FarCell;
+        }
+        void Check(float first, float second)
+        {
+            f.Step(.25f, 0f, 10, GeodesicBiologyTemperatureSettings.Default);
+            f.AssertRequestSampling(0, true);
+            f.AssertRequestSampling(1, true);
+            Assert.That(f.RequestTemperature(0), Is.EqualTo(first));
+            Assert.That(f.RequestTemperature(1), Is.EqualTo(second));
+        }
+        Check(290f, 290f);
+        f.State.Locomotion[0] = LocomotionType.PassiveDrift;
+        f.State.NextPassiveVerticalDriftTime[0] = .26f;
+        f.State.PrecisePassiveVerticalDeadline[0] = .26d;
+        Check(300f, 290f);
+        Assert.That(f.State.CurrentOceanLayerIndex[0], Is.Zero);
+        f.State.Locomotion[0] = LocomotionType.Anchored;
+        f.PublishTemperature(315f, 278f);
+        Check(315f, 278f);
     }
 
     [Test]
@@ -1442,6 +1507,16 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         private void RecordLifecycleDeath(MetabolismType metabolism, DeathCause cause) => Deaths.Add(cause);
 
         public void EnableParallelRequestDemand() => runtime.ReactionDemandParallelMinimumCount = 1;
+
+        public void AssertRequestSampling(int index, bool native)
+        {
+            var results = Get(runtime, "reactionDemandResults");
+            object result = results.GetType().GetProperty("Item").GetValue(results, new object[] { index });
+            Assert.That(Get(result, "Prepared"), Is.True);
+            Assert.That(Get(result, "SampledInBurst"), Is.EqualTo(native));
+            if (native && root.transform.localToWorldMatrix.isIdentity)
+                Assert.That(NativeBufferLength("lifecycleInputs"), Is.Zero, "No slot staging for identity planets");
+        }
 
         public float RequestTemperature(int index)
         {

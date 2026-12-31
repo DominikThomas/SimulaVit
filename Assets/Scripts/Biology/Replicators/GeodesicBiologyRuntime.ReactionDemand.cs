@@ -15,33 +15,37 @@ public sealed partial class GeodesicBiologyRuntime
         new ProfilerMarker("GeodesicBiology.ReactionEvaluation.RequestBuild.JobComplete");
 
     internal static bool ReactionDemandBurstAvailable => BurstCompiler.IsEnabled;
+    // Windows Mono can round the scalar sampler's float local before multiplying
+    // by strength (unoptimized Player) or retain a wide intermediate (optimized
+    // Editor). At x = 7/64 and strength = 3/4 the two results differ by one ULP.
+    // Probe once on the managed side. Lifecycle keeps its existing wide semantics.
+    private static readonly bool RoundDemandVentSmooth =
+        GeodesicVentThermalModel.EvaluateBoundedInfluence(7f, 0f, 64f, .75f)
+        != BiologicalTemperatures.Influence(7f, 0f, 64f, .75f, false);
+
     internal int ReactionDemandParallelMinimumCount { get; set; } = 1024;
-    private NativeArray<ReactionDemandInput> reactionDemandInputs;
     private NativeArray<ReactionDemandResult> reactionDemandResults;
     private NativeArray<ReactionDemandHabitat> reactionDemandHabitats;
 
     private struct ReactionDemandHabitat
     {
-        internal int Generation;
-        internal bool HasVentCandidates, HasPhotosyntheticRecipe;
-        internal bool HasHydrogenOxygenEfficiency, HasFermentationOxygenEfficiency;
-        internal float BackgroundTemperature;
+        internal int Generation, PreparedMetabolisms;
         internal float Oxygen, OrganicCarbon;
         internal float HydrogenOxygenEfficiency, FermentationOxygenEfficiency;
+        internal float SulfurOxygenEfficiency, MethaneOxygenEfficiency;
         internal double PhotosyntheticCo2Need;
     }
 
     private struct ReactionDemandInput
     {
-        internal bool Active, UseBackgroundTemperature;
         internal int Node, Cell, Layer;
         internal MetabolismType Metabolism;
-        internal float Temperature, Min, Max, Margin, OxygenEfficiency, Store;
+        internal float Min, Max, Margin, OxygenEfficiency, Store;
     }
 
     private struct ReactionDemandResult
     {
-        internal bool Prepared;
+        internal bool Prepared, SampledInBurst;
         internal float OxygenEfficiency;
         internal Request Request;
     }
@@ -76,7 +80,15 @@ public sealed partial class GeodesicBiologyRuntime
     [BurstCompile(CompileSynchronously = true, FloatMode = FloatMode.Strict, FloatPrecision = FloatPrecision.High)]
     private struct ReactionDemandJob : IJobParallelFor
     {
-        [ReadOnly] internal NativeArray<ReactionDemandInput> Inputs;
+        [ReadOnly] internal NativeArray<ThermalInput> Inputs;
+        [ReadOnly] internal NativeArray<int> Cells, Layers;
+        [ReadOnly] internal NativeArray<Vector3> Positions;
+        [ReadOnly] internal NativeArray<byte> LayerCounts;
+        [ReadOnly] internal NativeArray<MetabolismType> Metabolism;
+        [ReadOnly] internal NativeArray<float> Min, Max, Margin, Store;
+        internal BiologicalTemperatures Temperatures;
+        internal bool NativeSampling;
+        internal GeodesicBiologyAvailability Availability;
         [ReadOnly] internal NativeArray<ReactionDemandHabitat> Habitats;
         [ReadOnly] internal NativeArray<float>.ReadOnly Energy;
         [WriteOnly] internal NativeArray<ReactionDemandResult> Results;
@@ -84,24 +96,40 @@ public sealed partial class GeodesicBiologyRuntime
 
         public void Execute(int index)
         {
-            var input = Inputs[index];
-            if (!input.Active)
+            int cell = Cells[index], layer = Layers[index];
+            var metabolism = Metabolism[index];
+            if (!CanBuildDissolvedRequest(metabolism, Availability)
+                || (uint)cell >= (uint)LayerCounts.Length || (uint)layer >= LayerCounts[cell])
             {
                 Results[index] = default;
                 return;
             }
 
-            var habitat = Habitats[input.Node];
-            float temperature = input.UseBackgroundTemperature ? habitat.BackgroundTemperature : input.Temperature;
-            input.OxygenEfficiency = input.Metabolism switch
+            int node = cell * Temperatures.Stride + layer;
+            var habitat = Habitats[node];
+            float temperature = NativeSampling
+                ? Temperatures.Sample(cell, layer, Positions[index], LayerCounts, index, Inputs)
+                : Inputs[index].Temperature;
+            var input = new ReactionDemandInput
+            {
+                Cell = cell, Layer = layer, Node = node, Metabolism = metabolism,
+                Min = Min[index], Max = Max[index], Margin = Margin[index],
+                Store = metabolism == MetabolismType.Fermentation ? 0f : Store[index]
+            };
+            input.OxygenEfficiency = metabolism switch
             {
                 MetabolismType.Hydrogenotrophy => habitat.HydrogenOxygenEfficiency,
                 MetabolismType.Fermentation => habitat.FermentationOxygenEfficiency,
-                _ => input.OxygenEfficiency
+                MetabolismType.SulfurChemosynthesis => habitat.SulfurOxygenEfficiency,
+                MetabolismType.Methanogenesis => habitat.MethaneOxygenEfficiency,
+                _ => 1f
             };
+            bool sampledInBurst = NativeSampling;
+            MarkManaged(ref sampledInBurst);
             Results[index] = new ReactionDemandResult
             {
                 Prepared = true,
+                SampledInBurst = sampledInBurst,
                 OxygenEfficiency = input.OxygenEfficiency,
                 Request = BuildDissolvedRequest(input, temperature, habitat, Settings,
                     RequestUsesEnergy(input.Metabolism) ? Energy[index] : 0f)
@@ -114,19 +142,11 @@ public sealed partial class GeodesicBiologyRuntime
     {
         int count = state.Count;
         if (count < ReactionDemandParallelMinimumCount || !ReactionDemandBurstAvailable) return false;
-        bool anySupported = false;
+        bool anySupported = false, nativeSampling;
         using (RequestBuildInputStaging.Auto())
         {
-            if (reactionDemandInputs.Length < count)
-            {
-                DisposeNative(ref reactionDemandInputs);
-                DisposeNative(ref reactionDemandResults);
-                int capacity = Mathf.NextPowerOfTwo(count);
-                reactionDemandInputs = new NativeArray<ReactionDemandInput>(capacity, Allocator.Persistent,
-                    NativeArrayOptions.UninitializedMemory);
-                reactionDemandResults = new NativeArray<ReactionDemandResult>(capacity, Allocator.Persistent,
-                    NativeArrayOptions.UninitializedMemory);
-            }
+            if (reactionDemandResults.Length < count)
+                ResizeLifecycleBuffer(ref reactionDemandResults, Mathf.NextPowerOfTwo(count));
 
             if (reactionDemandHabitats.Length != grid.NodeCapacity)
             {
@@ -134,88 +154,80 @@ public sealed partial class GeodesicBiologyRuntime
                 reactionDemandHabitats = new NativeArray<ReactionDemandHabitat>(grid.NodeCapacity, Allocator.Persistent);
             }
 
+            var vents = PreparedOceanVents;
+            nativeSampling = PrepareBiologicalTemperatures(vents, out var inverse);
+            bool transformCandidates = biologicalTemperatures.UseStagedLocal;
+            EnsureThermalInputs(!nativeSampling || transformCandidates ? count : 0);
+
+            var cells = state.GeodesicCellIndex;
+            var layers = state.CurrentOceanLayerIndex;
+            var metabolisms = state.Metabolism;
+            var habitats = reactionDemandHabitats.AsSpan();
             for (int i = 0; i < count; i++)
             {
-                int cell = state.GeodesicCellIndex[i], layer = state.CurrentOceanLayerIndex[i];
-                var metabolism = state.Metabolism[i];
-                if (!CanBuildDissolvedRequest(metabolism) || !grid.IsNodeActive(cell, layer))
-                {
-                    reactionDemandInputs[i] = default;
-                    continue;
-                }
+                int cell = cells[i], layer = layers[i];
+                var metabolism = metabolisms[i];
+                if (!CanBuildDissolvedRequest(metabolism, availability) || !grid.IsNodeActive(cell, layer)) continue;
 
                 anySupported = true;
+                if (!nativeSampling)
+                    lifecycleInputs[i] = new ThermalInput { Temperature = GetBiologicalTemperature(i, state) };
+                else if (transformCandidates && vents.TryGetCandidateRange(cell, out _, out _))
+                    lifecycleInputs[i] = new ThermalInput { Local = inverse.InverseTransformPoint(state.Position[i]) };
+
+                // Light and oxygen recipes still depend on managed fields. Evaluate each
+                // occupied node/metabolism once, in first encounter order.
                 int node = grid.GetNodeIndex(cell, layer);
-                var habitat = reactionDemandHabitats[node];
-                bool writeHabitat = habitat.Generation != generation;
-                if (writeHabitat)
+                ref var habitat = ref habitats[node];
+                if (habitat.Generation != generation)
                 {
-                    // The preceding occupied-habitat pass has already populated the background.
                     habitat = new ReactionDemandHabitat
                     {
                         Generation = generation,
-                        BackgroundTemperature = temperatureByNode[node],
                         Oxygen = oxygenByNode[node],
-                        OrganicCarbon = organicCarbonByNode[node],
-                        HasVentCandidates = experiencedTemperature != null
-                            && experiencedTemperature.HasLocalInfluenceCandidates(cell, layer)
+                        OrganicCarbon = organicCarbonByNode[node]
                     };
                 }
-                // Oxygen and inhibition settings are fixed for the pass. Use the same
-                // managed calculation as the scalar path before sending the float to Burst.
-                float oxygenEfficiency = 1f;
+                int bit = 1 << (int)metabolism;
+                if ((habitat.PreparedMetabolisms & bit) != 0) continue;
+                habitat.PreparedMetabolisms |= bit;
+                float efficiency = GetRequestOxygenEfficiency(metabolism, habitat.Oxygen,
+                    oxygenInhibition, oxygenComfort, oxygenStress, oxygenFloor);
                 switch (metabolism)
                 {
-                    case MetabolismType.Photosynthesis when !habitat.HasPhotosyntheticRecipe:
+                    case MetabolismType.Photosynthesis:
                         habitat.PhotosyntheticCo2Need = CalculatePhotosyntheticCo2Need(photoCo2, photoEnergy,
                             GetCachedPhotosyntheticLight(node, cell, layer));
-                        habitat.HasPhotosyntheticRecipe = true;
-                        writeHabitat = true;
                         break;
-                    case MetabolismType.Hydrogenotrophy when !habitat.HasHydrogenOxygenEfficiency:
-                        habitat.HydrogenOxygenEfficiency = GetRequestOxygenEfficiency(metabolism, habitat.Oxygen,
-                            oxygenInhibition, oxygenComfort, oxygenStress, oxygenFloor);
-                        habitat.HasHydrogenOxygenEfficiency = true;
-                        writeHabitat = true;
+                    case MetabolismType.Hydrogenotrophy:
+                        habitat.HydrogenOxygenEfficiency = efficiency;
                         break;
-                    case MetabolismType.Fermentation when !habitat.HasFermentationOxygenEfficiency:
-                        habitat.FermentationOxygenEfficiency = GetRequestOxygenEfficiency(metabolism, habitat.Oxygen,
-                            oxygenInhibition, oxygenComfort, oxygenStress, oxygenFloor);
-                        habitat.HasFermentationOxygenEfficiency = true;
-                        writeHabitat = true;
+                    case MetabolismType.Fermentation:
+                        habitat.FermentationOxygenEfficiency = efficiency;
                         break;
                     case MetabolismType.SulfurChemosynthesis:
+                        habitat.SulfurOxygenEfficiency = efficiency;
+                        break;
                     case MetabolismType.Methanogenesis:
-                        oxygenEfficiency = GetRequestOxygenEfficiency(metabolism, habitat.Oxygen,
-                            oxygenInhibition, oxygenComfort, oxygenStress, oxygenFloor);
+                        habitat.MethaneOxygenEfficiency = efficiency;
                         break;
                 }
-                if (writeHabitat) reactionDemandHabitats[node] = habitat;
-
-                reactionDemandInputs[i] = new ReactionDemandInput
-                {
-                    Active = true,
-                    Node = node,
-                    Cell = cell,
-                    Layer = layer,
-                    Metabolism = metabolism,
-                    UseBackgroundTemperature = !habitat.HasVentCandidates && GeodesicBiologyDiagnostics.FinitePosition(state.Position[i]),
-                    Temperature = habitat.HasVentCandidates ? GetBiologicalTemperature(i, state) : float.NaN,
-                    Min = state.OptimalTempMin[i],
-                    Max = state.OptimalTempMax[i],
-                    Margin = state.LethalTempMargin[i],
-                    OxygenEfficiency = oxygenEfficiency,
-                    Store = metabolism == MetabolismType.Fermentation ? 0f : state.OrganicCStore[i]
-                };
             }
         }
 
         if (!anySupported) return false;
+        var temperatures = biologicalTemperatures;
+        temperatures.RoundVentSmooth = RoundDemandVentSmooth;
         JobHandle handle;
         using (RequestBuildJobSchedule.Auto())
             handle = new ReactionDemandJob
             {
-                Inputs = reactionDemandInputs,
+                Inputs = lifecycleInputs, Temperatures = temperatures, NativeSampling = nativeSampling,
+                Cells = state.NativeGeodesicCellIndex, Layers = state.NativeCurrentOceanLayerIndex,
+                Positions = state.NativePosition, LayerCounts = passiveLayerCounts,
+                Metabolism = state.NativeMetabolism, Availability = availability,
+                Min = state.NativeOptimalTempMin, Max = state.NativeOptimalTempMax,
+                Margin = state.NativeLethalTempMargin, Store = state.NativeOrganicCStore,
                 Habitats = reactionDemandHabitats,
                 Energy = state.ReadOnlyEnergy,
                 Results = reactionDemandResults,
@@ -228,12 +240,11 @@ public sealed partial class GeodesicBiologyRuntime
 
     private void ReleaseReactionDemandStorage()
     {
-        DisposeNative(ref reactionDemandInputs);
         DisposeNative(ref reactionDemandResults);
         DisposeNative(ref reactionDemandHabitats);
     }
 
-    private bool CanBuildDissolvedRequest(MetabolismType metabolism)
+    private static bool CanBuildDissolvedRequest(MetabolismType metabolism, GeodesicBiologyAvailability availability)
     {
         switch (metabolism)
         {
