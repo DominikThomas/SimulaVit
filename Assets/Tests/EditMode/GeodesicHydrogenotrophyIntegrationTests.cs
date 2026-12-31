@@ -293,6 +293,74 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         }
     }
 
+    [Test]
+    public void BurstLifecycleReadsMovedLayerAndPublishedBackground()
+    {
+        using var f = new Fixture(1d, 1d, withVents: true);
+        f.SetThermalMode(true);
+        f.EnableParallelThermalExecution();
+        for (int i = 0; i < 2; i++)
+        {
+            f.AddVentAgent(f.WorldCellPosition(f.FarCell, 1));
+            f.State.GeodesicCellIndex[i] = f.FarCell;
+        }
+        f.AssertBurstTemperatures(290f, 290f);
+        f.State.Locomotion[0] = LocomotionType.PassiveDrift;
+        f.State.NextPassiveVerticalDriftTime[0] = .01f;
+        f.State.PrecisePassiveVerticalDeadline[0] = .01d;
+        f.Move(.1f);
+        Assert.That(f.State.CurrentOceanLayerIndex[0], Is.Zero);
+        f.AssertBurstTemperatures(300f, 290f);
+        f.PublishTemperature(315f, 278f);
+        f.AssertBurstTemperatures(315f, 278f);
+    }
+
+    [Test]
+    public void BurstLifecycleMatchesVentGradientAcrossBlocks()
+    {
+        using var f = new Fixture(1d, 1d, withVents: true);
+        f.SetThermalMode(true);
+        f.EnableParallelThermalExecution();
+        var expected = new float[259];
+        for (int i = 0; i < expected.Length; ++i)
+        {
+            Vector3 position = f.VentPosition(.05f + i * .0006f, 7.5f + (i % 19) * .01f);
+            f.AddVentAgent(position);
+            expected[i] = f.ReferenceTemperature(0, 1, position, 290f);
+        }
+        f.AssertBurstTemperatures(expected);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void BurstLifecycleSamplesIndividualVentPositionsAndReusedSlots(bool transformed)
+    {
+        using var f = new Fixture(1d, 1d, withVents: true);
+        f.SetThermalMode(true);
+        f.EnableParallelThermalExecution();
+        f.AddVentAgent(f.VentPosition(0f));
+        f.AddVentAgent(f.VentPosition(.14f));
+        float Core() => f.AssertThermalParity(0, 1, f.State.Position[0]);
+        float Edge() => f.AssertThermalParity(0, 1, f.State.Position[1]);
+        Assert.That(Core(), Is.GreaterThan(Edge()));
+        f.AssertBurstTemperatures(Core(), Edge());
+        if (transformed) f.TransformPlanet();
+        f.PublishVentSource(200f);
+        f.State.Position[0] = f.VentPosition(.02f);
+        foreach (float offset in new[] { .081f, .103f, .14f, .176f, .195f, .24f })
+        {
+            f.State.Position[1] = f.VentPosition(offset);
+            f.AssertBurstTemperatures(Core(), Edge());
+        }
+        long survivor = f.AgentId(1);
+        f.RemoveFirst();
+        Assert.That(f.AgentId(0), Is.EqualTo(survivor));
+        f.AddVentAgent(f.VentPosition(.11f));
+        f.AssertBurstTemperatures(Core(), Edge());
+        f.RebuildWithoutOutlets();
+        f.AssertBurstTemperatures(290f, 290f);
+    }
+
     [TestCase(false, false, false)]
     [TestCase(false, true, false)]
     [TestCase(true, false, false)]
@@ -1435,6 +1503,31 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         {
             Set(ocean, "submarineVentSourceTemperatureC", celsius);
             Invoke(runtime, "BeginBiologicalThermalStep");
+        }
+
+        public void RemoveFirst() => GeodesicBiologyRuntime.RemoveAgentAtSwapBack(0, agents, State);
+
+        public void RebuildWithoutOutlets()
+        {
+            Set(experienced, "outlets", Array.Empty<GeodesicVentOutlet>());
+            Invoke(experienced, "BuildLookup");
+        }
+
+        public void AssertBurstTemperatures(params float[] expected)
+        {
+            if (!GeodesicBiologyRuntime.LifecycleThermalBurstAvailable) Assert.Ignore("Burst required.");
+            for (int i = 0; i < expected.Length; ++i)
+            {
+                // Efficiency must be exactly one. A one-ULP error crosses the gate in either direction.
+                State.OptimalTempMin[i] = State.OptimalTempMax[i] = expected[i];
+                State.LethalTempMargin[i] = .001f;
+                State.CanReplicate[i] = false;
+            }
+            Lifecycle(0f, .5f, dt: .1f, trialSeconds: 0f);
+            Assert.That(runtime.LastLifecycleSampledInBurst, Is.True);
+            Assert.That(State.Count, Is.EqualTo(expected.Length));
+            for (int i = 0; i < expected.Length; ++i)
+                Assert.That(State.CanReplicate[i], Is.True, $"slot {i} expected {expected[i]:R} K");
         }
 
         public void ClearThermalVents() => experienced.Clear();

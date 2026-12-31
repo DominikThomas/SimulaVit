@@ -150,6 +150,7 @@ public sealed partial class GeodesicExperiencedTemperatureField : MonoBehaviour
 
     private void BuildLookup()
     {
+        lifecycleOceanVents = null;
         var grid=resources.SourceGrid; var topology=grid.SourceTopology; int cells=grid.CellCount;
         var counts=new int[cells]; var pairs=new List<Vector2Int>();
         var visited=new int[cells]; var queue=new int[cells];

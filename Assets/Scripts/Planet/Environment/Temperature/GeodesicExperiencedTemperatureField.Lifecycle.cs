@@ -15,9 +15,12 @@ public sealed partial class GeodesicExperiencedTemperatureField
         LifecycleOceanLookupSetupMilliseconds = (Stopwatch.GetTimestamp() - started) * (1000d / Stopwatch.Frequency);
     }
 
-    internal LifecycleOceanVentLookup GetLifecycleOceanVentLookup(GeodesicOceanLayerGrid grid) =>
-        lifecycleOceanVents != null && ReferenceEquals(lifecycleOceanVents.Grid, grid)
-        && IsInitialized && ReferenceEquals(resources.SourceGrid, grid) ? lifecycleOceanVents : null;
+    internal LifecycleOceanVentLookup GetLifecycleOceanVentLookup(GeodesicOceanLayerGrid grid)
+    {
+        if (!IsInitialized || !ReferenceEquals(resources.SourceGrid, grid)) return null;
+        PrepareLifecycleOceanVentLookup();
+        return ReferenceEquals(lifecycleOceanVents.Grid, grid) ? lifecycleOceanVents : null;
+    }
 
     // A world-scoped view of the existing broad phase and fixed submarine column inputs.
     // All active layers in an ocean cell are eligible for the same candidate range.
@@ -111,7 +114,10 @@ public sealed partial class GeodesicExperiencedTemperatureField
             return kelvin;
         }
 
-        private readonly struct Column
+        internal int[] Offsets => offsets;
+        internal Column Candidate(int cursor) => columns[indices[cursor]];
+
+        internal readonly struct Column
         {
             internal readonly Vector3 Normal;
             internal readonly float AnchorRadius, TopRadius, CoreRadius, BoundedStrength;

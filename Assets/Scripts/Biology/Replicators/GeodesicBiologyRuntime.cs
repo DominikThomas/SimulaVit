@@ -939,6 +939,7 @@ public sealed partial class GeodesicBiologyRuntime
         int maxPopulation, Action<MetabolismType, DeathCause> registerDeathCause, bool recordReactions, bool observeAccounting,
         float? divisionTrialSeconds)
     {
+        LastLifecycleSampledInBurst = false;
         bool observeEvolution = evolutionDiagnostics.Enabled;
         int sampleOffset = PerformanceSampleOffset;
         if (sampleOffset >= 0) lifecycleAttribution ??= new LifecycleAttributionCounters();

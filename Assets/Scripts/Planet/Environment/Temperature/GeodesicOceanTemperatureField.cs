@@ -164,6 +164,9 @@ public sealed class GeodesicOceanTemperatureField : MonoBehaviour
 
     public bool IsInitialized => initialized;
     public GeodesicOceanLayerGrid SourceGrid => sourceGrid;
+    // Read-only sources for the lifecycle snapshot. Layer zero always reads through to the surface.
+    internal float[] SurfaceKelvinByCell => initialized && surfaceField != null ? surfaceField.AuthoritativeTemperatureStorage : null;
+    internal float[] SubsurfaceKelvinByNode => initialized ? subsurfaceTemperatureKelvinByNode : null;
     public float LastVerticalExchangeSimulationDelta => liveLastVerticalExchangeSimulationDelta;
     public int LastVerticalSubstepCount => 1;
     public double LastVerticalExchangeDurationMilliseconds => liveLastVerticalExchangeDurationMilliseconds;
