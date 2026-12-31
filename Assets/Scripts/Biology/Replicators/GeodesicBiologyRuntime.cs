@@ -1081,17 +1081,23 @@ public sealed partial class GeodesicBiologyRuntime
             }
             if (metabolicColor != null)
             {
-                if (sample)
+                var colors = state.NativeColor;
+                uint storage = state.StorageVersion;
+                var agent = agents[i];
+                Color previous = sample ? colors[i] : default;
+                Color next;
+                using (ColorPublication.Measure(sample))
                 {
-                    var sampledColors = state.Color;
-                    Color previousColor = sampledColors[i];
-                    using (ColorPublication.Measure(true))
-                        state.Color[i] = agents[i].color = metabolicColor(state.Age[i], state.MaxLifespan[i] - state.Age[i], state.Energy[i], state.Metabolism[i]);
-                    if (previousColor.Equals(sampledColors[i]))
-                        attribution.Record(LifecycleAttributionCounters.Counter.UnchangedPackedColor);
+                    next = metabolicColor(state.Age[i], state.MaxLifespan[i] - state.Age[i], state.Energy[i], state.Metabolism[i]);
+                    agent.color = next;
+                    // The resolver can reenter Step and grow the population. Never
+                    // dereference the retired native allocation after a callback.
+                    if (state.StorageVersion == storage) colors[i] = next;
+                    else if (i < state.Count && i < agents.Count && ReferenceEquals(agent, agents[i]))
+                        state.Color[i] = next;
                 }
-                else
-                    state.Color[i] = agents[i].color = metabolicColor(state.Age[i], state.MaxLifespan[i] - state.Age[i], state.Energy[i], state.Metabolism[i]);
+                if (sample && previous.Equals(next))
+                    attribution.Record(LifecycleAttributionCounters.Counter.UnchangedPackedColor);
             }
             DeathCause cause = ClassifyLifecycleDeath(state.Energy[i], state.Age[i], state.MaxLifespan[i]);
             if (cause == DeathCause.Unknown) cause = exposureCause;

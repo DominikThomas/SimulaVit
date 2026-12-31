@@ -15,6 +15,9 @@ public class ReplicatorPopulationState : IDisposable
     private static readonly ProfilerMarker SwapBackRemoval = new ProfilerMarker("ReplicatorPopulationState.SwapBackRemoval");
     public int Count { get; private set; }
     internal uint StructuralVersion { get; private set; }
+    // Unlike the assertion-only structural counter, this protects borrowed storage
+    // across custom callbacks in players too.
+    internal uint StorageVersion { get; private set; }
 
     [System.Diagnostics.Conditional("UNITY_ASSERTIONS")]
     private void AdvanceStructuralVersion()
@@ -235,6 +238,7 @@ public class ReplicatorPopulationState : IDisposable
     {
         if (disposed) return;
         Reset();
+        unchecked { StorageVersion++; }
         DisposeNative(ref energy);
         DisposeNative(ref coldExposure);
         DisposeNative(ref heatExposure);
@@ -605,6 +609,7 @@ public class ReplicatorPopulationState : IDisposable
         using (CapacityGrowth.Auto())
         {
         AdvanceStructuralVersion();
+        unchecked { StorageVersion++; }
         int newCapacity = Mathf.NextPowerOfTwo(Mathf.Max(4, required));
         GrowNative(ref energy, newCapacity);
         GrowNative(ref coldExposure, newCapacity);

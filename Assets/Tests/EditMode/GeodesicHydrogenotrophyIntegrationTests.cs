@@ -559,6 +559,29 @@ public sealed class GeodesicHydrogenotrophyIntegrationTests
         Assert.That(fixture.ThermalWork.Evaluated, Is.EqualTo(detailed || sampledVisit ? 2 : 0));
     }
 
+    [Test]
+    public void ColorResolverCanGrowPopulationWithoutWritingRetiredStorage()
+    {
+        using var f = new Fixture(1d, 1d);
+        for (int i = 0; i < 4; i++)
+        {
+            f.AddAgent();
+            f.State.Energy[i] = 1f;
+        }
+        uint storage = f.State.StorageVersion;
+        f.SetColorResolver((_, _, _, _) =>
+        {
+            f.SetColorResolver(null);
+            f.AddAgent();
+            return Color.red;
+        });
+        f.Lifecycle(0f, .5f, trialSeconds: 0f);
+        Assert.That(f.State.StorageVersion, Is.Not.EqualTo(storage));
+        Assert.That(f.State.Color[3], Is.EqualTo(Color.red));
+        Assert.That(f.AgentAt(3).color, Is.EqualTo(Color.red));
+        Assert.That(f.State.Age[4], Is.Zero);
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public void ColorCallbackExceptionPropagatesBeforeEitherColorWrite(bool detailed)
