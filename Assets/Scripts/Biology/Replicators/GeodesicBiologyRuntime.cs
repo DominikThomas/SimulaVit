@@ -809,72 +809,109 @@ public sealed partial class GeodesicBiologyRuntime
         }
     }
 
-    private void CommitRequests(int count, ReplicatorPopulationState state, float maxStore, float photoEnergy, bool observeAccounting)
+    // Slot ownership and capacity are stable from competition through the last
+    // commit. Borrow each native array once, before predation or lifecycle can run.
+    private readonly ref struct ReactionSlots
     {
-        int sampleOffset = PerformanceSampleOffset;
-        using (AgentEnergyAndStores.Auto())
-        for (int i = 0; i < count; i++)
+        internal readonly Span<float> Energy, OrganicCStore;
+        internal readonly ReadOnlySpan<LocomotionType> Locomotion;
+        internal readonly ReadOnlySpan<MetabolismType> Metabolism;
+
+        internal ReactionSlots(ReplicatorPopulationState state)
         {
-            ref Request r = ref requests[i]; if (r.Actual <= 0) continue;
-            bool sample = IsPerformanceSample(i, sampleOffset);
-            int metabolismIndex = (int)r.Metabolism;
-            using var metabolismProfile = sample && (uint)metabolismIndex < (uint)DissolvedCommits.Length
-                && DissolvedCommits[metabolismIndex].Name != null ? DissolvedCommits[metabolismIndex].Measure(true) : default;
-            if (r.Metabolism == MetabolismType.Hydrogenotrophy)
-            {
-                CommitHydrogenotrophy(i, state, maxStore, observeAccounting, sample);
-                continue;
-            }
-            if (r.Metabolism == MetabolismType.SulfurChemosynthesis)
-            {
-                CommitSulfur(i, state, maxStore, observeAccounting, sample);
-                continue;
-            }
-            if (r.Metabolism == MetabolismType.Fermentation) { CommitFermentation(i,state,maxStore,observeAccounting,sample); continue; }
-            if (r.Metabolism == MetabolismType.Saprotrophy)
-            {
-                CommitAerobicCarbon(i, state, maxStore, saprotrophyOxygenYield, 0d, saprotrophyEnergyYield, observeAccounting, sample);
-                continue;
-            }
-            if (r.Metabolism == MetabolismType.Methanotrophy)
-            {
-                CommitAerobicCarbon(i, state, maxStore, MethanotrophyOxygenPerOxidizedCarbon,
-                    MethanotrophyOxygenPerStoredCarbon, methanotrophyEnergyPerOxidizedCarbon, observeAccounting, sample);
-                continue;
-            }
-            if (r.Metabolism == MetabolismType.Methanogenesis)
-            {
-                CommitMethanogenesis(i, state, maxStore, observeAccounting, sample);
-                continue;
-            }
-            if (r.Metabolism == MetabolismType.Photosynthesis)
-            {
-                CommitPhotosynthesis(i, state, maxStore, photoEnergy, observeAccounting, sample);
-                continue;
-            }
-            float energyBefore = state.Energy[i];
-            if (observeAccounting)
-            {
-                r.DiagnosticStoreBefore = state.OrganicCStore[i];
-                demand[(int)r.A * grid.NodeCapacity + r.Node] += r.NeedA * r.Actual;
-                if (r.NeedB > 0) demand[(int)r.B * grid.NodeCapacity + r.Node] += r.NeedB * r.Actual;
-                if (r.ProductCoefficient > 0) availabilityFactor[(int)r.Product * grid.NodeCapacity + r.Node] += r.ProductCoefficient * r.Actual;
-            }
-            delta[(int)r.A*grid.NodeCapacity+r.Node] -= r.NeedA*r.Actual;
-            if (r.NeedB > 0) delta[(int)r.B*grid.NodeCapacity+r.Node] -= r.NeedB*r.Actual;
-            if (r.ProductCoefficient > 0) delta[(int)r.Product*grid.NodeCapacity+r.Node] += r.ProductCoefficient*r.Actual;
-            if (r.SulfurProduct) suspended.AddPrecipitate(r.Cell,r.Layer,r.NeedB*r.Actual,0);
-            float gained = r.EnergyPerExtent*(float)r.Actual;
-            if (chemotaxisABDiagnosticsEnabled) RecordABMetabolicEnergy(state.Locomotion[i], gained);
-            state.Energy[i] += gained;
-            state.OrganicCStore[i] = Mathf.Min(maxStore,state.OrganicCStore[i]+r.StorePerExtent*(float)r.Actual);
-            if (observeAccounting)
-            {
-                r.DiagnosticStoreAfter = state.OrganicCStore[i];
-                r.DiagnosticEnergyDelta = (double)state.Energy[i] - energyBefore;
-            }
-            int metabolism=(int)state.Metabolism[i]; extentByMetabolism[metabolism]+=r.Actual; energyByMetabolism[metabolism]+=gained;
+            Energy = state.Energy;
+            OrganicCStore = state.OrganicCStore;
+            Locomotion = state.Locomotion;
+            Metabolism = state.Metabolism;
         }
+    }
+
+    private void CommitRequests(int count, ReplicatorPopulationState population, float maxStore, float photoEnergy, bool observeAccounting)
+    {
+        using (AgentEnergyAndStores.Auto())
+        {
+            var state = new ReactionSlots(population);
+            int sampleOffset = PerformanceSampleOffset;
+            // Actual is still provisional here. Each transaction sees the ocean
+            // writes of earlier slots and can reduce or reject the credit.
+            for (int i = 0; i < count; i++)
+            {
+                ref Request r = ref requests[i];
+                if (r.Actual <= 0d) continue;
+                int metabolism = (int)r.Metabolism;
+                if (IsPerformanceSample(i, sampleOffset) && (uint)metabolism < (uint)DissolvedCommits.Length
+                    && DissolvedCommits[metabolism].Name != null)
+                {
+                    using (DissolvedCommits[metabolism].Measure(true))
+                        CommitAgentReaction(i, ref r, state, maxStore, photoEnergy, observeAccounting, true);
+                }
+                else CommitAgentReaction(i, ref r, state, maxStore, photoEnergy, observeAccounting, false);
+            }
+        }
+        CommitNodeDeltas(observeAccounting);
+    }
+
+    private void CommitAgentReaction(int i, ref Request r, in ReactionSlots state, float maxStore, float photoEnergy,
+        bool observeAccounting, bool sample)
+    {
+        switch (r.Metabolism)
+        {
+            case MetabolismType.Photosynthesis:
+                CommitPhotosynthesis(i, ref r, state, maxStore, photoEnergy, observeAccounting, sample);
+                return;
+            case MetabolismType.Hydrogenotrophy:
+                CommitHydrogenotrophy(i, ref r, state, maxStore, observeAccounting, sample);
+                return;
+            case MetabolismType.SulfurChemosynthesis:
+                CommitSulfur(i, ref r, state, maxStore, observeAccounting, sample);
+                return;
+            case MetabolismType.Fermentation:
+                CommitFermentation(i, ref r, state, maxStore, observeAccounting, sample);
+                return;
+            case MetabolismType.Saprotrophy:
+                CommitAerobicCarbon(i, ref r, state, maxStore, saprotrophyOxygenYield, 0d, saprotrophyEnergyYield, observeAccounting, sample);
+                return;
+            case MetabolismType.Methanotrophy:
+                CommitAerobicCarbon(i, ref r, state, maxStore, MethanotrophyOxygenPerOxidizedCarbon,
+                    MethanotrophyOxygenPerStoredCarbon, methanotrophyEnergyPerOxidizedCarbon, observeAccounting, sample);
+                return;
+            case MetabolismType.Methanogenesis:
+                CommitMethanogenesis(i, ref r, state, maxStore, observeAccounting, sample);
+                return;
+        }
+        CommitDeferredExchange(i, ref r, state, maxStore, observeAccounting);
+    }
+
+    private void CommitDeferredExchange(int i, ref Request r, in ReactionSlots state, float maxStore, bool observeAccounting)
+    {
+        float energyBefore = state.Energy[i];
+        if (observeAccounting)
+        {
+            r.DiagnosticStoreBefore = state.OrganicCStore[i];
+            demand[(int)r.A * grid.NodeCapacity + r.Node] += r.NeedA * r.Actual;
+            if (r.NeedB > 0) demand[(int)r.B * grid.NodeCapacity + r.Node] += r.NeedB * r.Actual;
+            if (r.ProductCoefficient > 0) availabilityFactor[(int)r.Product * grid.NodeCapacity + r.Node] += r.ProductCoefficient * r.Actual;
+        }
+        delta[(int)r.A*grid.NodeCapacity+r.Node] -= r.NeedA*r.Actual;
+        if (r.NeedB > 0) delta[(int)r.B*grid.NodeCapacity+r.Node] -= r.NeedB*r.Actual;
+        if (r.ProductCoefficient > 0) delta[(int)r.Product*grid.NodeCapacity+r.Node] += r.ProductCoefficient*r.Actual;
+        if (r.SulfurProduct) suspended.AddPrecipitate(r.Cell,r.Layer,r.NeedB*r.Actual,0);
+        float gained = r.EnergyPerExtent*(float)r.Actual;
+        if (chemotaxisABDiagnosticsEnabled) RecordABMetabolicEnergy(state.Locomotion[i], gained);
+        state.Energy[i] += gained;
+        state.OrganicCStore[i] = Mathf.Min(maxStore,state.OrganicCStore[i]+r.StorePerExtent*(float)r.Actual);
+        if (observeAccounting)
+        {
+            r.DiagnosticStoreAfter = state.OrganicCStore[i];
+            r.DiagnosticEnergyDelta = (double)state.Energy[i] - energyBefore;
+        }
+        int metabolism = (int)state.Metabolism[i];
+        extentByMetabolism[metabolism] += r.Actual;
+        energyByMetabolism[metabolism] += gained;
+    }
+
+    private void CommitNodeDeltas(bool observeAccounting)
+    {
         using (ReactionCommit.Auto())
         for (int t=0;t<touchedCount;t++)
         {
@@ -896,9 +933,8 @@ public sealed partial class GeodesicBiologyRuntime
         }
     }
 
-    private void CommitHydrogenotrophy(int index, ReplicatorPopulationState state, float maximumStore, bool observeAccounting, bool sample)
+    private void CommitHydrogenotrophy(int index, ref Request r, in ReactionSlots state, float maximumStore, bool observeAccounting, bool sample)
     {
-        ref Request r = ref requests[index];
         float storeBefore = state.OrganicCStore[index], energyBefore = state.Energy[index];
         GeodesicHydrogenotrophyBalance.Transfer transfer;
         using (DissolvedTransaction.Measure(sample))
@@ -911,7 +947,7 @@ public sealed partial class GeodesicBiologyRuntime
 
         // Both authoritative substrate writes succeeded before any biological credit.
         state.OrganicCStore[index] = transfer.storeAfter;
-        state.Energy[index] += transfer.energy;
+        state.Energy[index] = energyBefore + transfer.energy;
         if (chemotaxisABDiagnosticsEnabled) RecordABMetabolicEnergy(state.Locomotion[index], transfer.energy);
         extentByMetabolism[(int)r.Metabolism] += transfer.extent;
         energyByMetabolism[(int)r.Metabolism] += transfer.energy;

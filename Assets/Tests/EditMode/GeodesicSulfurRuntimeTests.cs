@@ -238,6 +238,73 @@ public sealed class GeodesicSulfurRuntimeTests
         }
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void PhotosynthesisCreditsOnlyMeasuredTransfersBeforeMaintenance(bool detailed)
+    {
+        const int count = 129;
+        const double carbon = .00006d;
+        const float dt = .25f, maintenance = .125f, yieldPerCarbon = 100000f;
+        using var f = new Fixture(co2: carbon);
+        using var reference = new Fixture(co2: carbon);
+        f.SetPhotosyntheticLight(true);
+        f.SetPublishedTemperature(350f);
+        f.runtime.ReactionDemandParallelMinimumCount = 1;
+        f.runtime.LifecycleParallelMinimumCount = 1;
+        f.runtime.DetailedPerformanceEnabled = detailed;
+        var energy = new float[count];
+        var store = new float[count];
+        for (int i = 0; i < count; i++)
+        {
+            f.AddAgent(metabolism: MetabolismType.Photosynthesis);
+            // The first allocation fits an empty store but is smaller than one ULP at 8.
+            f.State.OrganicCStore[i] = store[i] = i % 2 == 0 ? 0f : 8f;
+            f.State.Energy[i] = energy[i] = 1f + i / 256f;
+        }
+
+        for (int pass = 0; pass < 2; pass++)
+        {
+            f.Step(dt: dt, maintenance: maintenance, photoCo2: .02f, photoEnergy: yieldPerCarbon);
+            Assert.That(f.State.Count, Is.EqualTo(count));
+            for (int i = 0; i < count; i++)
+            {
+                double competed = ReadRequestDouble(f, i, "CompetedActual");
+                double need = ReadRequestDouble(f, i, "NeedA");
+                Assert.That(competed, Is.Positive.And.LessThan(ReadRequestDouble(f, i, "Desired")));
+                // Replay the ocean transactions in slot order against independent inventories.
+                bool committed = reference.resources.TryCommitPhotosynthesis(0, need * competed, f.MaxStore,
+                    yieldPerCarbon, store[i], energy[i], out float afterStore, out float afterEnergy,
+                    out double withdrawn, out _);
+                Assert.That(committed, Is.EqualTo(i % 2 == 0), $"pass {pass}, slot {i}");
+                Assert.That(ReadRequestDouble(f, i, "Actual"), Is.EqualTo(withdrawn / need));
+                store[i] = afterStore;
+                energy[i] = afterEnergy - maintenance * dt;
+                Assert.That(f.State.OrganicCStore[i], Is.EqualTo(store[i]));
+                Assert.That(f.State.Energy[i], Is.EqualTo(energy[i]));
+            }
+            foreach (var resource in new[] { GeodesicOceanResource.CO2, GeodesicOceanResource.O2 })
+                Assert.That(f.Inventory(resource), Is.EqualTo(reference.Inventory(resource)));
+        }
+    }
+
+    [Test]
+    public void PhotosynthesisFillsStoreBeforeNextDemandAndPaysMaintenanceEverySlice()
+    {
+        using var f = new Fixture { MaxStore = .03125f };
+        f.SetPhotosyntheticLight(true);
+        f.AddAgent(metabolism: MetabolismType.Photosynthesis);
+        f.State.Energy[0] = .015625f;
+        // The first credit keeps the agent alive. The full store then blocks another credit.
+        f.Step(dt: .25f, maintenance: .125f, photoCo2: .25f, photoEnergy: 8f);
+        Assert.That(f.State.Count, Is.EqualTo(1));
+        Assert.That(f.State.OrganicCStore[0], Is.EqualTo(f.MaxStore));
+        Assert.That(f.State.Energy[0], Is.EqualTo(.234375f));
+        f.Step(dt: .25f, maintenance: .125f, photoCo2: .25f, photoEnergy: 8f);
+        Assert.That(ReadRequestDouble(f, 0, "Desired"), Is.Zero);
+        Assert.That(f.State.Energy[0], Is.EqualTo(.203125f));
+        Assert.That(f.Inventory(GeodesicOceanResource.O2), Is.EqualTo((double)f.MaxStore));
+    }
+
     [Test]
     public void ParallelPhotosyntheticDemandReadsNegativeEnergyFromPopulation()
     {

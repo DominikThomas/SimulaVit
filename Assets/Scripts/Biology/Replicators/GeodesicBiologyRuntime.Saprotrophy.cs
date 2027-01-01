@@ -135,10 +135,9 @@ public sealed partial class GeodesicBiologyRuntime
         request.NeedB = oxidized * oxygenYield;
     }
 
-    private void CommitAerobicCarbon(int index, ReplicatorPopulationState state, float maximumStore,
+    private void CommitAerobicCarbon(int index, ref Request request, in ReactionSlots state, float maximumStore,
         double oxygenPerC, double oxygenPerStoredC, double energyPerC, bool observeAccounting, bool sample)
     {
-        ref Request request = ref requests[index];
         double competedExtent = request.Actual;
         request.Actual = 0d;
         float storeBefore = state.OrganicCStore[index], energyBefore = state.Energy[index];

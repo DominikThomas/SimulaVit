@@ -148,10 +148,9 @@ public sealed partial class GeodesicBiologyRuntime
         return Math.Min(desired, ((double)maximumStore - store) / need);
     }
 
-    private void CommitPhotosynthesis(int index, ReplicatorPopulationState state, float maximumStore,
+    private void CommitPhotosynthesis(int index, ref Request r, in ReactionSlots state, float maximumStore,
         float energyPerCO2, bool observeAccounting, bool sample)
     {
-        ref Request r = ref requests[index];
         double carbonBudget = r.NeedA * r.Actual;
         r.Actual = 0d;
         float storeBefore = state.OrganicCStore[index], energyBefore = state.Energy[index];

@@ -74,9 +74,8 @@ public sealed partial class GeodesicBiologyRuntime
         request.NeedB = methane * GeodesicOceanResourceField.MethanogenesisHydrogenPerMethane;
     }
 
-    private void CommitMethanogenesis(int index, ReplicatorPopulationState state, float maximumStore, bool observeAccounting, bool sample)
+    private void CommitMethanogenesis(int index, ref Request request, in ReactionSlots state, float maximumStore, bool observeAccounting, bool sample)
     {
-        ref Request request = ref requests[index];
         double competedExtent = request.Actual;
         request.Actual = 0d;
         float storeBefore = state.OrganicCStore[index], energyBefore = state.Energy[index];

@@ -68,9 +68,8 @@ public sealed partial class GeodesicBiologyRuntime
         fermentationLocalInventorySum += organicCarbonByNode[r.Node] * grid.PhysicalLayerVolumeKm3[r.Node];
     }
 
-    private void CommitFermentation(int index, ReplicatorPopulationState state, float maximumStore, bool observe, bool sample)
+    private void CommitFermentation(int index, ref Request r, in ReactionSlots state, float maximumStore, bool observe, bool sample)
     {
-        ref Request r = ref requests[index];
         float before = state.OrganicCStore[index], energyBefore = state.Energy[index];
         GeodesicFermentationBalance.Transfer t;
         using (GeodesicPerformanceMarkers.DissolvedTransaction.Measure(sample))
@@ -79,7 +78,7 @@ public sealed partial class GeodesicBiologyRuntime
         if(t.status == GeodesicHydrogenotrophyBalance.CommitStatus.PrecisionRejected) fermentationPrecisionRejected++;
         if(t.status == GeodesicHydrogenotrophyBalance.CommitStatus.Invalid) fermentationInvalid++;
         if(t.status != GeodesicHydrogenotrophyBalance.CommitStatus.Committed) return;
-        state.OrganicCStore[index] = t.storeAfter; state.Energy[index] += t.energy;
+        state.OrganicCStore[index] = t.storeAfter; state.Energy[index] = energyBefore + t.energy;
         if (chemotaxisABDiagnosticsEnabled) RecordABMetabolicEnergy(state.Locomotion[index],t.energy);
         extentByMetabolism[(int)MetabolismType.Fermentation] += t.extent;
         energyByMetabolism[(int)MetabolismType.Fermentation] += t.energy;

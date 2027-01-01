@@ -77,9 +77,8 @@ public sealed partial class GeodesicBiologyRuntime
         child.lethalTempMargin = Mathf.Max(1f, sulfurLethalMargin);
     }
 
-    private void CommitSulfur(int index, ReplicatorPopulationState state, float maximumStore, bool observeAccounting, bool sample)
+    private void CommitSulfur(int index, ref Request r, in ReactionSlots state, float maximumStore, bool observeAccounting, bool sample)
     {
-        ref Request r = ref requests[index];
         // Fail closed before any debit if the existing mineral authority is unavailable.
         if (suspended == null || !suspended.IsInitialized) { r.Actual = 0d; invalidBiologicalStates++; return; }
         float before = state.OrganicCStore[index], energyBefore = state.Energy[index];
@@ -93,7 +92,7 @@ public sealed partial class GeodesicBiologyRuntime
         if (transfer.status != GeodesicHydrogenotrophyBalance.CommitStatus.Committed) return;
         suspended.AddPrecipitate(r.Cell, r.Layer, transfer.h2Withdrawn, 0d);
         state.OrganicCStore[index] = transfer.storeAfter;
-        state.Energy[index] += transfer.energy;
+        state.Energy[index] = energyBefore + transfer.energy;
         if (chemotaxisABDiagnosticsEnabled) RecordABMetabolicEnergy(state.Locomotion[index], transfer.energy);
         extentByMetabolism[(int)r.Metabolism] += transfer.extent;
         energyByMetabolism[(int)r.Metabolism] += transfer.energy;
