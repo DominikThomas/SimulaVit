@@ -290,6 +290,18 @@ public sealed partial class GeodesicBiologyRuntime
         * locomotionSettings.activeSpeedMultiplier * (activeMoveSpeed / 4f)
         * (type == LocomotionType.Flagellum ? flagellarSpeed : amoeboidSpeed);
 
+    internal Vector2 PresentationTravelLimit(LocomotionType type, float seconds)
+    {
+        bool passive = type == LocomotionType.PassiveDrift;
+        float angularSpeed = passive ? PassiveAngularSpeedRadiansPerSecond : ActiveAngularSpeed(type);
+        float radialSpeed = passive ? 2f * Mathf.Max(.01f, grid.MaximumOceanDepth)
+            : (float)(locomotionSettings.verticalSpeedMetersPerSecond
+                * (type == LocomotionType.Flagellum ? flagellarSpeed : amoeboidSpeed)
+                / (grid.ToPhysicalDepthKm(1d) * 1000d));
+        float chord = 2f * Mathf.Sin(Mathf.Min(Mathf.PI, angularSpeed * seconds + .0002f) * .5f);
+        return new Vector2(chord * chord, radialSpeed * seconds);
+    }
+
     private void RunActiveMovement(float elapsed, List<Replicator> agents, ReplicatorPopulationState state, Matrix4x4 worldToLocal, Matrix4x4 localToWorld,
         int activeCount = -1)
     {

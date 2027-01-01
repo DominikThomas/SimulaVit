@@ -13,6 +13,64 @@ public sealed class ReplicatorVisualPreparationTests
         Shader.PropertyToID("_BaseColor"), Shader.PropertyToID("_Color"), Shader.PropertyToID("_EmissionColor")
     };
 
+    [Test]
+    public void MotionSnapshotFollowsSurvivorsAndPreservesGlobeRadius()
+    {
+        var globe = new GameObject("Motion presentation globe");
+        var mesh = new Mesh();
+        var material = new Material(Shader.Find("Custom/InstancedReplicator"));
+        using var state = new ReplicatorPopulationState();
+        try
+        {
+            Transform planet = globe.transform;
+            planet.SetPositionAndRotation(new Vector3(3f, -7f, 11f), Quaternion.Euler(17f, 39f, -13f));
+            planet.localScale = new Vector3(.75f, 1.5f, 1.2f);
+            var renderer = new ReplicatorRenderSystem();
+            var agents = new List<Replicator>();
+            void Add(Vector3 local)
+            {
+                var agent = new Replicator(planet.TransformPoint(local), Quaternion.identity, 20f,
+                    Color.white, default, .3f, MetabolismType.Hydrogenotrophy);
+                agents.Add(agent);
+                state.AddAgentFromReplicatorData(agent);
+            }
+
+            Add(Vector3.forward * 8f); // dies
+            Add(Vector3.right * 8f);   // discontinuous move
+            Add(Vector3.up * 8f);      // survives swap-back and changes radius
+            var limits = new Vector2(.01f, .5f);
+            renderer.CaptureMotionSnapshot(agents, state, planet.worldToLocalMatrix, limits, limits, limits);
+            GeodesicBiologyRuntime.RemoveAgentAtSwapBack(0, agents, state);
+            Add(Vector3.back * 8f);
+            // Use an ordinary arc for the survivor and a teleport for the other existing agent.
+            state.Position[0] = planet.TransformPoint(new Vector3(.05f, 1f, 0f).normalized * 8.2f);
+            state.Position[1] = planet.TransformPoint(Vector3.left * 8f);
+            Vector3[] authority = state.Position.Slice(0, agents.Count).ToArray();
+            var displayed = new Vector3[agents.Count];
+            renderer.TestSubmission = (count, matrices, _) =>
+            {
+                Assert.That(count, Is.EqualTo(displayed.Length));
+                for (int i = 0; i < count; i++) displayed[i] = matrices[i].GetColumn(3);
+            };
+            renderer.RenderAgents(agents, state, mesh, material, geodesicVisualGrowth: true, planet: planet, motionFraction: .5f);
+            Vector3 onGlobe = planet.InverseTransformPoint(displayed[0]);
+            Assert.That(onGlobe.magnitude, Is.EqualTo(8.1f).Within(1e-5f));
+            Assert.That(onGlobe.x, Is.InRange(.1f, .3f));
+            Assert.That(displayed[1], Is.EqualTo(authority[1]));
+            Assert.That(displayed[2], Is.EqualTo(authority[2]));
+            Assert.That(state.Position.Slice(0, agents.Count).ToArray(), Is.EqualTo(authority));
+
+            renderer.RenderAgents(agents, state, mesh, material, geodesicVisualGrowth: true, planet: planet);
+            Assert.That(displayed, Is.EqualTo(authority));
+        }
+        finally
+        {
+            Object.DestroyImmediate(material);
+            Object.DestroyImmediate(mesh);
+            Object.DestroyImmediate(globe);
+        }
+    }
+
     [TestCase(0, false)]
     [TestCase(5, false)]
     [TestCase(1022, false)]

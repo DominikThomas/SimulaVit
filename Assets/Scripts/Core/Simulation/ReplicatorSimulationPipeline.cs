@@ -56,6 +56,9 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
     internal double FixedBiologicalStepSeconds { get; private set; } = BenchmarkStepSeconds;
     private double fixedClockCompensation;
     private double presentationClockOrigin;
+    private bool interpolateAgentMotion, hasAgentMotionSnapshot;
+    private int framesSinceAgentSnapshot, consecutiveDenseAgentSnapshots;
+    private double wallSecondsSinceAgentSnapshot;
 
     // Sample after RunFrame. Interpolate through the last completed interval using
     // retained demand. Discarded whole demand can never move the rendered time ahead.
@@ -125,6 +128,7 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
 
     internal void ReleaseGeodesicEnvironment()
     {
+        ResetAgentMotionPresentation();
         stepPublication?.Dispose();
         stepPublication = null;
         FixedBiologicalStepSeconds = BenchmarkStepSeconds;
@@ -181,6 +185,7 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
 
     public void ResetClockForNewSimulation()
     {
+        ResetAgentMotionPresentation();
         ResidualWallDemandSeconds = AbandonedWallDemandSeconds = 0d;
         fixedClockCompensation = 0d;
         simulationTimeSeconds = presentationClockOrigin = 0d;
@@ -196,6 +201,7 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
         {
             return;
         }
+        ResetAgentMotionPresentation();
 
         ResidualWallDemandSeconds = AbandonedWallDemandSeconds = 0d;
         fixedClockCompensation = 0d;
@@ -269,13 +275,10 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
             ResetFrameTiming();
             stepPublication?.FinishFrame(simulationTimeSeconds);
             if (replicatorManager.IsInitializedForSimulation
-                && !pauseDetected
+                && (!pauseDetected || hasAgentMotionSnapshot)
                 && replicatorManager.enableRendering)
             {
-                using (VisualSyncMarker.Auto())
-                {
-                    replicatorManager.RenderAgents();
-                }
+                RenderAgentsForFrame();
             }
 
             return;
@@ -286,6 +289,8 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
             discardNextFrameDelta = false;
             ResetFrameTiming();
             stepPublication?.FinishFrame(simulationTimeSeconds);
+            if (hasAgentMotionSnapshot && replicatorManager.IsInitializedForSimulation && replicatorManager.enableRendering)
+                RenderAgentsForFrame();
             return;
         }
 
@@ -320,6 +325,11 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
         double frameStartSimulationTime = simulationTimeSeconds;
         if (replicatorManager.IsInitializedForSimulation)
         {
+            if (fixedDemand && hasCoarseBiology && replicatorManager.enableRendering)
+                PrepareAgentMotionPresentation(steps, rawRenderedFrameDelta);
+            else if (hasAgentMotionSnapshot || framesSinceAgentSnapshot != 0)
+                ResetAgentMotionPresentation();
+
             using (SimulationMarker.Auto())
             {
                 double milliseconds = fixedDemand && explicitSteps == 0 ? FixedStepBudgetOverrideMilliseconds ?? FixedStepBudgetMilliseconds : 0d;
@@ -355,10 +365,7 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
         {
             // DrawMeshInstanced submissions last one frame. Skipping a submission hides
             // the whole population on that frame rather than retaining the last visual.
-            using (VisualSyncMarker.Auto())
-            {
-                replicatorManager.RenderAgents();
-            }
+            RenderAgentsForFrame();
         }
 
         if (replicatorManager.IsInitializedForSimulation)
@@ -370,6 +377,54 @@ public class ReplicatorSimulationPipeline : MonoBehaviour
                 replicatorManager.LogMetabolismDebugThrottled();
             }
         }
+    }
+
+    private void RenderAgentsForFrame()
+    {
+        using var visualSync = VisualSyncMarker.Auto();
+        float fraction = hasAgentMotionSnapshot
+            ? (float)((SolarPresentationTimeSeconds - (simulationTimeSeconds - FixedBiologicalStepSeconds)) / FixedBiologicalStepSeconds)
+            : 1f;
+        replicatorManager.RenderAgents(Mathf.Clamp01(fraction));
+    }
+
+    private void PrepareAgentMotionPresentation(int steps, float wallSeconds)
+    {
+        // All movement slices in a biological step become visible together. Enable
+        // interpolation when successive publications leave time for intervening
+        // render frames. Use separate thresholds to keep near-boundary cadence stable.
+        framesSinceAgentSnapshot++;
+        if (float.IsFinite(wallSeconds) && wallSeconds > 0f)
+            wallSecondsSinceAgentSnapshot += wallSeconds;
+        if (steps == 0) return;
+
+        if (framesSinceAgentSnapshot >= 2 && wallSecondsSinceAgentSnapshot >= .075d)
+        {
+            interpolateAgentMotion = true;
+            consecutiveDenseAgentSnapshots = 0;
+        }
+        else if (framesSinceAgentSnapshot == 1 || wallSecondsSinceAgentSnapshot <= .045d)
+        {
+            if (++consecutiveDenseAgentSnapshots >= 2) interpolateAgentMotion = false;
+        }
+        else
+        {
+            consecutiveDenseAgentSnapshots = 0;
+        }
+
+        framesSinceAgentSnapshot = 0;
+        wallSecondsSinceAgentSnapshot = 0d;
+        // If demand has batched several steps, publish the latest pose directly.
+        // Capture outside the simulation budget so presentation cannot evict steps.
+        hasAgentMotionSnapshot = steps == 1 && interpolateAgentMotion
+            && replicatorManager.CaptureAgentMotionSnapshot((float)FixedBiologicalStepSeconds);
+    }
+
+    private void ResetAgentMotionPresentation()
+    {
+        interpolateAgentMotion = hasAgentMotionSnapshot = false;
+        framesSinceAgentSnapshot = consecutiveDenseAgentSnapshots = 0;
+        wallSecondsSinceAgentSnapshot = 0d;
     }
 
     private int PlanFixedFrame(float wallSeconds)

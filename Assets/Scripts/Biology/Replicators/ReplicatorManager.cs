@@ -3970,7 +3970,18 @@ public class ReplicatorManager : MonoBehaviour
         set => renderSystem.PreparationMode = value;
     }
 
-    internal void RenderAgents()
+    internal bool CaptureAgentMotionSnapshot(float seconds)
+    {
+        if (geodesicBiology == null || planetGenerator == null || agents.Count == 0 || agents.Count != populationState.Count)
+            return false;
+        renderSystem.CaptureMotionSnapshot(agents, populationState, planetGenerator.transform.worldToLocalMatrix,
+            geodesicBiology.PresentationTravelLimit(LocomotionType.PassiveDrift, seconds),
+            geodesicBiology.PresentationTravelLimit(LocomotionType.Amoeboid, seconds),
+            geodesicBiology.PresentationTravelLimit(LocomotionType.Flagellum, seconds));
+        return true;
+    }
+
+    internal void RenderAgents(float motionFraction = 1f)
     {
         renderSystem.ProfileBatches = performanceAnalyzer != null && performanceAnalyzer.RenderBatchProfilingActive;
         renderSystem.TrackPreparation = performanceAnalyzer != null && performanceAnalyzer.isActiveAndEnabled;
@@ -3980,7 +3991,8 @@ public class ReplicatorManager : MonoBehaviour
             replicatorMesh,
             replicatorMaterial,
             geodesicBiology != null && movementDiagnostics.Enabled ? movementDiagnostics : null,
-            geodesicBiology != null, visualGrowthSettings, divisionBiomassMultiple, planetGenerator != null ? planetGenerator.transform : null);
+            geodesicBiology != null, visualGrowthSettings, divisionBiomassMultiple,
+            planetGenerator != null ? planetGenerator.transform : null, motionFraction);
         minimumVisualDiameter = renderSystem.MinimumVisualDiameter;
         averageVisualDiameter = renderSystem.AverageVisualDiameter;
         maximumVisualDiameter = renderSystem.MaximumVisualDiameter;

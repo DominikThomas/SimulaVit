@@ -15,6 +15,7 @@ public class ReplicatorRenderSystem
     internal const int ColorBytes = 4 * sizeof(float);
     internal const int ColorPropertiesPerBatch = 3;
     private static readonly Unity.Profiling.ProfilerMarker RenderMarker = new Unity.Profiling.ProfilerMarker("ReplicatorRenderSystem.RenderAgents");
+    private static readonly Unity.Profiling.ProfilerMarker CaptureMotionMarker = new Unity.Profiling.ProfilerMarker("ReplicatorRenderSystem.CaptureMotionSnapshot");
     internal const string FlushMarkerName = "ReplicatorRenderSystem.FlushBatch";
     internal const string PropertyMarkerName = "ReplicatorRenderSystem.SetColorArrays";
     internal const string DrawMarkerName = "ReplicatorRenderSystem.DrawMeshInstanced";
@@ -25,6 +26,59 @@ public class ReplicatorRenderSystem
     private readonly Vector4[] colorBatch = new Vector4[BatchCapacity];
     private MaterialPropertyBlock propertyBlock;
     private RenderWork renderWork;
+    private int motionSnapshotVersion;
+    private Vector2 passiveTravelLimit, amoeboidTravelLimit, flagellarTravelLimit;
+
+    internal struct MotionSnapshot
+    {
+        public Vector3 LocalPosition;
+        public float Radius;
+        public int Version;
+        public LocomotionType Locomotion;
+        public Vector3 LocalDelta;
+        public float RadialDelta, AngularChordSquared;
+        public bool Prepared, CanInterpolate;
+    }
+
+    internal void CaptureMotionSnapshot(List<Replicator> agents, ReplicatorPopulationState state,
+        Matrix4x4 worldToLocal, Vector2 passiveLimit, Vector2 amoeboidLimit, Vector2 flagellarLimit)
+    {
+        using var capture = CaptureMotionMarker.Auto();
+        motionSnapshotVersion++;
+        passiveTravelLimit = passiveLimit;
+        amoeboidTravelLimit = amoeboidLimit;
+        flagellarTravelLimit = flagellarLimit;
+        var positions = state.Position;
+        var locomotions = state.Locomotion;
+        for (int i = 0; i < agents.Count; i++)
+        {
+            LocomotionType locomotion = locomotions[i];
+            if (locomotion == LocomotionType.Anchored) continue;
+            Vector3 local = worldToLocal.MultiplyPoint3x4(positions[i]);
+            // The companion follows the organism through packed swap-back removal.
+            agents[i].PreviousMotionPose = new MotionSnapshot
+            {
+                LocalPosition = local, Radius = local.magnitude, Version = motionSnapshotVersion, Locomotion = locomotion
+            };
+        }
+    }
+
+    private static void PrepareMotionInterval(ref MotionSnapshot previous, Vector3 current, Vector2 travelLimit)
+    {
+        float radius = current.magnitude;
+        previous.LocalDelta = current - previous.LocalPosition;
+        previous.RadialDelta = radius - previous.Radius;
+        float distanceSquared = previous.LocalDelta.sqrMagnitude;
+        previous.AngularChordSquared = Mathf.Max(0f, distanceSquared - previous.RadialDelta * previous.RadialDelta);
+        // Repairs, teleports and invalid endpoints must never draw a sweep. Compare
+        // with the squared unit chord and radial travel limits, allowing for roundoff.
+        previous.CanInterpolate = radius > 0f && float.IsFinite(radius)
+            && previous.Radius > 0f && float.IsFinite(previous.Radius)
+            && distanceSquared > 0f
+            && Mathf.Abs(previous.RadialDelta) <= travelLimit.y + radius * .00001f
+            && previous.AngularChordSquared <= travelLimit.x * radius * previous.Radius;
+        previous.Prepared = true;
+    }
 
     internal bool ProfileBatches { get; set; }
     internal bool TrackPreparation { get; set; }
@@ -100,7 +154,7 @@ public class ReplicatorRenderSystem
     public void RenderAgents(List<Replicator> agents, ReplicatorPopulationState populationState, Mesh replicatorMesh,
         Material replicatorMaterial, ReplicatorMovementDiagnostics diagnostics = null,
         bool geodesicVisualGrowth = false, ReplicatorVisualGrowthSettings? growthSettings = null,
-        float divisionBiomassMultiple = 2f, Transform planet = null)
+        float divisionBiomassMultiple = 2f, Transform planet = null, float motionFraction = 1f)
     {
         using var performanceScope = RenderMarker.Auto();
         if (agents == null || replicatorMesh == null || replicatorMaterial == null)
@@ -119,17 +173,54 @@ public class ReplicatorRenderSystem
         long correctionsBefore = InvalidVisualStateCorrections;
         CurrentlyDividing = 0;
         bool collectWork = TrackPreparation || ProfileBatches;
+        bool interpolateMotion = motionFraction < 1f && motionSnapshotVersion != 0;
         int optimizedPassives = 0, passiveFallbacks = 0;
 
         if (populationState != null && populationState.Count == totalAgents)
         {
+            var positions = populationState.Position;
+            var locomotions = populationState.Locomotion;
             bool optimize = geodesicVisualGrowth && PreparationMode == VisualPreparationExecutionMode.OptimizedManaged;
             float thresholdMultiple = optimize ? Mathf.Max(1f, divisionBiomassMultiple) : 0f;
             float maximum = settings.maximumDiameterMultiplier;
             float maximumVolume = optimize ? maximum * maximum * maximum : 0f;
             for (int i = 0; i < totalAgents; i++)
             {
-                LocomotionType locomotion = populationState.Locomotion[i];
+                LocomotionType locomotion = locomotions[i];
+                Replicator agent = agents[i];
+                Vector3 authoritativePosition = positions[i];
+                Vector3 position = authoritativePosition;
+                Vector3 presentedNormal = Vector3.zero;
+                if (interpolateMotion && locomotion != LocomotionType.Anchored)
+                {
+                    ref MotionSnapshot previous = ref agent.PreviousMotionPose;
+                    if (previous.Version == motionSnapshotVersion && previous.Locomotion == locomotion)
+                    {
+                        if (!previous.Prepared)
+                        {
+                            Vector2 limit = locomotion == LocomotionType.PassiveDrift ? passiveTravelLimit
+                                : locomotion == LocomotionType.Amoeboid ? amoeboidTravelLimit : flagellarTravelLimit;
+                            PrepareMotionInterval(ref previous, worldToLocal.MultiplyPoint3x4(position), limit);
+                        }
+                        if (previous.CanInterpolate)
+                        {
+                            float radius = previous.Radius + previous.RadialDelta * motionFraction;
+                            // Squared length of the local chord at this fraction. Restoring
+                            // the linear radius keeps horizontal motion on the spherical layer.
+                            float lengthSquared = radius * radius - previous.AngularChordSquared * motionFraction * (1f - motionFraction);
+                            if (lengthSquared > 0f)
+                            {
+                                Vector3 local = (previous.LocalPosition + previous.LocalDelta * motionFraction)
+                                    * (radius / Mathf.Sqrt(lengthSquared));
+                                position = localToWorld.MultiplyPoint3x4(local);
+                                if (locomotion != LocomotionType.PassiveDrift)
+                                    presentedNormal = localToWorld.MultiplyVector(local);
+                            }
+                        }
+                    }
+                }
+                Vector3 presentationOffset = interpolateMotion && diagnostics != null
+                    ? position - authoritativePosition : Vector3.zero;
                 if (optimize && locomotion == LocomotionType.PassiveDrift)
                 {
                     float passiveSize = populationState.Size[i];
@@ -144,23 +235,22 @@ public class ReplicatorRenderSystem
                         diameterMin = Mathf.Min(diameterMin, passiveDiameter);
                         diameterMax = Mathf.Max(diameterMax, passiveDiameter);
                         float baseScale = 0.05f * Mathf.Max(0.1f, passiveSize) * passiveDiameter;
-                        AppendPassiveVisual(agents[i], populationState.Position[i], populationState.Rotation[i],
-                            baseScale, populationState.Color[i], Vector3.zero, ref batchCount, replicatorMesh, replicatorMaterial, diagnostics);
+                        AppendPassiveVisual(agent, position, populationState.Rotation[i],
+                            baseScale, populationState.Color[i], presentationOffset, ref batchCount, replicatorMesh, replicatorMaterial, diagnostics);
                         optimizedPassives++;
                         continue;
                     }
                     passiveFallbacks++;
                 }
 
-                Vector3 position = populationState.Position[i];
                 Quaternion rotation = populationState.Rotation[i];
-                Vector3 currentDirection = populationState.CurrentDirection[i];
+                Vector3 currentDirection = interpolateMotion && presentedNormal.sqrMagnitude > 0f
+                    ? presentedNormal : populationState.CurrentDirection[i];
                 Vector3 moveDirection = populationState.MoveDirection[i];
                 float size = populationState.Size[i];
                 Color color = populationState.Color[i];
                 float movementSeed = populationState.MovementSeed[i];
                 float diameter = 1f;
-                Vector3 presentationOffset = Vector3.zero;
                 if (geodesicVisualGrowth && locomotion != LocomotionType.Anchored)
                 {
                     if (!float.IsFinite(size) || size <= 0f)
@@ -177,7 +267,7 @@ public class ReplicatorRenderSystem
                     {
                         Vector3 local = worldToLocal.MultiplyPoint3x4(position);
                         Vector3 displayed = localToWorld.MultiplyPoint3x4(ReplicatorVisualGrowth.ResolveLocalPosition(visual, local));
-                        presentationOffset = displayed - position;
+                        presentationOffset = displayed - authoritativePosition;
                         position = displayed;
                         CurrentlyDividing++;
                     }
@@ -189,7 +279,7 @@ public class ReplicatorRenderSystem
 
                 AppendReplicatorVisual(
                     i,
-                    agents[i],
+                    agent,
                     position,
                     rotation,
                     currentDirection,
@@ -277,8 +367,7 @@ public class ReplicatorRenderSystem
         // founder population; their authoritative continuous position is already render-ready.
         if (locomotion == LocomotionType.PassiveDrift)
         {
-            // Position is packed world-space state plus the explicit, short-lived division offset.
-            // Never retain an index-keyed position or reconstruct a surface-shell radius here.
+            // Apply visual offsets before emitting the instance. The packed pose remains authoritative.
             AppendPassiveVisual(agent, position, fallbackRotation, baseScale, color, presentationOffset, ref batchCount,
                 replicatorMesh, replicatorMaterial, diagnostics);
             return;
