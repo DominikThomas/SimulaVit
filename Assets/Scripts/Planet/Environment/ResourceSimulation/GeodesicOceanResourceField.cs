@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using Unity.Profiling;
 using UnityEngine;
 
@@ -753,18 +754,29 @@ public sealed class GeodesicOceanResourceField : MonoBehaviour
         using (HorizontalMarker.Auto())
         {
             if (activeMask == 0) return;
-            float k0 = horizontalTickCoefficients[0], k1 = horizontalTickCoefficients[1], k2 = horizontalTickCoefficients[2], k3 = horizontalTickCoefficients[3], k4 = horizontalTickCoefficients[4], k5 = horizontalTickCoefficients[5], k6 = horizontalTickCoefficients[6];
-            for (int i = 0; i < horizontalLinkCount; i++)
+            int links = horizontalLinkCount;
+            float[] conductance = horizontalConductanceBase, coefficients = horizontalTickCoefficients;
+            // Links share endpoints. Give each channel a disjoint delta slice and visit
+            // its links in the original order, reading only the pre-mixing concentrations.
+            void MixChannel(int resource)
             {
-                int a = nodeA[i], b = nodeB[i]; float conductance = horizontalConductanceBase[i];
-                if ((activeMask & 1) != 0) AccumulatePair(state, delta, a, b, conductance * k0 * dt);
-                a += capacity; b += capacity; if ((activeMask & 2) != 0) AccumulatePair(state, delta, a, b, conductance * k1 * dt);
-                a += capacity; b += capacity; if ((activeMask & 4) != 0) AccumulatePair(state, delta, a, b, conductance * k2 * dt);
-                a += capacity; b += capacity; if ((activeMask & 8) != 0) AccumulatePair(state, delta, a, b, conductance * k3 * dt);
-                a += capacity; b += capacity; if ((activeMask & 16) != 0) AccumulatePair(state, delta, a, b, conductance * k4 * dt);
-                a += capacity; b += capacity; if ((activeMask & 32) != 0) AccumulatePair(state, delta, a, b, conductance * k5 * dt);
-                a += capacity; b += capacity; if ((activeMask & 64) != 0) AccumulatePair(state, delta, a, b, conductance * k6 * dt);
+                if ((activeMask & (1 << resource)) == 0) return;
+                int offset = resource * capacity;
+                float rate = coefficients[resource];
+                for (int i = 0; i < links; i++)
+                    AccumulatePair(state, delta, offset + nodeA[i], offset + nodeB[i], conductance[i] * rate * dt);
             }
+
+#if !UNITY_WEBGL || UNITY_EDITOR
+            // Avoid dispatch on small grids. Parallel.For joins here, before vertical
+            // mixing adds to the same deltas. Both passes borrow the managed arrays.
+            if (links >= 16384 && horizontalActiveResourceChannelsLastTick > 1)
+            {
+                Parallel.For(0, ResourceCount, MixChannel);
+                return;
+            }
+#endif
+            for (int resource = 0; resource < ResourceCount; resource++) MixChannel(resource);
         }
     }
 

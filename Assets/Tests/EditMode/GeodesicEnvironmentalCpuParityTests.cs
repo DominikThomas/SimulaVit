@@ -120,6 +120,54 @@ public sealed class GeodesicEnvironmentalCpuParityTests
             Is.True, "Environmental replay must run in its owned disposable workspace.");
     }
 
+    [TestCase(2)]
+    [TestCase(5)]
+    public void HorizontalChannelsMatchLinkOrderedDeltasBitForBit(int subdivision)
+    {
+        using var f = new Fixture(subdivision, GeodesicThermalModel.ApproximateEcologicalProfiles, false);
+        var grid = f.Grid;
+        var state = (double[])Get(f.Resources, "concentrationsByResourceThenNode");
+        var before = (double[])state.Clone();
+        var delta = (double[])Get(f.Resources, "stagedInventoryDelta");
+        var conductance = (float[])Get(f.Resources, "horizontalConductanceBase");
+        var varying = (bool[])Get(f.Resources, "resourceMayHaveSpatialVariation");
+        var rates = (float[])Get(f.Resources, "horizontalTickCoefficients");
+        Call(f.Resources, "PrepareTickCoefficients", 5f);
+        float dt = (float)Get(f.Resources, "preparedTickDeltaTime");
+        foreach (int mask in new[] { 0x7f, 0x59, 0x04, 0 })
+        {
+            Array.Clear(delta, 0, delta.Length);
+            var expected = new double[delta.Length];
+            for (int r = 0; r < rates.Length; r++)
+            {
+                varying[r] = (mask & (1 << r)) != 0;
+                rates[r] = .0037f * (r + 1);
+            }
+            // Exercise a varying channel disabled by its coefficient as well.
+            if (mask == 0x59) { varying[1] = true; rates[1] = 0f; }
+            for (int i = 0; i < grid.HorizontalLinkCount; i++)
+            for (int r = 0; r < rates.Length; r++)
+            {
+                if ((mask & (1 << r)) == 0) continue;
+                int a = r * grid.NodeCapacity + grid.HorizontalNodeA[i];
+                int b = r * grid.NodeCapacity + grid.HorizontalNodeB[i];
+                ReferencePair(before, expected, a, b, conductance[i] * rates[r] * dt);
+            }
+            Call(f.Resources, "AccumulateHorizontalAllResources");
+            AssertInventoryBits(expected, delta, "horizontal delta");
+            AssertInventoryBits(before, state, "pre-commit concentrations");
+        }
+    }
+
+    // Keep the original float argument boundary before the double inventory math.
+    private static void ReferencePair(double[] state, double[] delta, int a, int b, float coefficient)
+    {
+        double transfer = coefficient * (state[a] - state[b]);
+        if (transfer == 0d) return;
+        delta[a] -= transfer;
+        delta[b] += transfer;
+    }
+
     [Test]
     public void SuspendedScratchDoesNotReuseOldFluxAndPreservesDonorLimiting()
     {
