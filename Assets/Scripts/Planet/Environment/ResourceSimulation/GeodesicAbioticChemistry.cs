@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Unity.Profiling;
 using UnityEngine;
 
@@ -19,6 +20,8 @@ public sealed class GeodesicAbioticChemistry : MonoBehaviour
     private static readonly ProfilerMarker ChemistryMarker = new ProfilerMarker("GeodesicOceanResource.AbioticChemistry");
     private static readonly ProfilerMarker TotalMarker = new ProfilerMarker("GeodesicOceanResource.Chemistry.Total");
     private static readonly ProfilerMarker ChemistryScanMarker = new ProfilerMarker("GeodesicOceanResource.Chemistry.Scan");
+    private static readonly ProfilerMarker NodeRangesMarker = new ProfilerMarker("GeodesicOceanResource.Chemistry.Scan.NodeRanges");
+    private static readonly ProfilerMarker OrderedMergeMarker = new ProfilerMarker("GeodesicOceanResource.Chemistry.Scan.OrderedMerge");
     private static readonly ProfilerMarker VisualMemoryMarker = new ProfilerMarker("GeodesicOceanResource.Chemistry.VisualMemoryDecay");
     private static ProfilerCounterValue<int> ActiveNodesCounter = new ProfilerCounterValue<int>(ProfilerCategory.Scripts, "Geodesic Chemistry Active Nodes Total", ProfilerMarkerDataUnit.Count, ProfilerCounterOptions.FlushOnEndOfFrame);
     private static ProfilerCounterValue<int> CandidateCounter = new ProfilerCounterValue<int>(ProfilerCategory.Scripts, "Geodesic Chemistry Candidates", ProfilerMarkerDataUnit.Count, ProfilerCounterOptions.FlushOnEndOfFrame);
@@ -96,7 +99,15 @@ public sealed class GeodesicAbioticChemistry : MonoBehaviour
     public float GetRecentOxidizedIronSignal(int cell) => recentOxidizedIronByCell != null && cell >= 0 && cell < recentOxidizedIronByCell.Length ? recentOxidizedIronByCell[cell] : 0f;
 
     public void ResetCounters()
-    { reactedH2 = reactedH2S = reactedFe2 = consumedO2 = precipitatedS0 = precipitatedFe3 = precipitatedFeS = 0d; activeNodesTotal = chemistryCandidateNodes = nodesProcessed = oxidationCandidateNodes = feSCandidateNodes = sedimentProducingNodes = reactiveNodes = reactionsApplied = skippedNoReactants = 0; chemistryTicks = denseFallbackTicks = 0; TotalPerformanceCandidates = TotalPerformanceNodesProcessed = 0; recentOxidizedIronByCell = null; }
+    {
+        reactedH2 = reactedH2S = reactedFe2 = consumedO2 = precipitatedS0 = precipitatedFe3 = precipitatedFeS = 0d;
+        activeNodesTotal = chemistryCandidateNodes = nodesProcessed = oxidationCandidateNodes = feSCandidateNodes = 0;
+        sedimentProducingNodes = reactiveNodes = reactionsApplied = skippedNoReactants = 0;
+        chemistryTicks = denseFallbackTicks = TotalPerformanceCandidates = TotalPerformanceNodesProcessed = 0;
+        recentOxidizedIronByCell = null;
+        scanResults = null;
+        rangeCounts = null;
+    }
 
     internal void Step(GeodesicOceanResourceField resources, GeodesicOceanSedimentField sediments, float simulatedDeltaTime)
     {
@@ -119,59 +130,137 @@ public sealed class GeodesicAbioticChemistry : MonoBehaviour
 
         using (ChemistryMarker.Auto())
         {
-            int[] nodes = resources.ChemistryCandidateNodes;
-            int candidateCount = resources.ChemistryCandidateCount;
-            double[] concentrations = resources.ConcentrationsForChemistry;
-            int capacity = resources.NodeCapacityForChemistry;
-            int o2Offset = (int)GeodesicOceanResource.O2 * capacity;
-            int h2Offset = (int)GeodesicOceanResource.H2 * capacity;
-            int h2sOffset = (int)GeodesicOceanResource.H2S * capacity;
-            int fe2Offset = (int)GeodesicOceanResource.Fe2 * capacity;
-            int layersPerCell = resources.SourceGrid.MaximumLayerCount;
-            int oxidationCandidates = 0, feSCandidates = 0, sedimentNodes = 0;
-            using (ChemistryScanMarker.Auto()) for (int i = 0; i < candidateCount; i++)
-            {
-                int node = nodes[i];
-                int cell = node / layersPerCell;
-                double h2Concentration = concentrations[h2Offset + node];
-                double h2sConcentration = concentrations[h2sOffset + node];
-                double fe2Concentration = concentrations[fe2Offset + node];
-                double volume = resources.SourceGrid.PhysicalLayerVolumeKm3[node];
-                double o2 = concentrations[o2Offset + node] * volume;
-                double h2 = h2Concentration * volume;
-                double h2s = h2sConcentration * volume;
-                double fe2 = fe2Concentration * volume;
-                if (o2 > 0d) oxidationCandidates++;
-                if (h2s > 0d && fe2 > 0d) feSCandidates++;
-                GeodesicAbioticReactionResult result = ReactNode(ref o2, ref h2, ref h2s, ref fe2, h2Fraction, h2sFraction, fe2Fraction);
-                // Deliberate operator split: oxidation consumes first; FeS then uses only remaining Fe2/H2S.
-                result.precipitatedFeS = PrecipitateFeS(ref fe2, ref h2s, feSFraction);
-                if (result.consumedO2 <= 0d && result.precipitatedFeS <= 0d) continue;
-                reactiveNodes++;
-                if (result.consumedO2 > 0d) reactionsApplied++;
-                if (result.precipitatedFeS > 0d) reactionsApplied++;
-                if (result.consumedO2 > 0d) resources.MarkSpatialVariation(GeodesicOceanResource.O2);
-                if (result.reactedH2 > 0d) resources.MarkSpatialVariation(GeodesicOceanResource.H2);
-                if (result.reactedH2S > 0d || result.precipitatedFeS > 0d) resources.MarkSpatialVariation(GeodesicOceanResource.H2S);
-                if (result.reactedFe2 > 0d || result.precipitatedFeS > 0d) resources.MarkSpatialVariation(GeodesicOceanResource.Fe2);
-                if (result.reactedH2S > 0d || result.reactedFe2 > 0d || result.precipitatedFeS > 0d) sedimentNodes++;
-                concentrations[o2Offset + node] = (Math.Max(0d, o2) / volume);
-                concentrations[h2Offset + node] = (Math.Max(0d, h2) / volume);
-                concentrations[h2sOffset + node] = (Math.Max(0d, h2s) / volume);
-                concentrations[fe2Offset + node] = (Math.Max(0d, fe2) / volume);
-                resources.SuspendedMinerals.AddPrecipitate(cell, node % layersPerCell, result.reactedH2S, result.reactedFe2, result.precipitatedFeS);
-                recentOxidizedIronByCell[cell] += (float)(result.reactedFe2 / Math.Max(1e-12d, volume));
-                reactedH2 += result.reactedH2; reactedH2S += result.reactedH2S; reactedFe2 += result.reactedFe2;
-                consumedO2 += result.consumedO2; precipitatedS0 += result.reactedH2S; precipitatedFe3 += result.reactedFe2;
-                precipitatedFeS += result.precipitatedFeS;
-            }
-            nodesProcessed = candidateCount; oxidationCandidateNodes = oxidationCandidates; feSCandidateNodes = feSCandidates; sedimentProducingNodes = sedimentNodes;
+            using (ChemistryScanMarker.Auto())
+                Scan(resources, h2Fraction, h2sFraction, fe2Fraction, feSFraction);
+            nodesProcessed = chemistryCandidateNodes;
             chemistryTicks++;
             TotalPerformanceCandidates += chemistryCandidateNodes;
             TotalPerformanceNodesProcessed += nodesProcessed;
             if (chemistryCandidateNodes == activeNodesTotal) denseFallbackTicks++;
             ActiveNodesCounter.Value = activeNodesTotal; CandidateCounter.Value = chemistryCandidateNodes; ProcessedCounter.Value = nodesProcessed; OxidationCandidateCounter.Value = oxidationCandidateNodes; FeSCandidateCounter.Value = feSCandidateNodes; SedimentCounter.Value = sedimentProducingNodes;
             TickCounter.Value = chemistryTicks >= int.MaxValue ? int.MaxValue : (int)chemistryTicks; ReactiveCounter.Value = reactiveNodes; ReactionsCounter.Value = reactionsApplied; SkippedCounter.Value = skippedNoReactants; DenseTicksCounter.Value = denseFallbackTicks >= int.MaxValue ? int.MaxValue : (int)denseFallbackTicks;
+        }
+    }
+
+    // The packed candidate list is a subsequence of the unique active nodes.
+    // Partition list indices so holes in the grid and sparse chemistry cost no extra visits.
+    private const int CandidatesPerRange = 2048;
+    private struct RangeCounts
+    {
+        public int Oxidation, FeS, Reactive, Reactions, Sediment;
+        public bool OxygenChanged, HydrogenChanged, SulfideChanged, IronChanged;
+    }
+
+    private GeodesicAbioticReactionResult[] scanResults;
+    private RangeCounts[] rangeCounts;
+
+    private void Scan(GeodesicOceanResourceField resources, double h2Fraction, double h2sFraction,
+        double fe2Fraction, double feSFraction)
+    {
+        int[] nodes = resources.ChemistryCandidateNodes;
+        int candidateCount = chemistryCandidateNodes;
+        if (candidateCount == 0) return;
+        double[] concentrations = resources.ConcentrationsForChemistry;
+        int capacity = resources.NodeCapacityForChemistry;
+        int o2Offset = (int)GeodesicOceanResource.O2 * capacity;
+        int h2Offset = (int)GeodesicOceanResource.H2 * capacity;
+        int h2sOffset = (int)GeodesicOceanResource.H2S * capacity;
+        int fe2Offset = (int)GeodesicOceanResource.Fe2 * capacity;
+        int layersPerCell = resources.SourceGrid.MaximumLayerCount;
+
+        int ranges = (candidateCount + CandidatesPerRange - 1) / CandidatesPerRange;
+        if (scanResults == null || scanResults.Length < candidateCount)
+        {
+            int size = Math.Min(activeNodesTotal, Mathf.NextPowerOfTwo(candidateCount));
+            scanResults = new GeodesicAbioticReactionResult[size];
+            rangeCounts = new RangeCounts[(size + CandidatesPerRange - 1) / CandidatesPerRange];
+        }
+        var results = scanResults;
+        var partials = rangeCounts;
+        var suspended = resources.SuspendedMinerals;
+        double[] volumes = resources.SourceGrid.PhysicalLayerVolumeKm3;
+
+        void ScanRange(int range)
+        {
+            int start = range * CandidatesPerRange;
+            int end = Math.Min(start + CandidatesPerRange, candidateCount);
+            RangeCounts counts = default;
+            for (int i = start; i < end; i++)
+            {
+                int node = nodes[i];
+                int cell = node / layersPerCell;
+                double h2Concentration = concentrations[h2Offset + node];
+                double h2sConcentration = concentrations[h2sOffset + node];
+                double fe2Concentration = concentrations[fe2Offset + node];
+                double volume = volumes[node];
+                double o2 = concentrations[o2Offset + node] * volume;
+                double h2 = h2Concentration * volume;
+                double h2s = h2sConcentration * volume;
+                double fe2 = fe2Concentration * volume;
+                if (o2 > 0d) counts.Oxidation++;
+                if (h2s > 0d && fe2 > 0d) counts.FeS++;
+                GeodesicAbioticReactionResult result = ReactNode(ref o2, ref h2, ref h2s, ref fe2, h2Fraction, h2sFraction, fe2Fraction);
+                // Deliberate operator split: oxidation consumes first; FeS then uses only remaining Fe2/H2S.
+                result.precipitatedFeS = PrecipitateFeS(ref fe2, ref h2s, feSFraction);
+                results[i] = result;
+                if (result.consumedO2 <= 0d && result.precipitatedFeS <= 0d) continue;
+                counts.Reactive++;
+                if (result.consumedO2 > 0d) counts.Reactions++;
+                if (result.precipitatedFeS > 0d) counts.Reactions++;
+                counts.OxygenChanged |= result.consumedO2 > 0d;
+                counts.HydrogenChanged |= result.reactedH2 > 0d;
+                counts.SulfideChanged |= result.reactedH2S > 0d || result.precipitatedFeS > 0d;
+                counts.IronChanged |= result.reactedFe2 > 0d || result.precipitatedFeS > 0d;
+                if (result.reactedH2S > 0d || result.reactedFe2 > 0d || result.precipitatedFeS > 0d) counts.Sediment++;
+                concentrations[o2Offset + node] = (Math.Max(0d, o2) / volume);
+                concentrations[h2Offset + node] = (Math.Max(0d, h2) / volume);
+                concentrations[h2sOffset + node] = (Math.Max(0d, h2s) / volume);
+                concentrations[fe2Offset + node] = (Math.Max(0d, fe2) / volume);
+                suspended.AddNodePrecipitate(cell, node % layersPerCell, result.reactedH2S, result.reactedFe2, result.precipitatedFeS);
+            }
+            partials[range] = counts;
+        }
+
+        using (NodeRangesMarker.Auto())
+        {
+#if !UNITY_WEBGL || UNITY_EDITOR
+            if (ranges > 1)
+                Parallel.For(0, ranges, ScanRange);
+            else
+#endif
+                for (int range = 0; range < ranges; range++) ScanRange(range);
+        }
+
+        using (OrderedMergeMarker.Auto())
+        {
+            for (int range = 0; range < ranges; range++)
+            {
+                var counts = partials[range];
+                oxidationCandidateNodes += counts.Oxidation;
+                feSCandidateNodes += counts.FeS;
+                reactiveNodes += counts.Reactive;
+                reactionsApplied += counts.Reactions;
+                sedimentProducingNodes += counts.Sediment;
+                if (counts.OxygenChanged) resources.MarkSpatialVariation(GeodesicOceanResource.O2);
+                if (counts.HydrogenChanged) resources.MarkSpatialVariation(GeodesicOceanResource.H2);
+                if (counts.SulfideChanged) resources.MarkSpatialVariation(GeodesicOceanResource.H2S);
+                if (counts.IronChanged) resources.MarkSpatialVariation(GeodesicOceanResource.Fe2);
+            }
+
+            // A column can span two ranges. Preserve every float addition to its
+            // visual memory and every double addition to the cumulative inventories.
+            for (int i = 0; i < candidateCount; i++)
+            {
+                ref readonly var result = ref results[i];
+                if (result.consumedO2 <= 0d && result.precipitatedFeS <= 0d) continue;
+                int node = nodes[i], cell = node / layersPerCell;
+                double volume = volumes[node];
+                suspended.RecordProduction(result.reactedH2S, result.reactedFe2, result.precipitatedFeS);
+                recentOxidizedIronByCell[cell] += (float)(result.reactedFe2 / Math.Max(1e-12d, volume));
+                reactedH2 += result.reactedH2; reactedH2S += result.reactedH2S; reactedFe2 += result.reactedFe2;
+                consumedO2 += result.consumedO2; precipitatedS0 += result.reactedH2S; precipitatedFe3 += result.reactedFe2;
+                precipitatedFeS += result.precipitatedFeS;
+            }
         }
     }
 

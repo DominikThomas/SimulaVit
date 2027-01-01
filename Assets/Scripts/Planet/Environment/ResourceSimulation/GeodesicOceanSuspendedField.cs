@@ -59,16 +59,30 @@ public sealed class GeodesicOceanSuspendedField : MonoBehaviour
 
     internal void AddPrecipitate(int cell, int layer, double sulfur, double ironOxide, double ironSulphide = 0d)
     {
+        AddNodePrecipitate(cell, layer, sulfur, ironOxide, ironSulphide);
+        RecordProduction(sulfur, ironOxide, ironSulphide);
+    }
+
+    // Chemistry owns distinct active nodes during the scan. Global production must
+    // still be accumulated in candidate order after all node writes have joined.
+    internal void AddNodePrecipitate(int cell, int layer, double sulfur, double ironOxide, double ironSulphide)
+    {
         if (!IsInitialized || !grid.IsNodeActive(cell, layer)) throw new InvalidOperationException("Precipitate requires an active ocean layer.");
         int node = grid.GetNodeIndex(cell, layer);
         Add(node, 0, sulfur); Add(node, 1, ironOxide); Add(node, 2, ironSulphide);
+    }
+
+    internal void RecordProduction(double sulfur, double ironOxide, double ironSulphide)
+    {
+        produced[0] += sulfur;
+        produced[1] += ironOxide;
+        produced[2] += ironSulphide;
     }
 
     private void Add(int node, int species, double amount)
     {
         if (!double.IsFinite(amount) || amount < 0d) throw new ArgumentOutOfRangeException(nameof(amount));
         inventories[species * grid.NodeCapacity + node] += amount;
-        produced[species] += amount;
     }
 
     internal void Step(GeodesicOceanResourceField resources, GeodesicOceanSedimentField sediment, float dt)

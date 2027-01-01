@@ -120,6 +120,78 @@ public sealed class GeodesicEnvironmentalCpuParityTests
             Is.True, "Environmental replay must run in its owned disposable workspace.");
     }
 
+    [Test]
+    public void ChemistryTransportReplayCoversDenseSparseAndInactiveRanges()
+    {
+        using var f = new Fixture(5, GeodesicThermalModel.ApproximateEcologicalProfiles, false);
+        // Isolate candidate selection while retaining production writeback, settling and chemistry.
+        Set(f.Resources, "horizontalMixingRate", 0f);
+        Set(f.Resources, "defaultVerticalMixingRate", 0f);
+        f.Planet.GetComponent<GeodesicAirSeaGasExchange>().SetCommonHalfLife(0d);
+        var state = (double[])Get(f.Resources, "concentrationsByResourceThenNode");
+        var active = (int[])Get(f.Resources, "activeNodeIndices");
+        var varying = (bool[])Get(f.Resources, "resourceMayHaveSpatialVariation");
+        int capacity = f.Grid.NodeCapacity;
+        long processed = 0, dense = 0;
+        foreach (int stride in new[] { 1, 3, 2, 0, active.Length, 1 })
+        {
+            Array.Clear(state, 0, state.Length);
+            Array.Clear(varying, 0, varying.Length);
+            // Anoxic pairs with disabled precipitation must not replay old results.
+            bool inactive = stride == 2;
+            Set(f.Chemistry, "feSPrecipitationHalfLifeSeconds", inactive ? 0f : 90f);
+            int candidates = 0, oxidation = 0;
+            for (int i = 0; stride > 0 && i < active.Length; i += stride)
+            {
+                int node = active[i];
+                if (!inactive && candidates % 3 != 1)
+                {
+                    state[(int)GeodesicOceanResource.O2 * capacity + node] = candidates % 3 == 0 ? 1e-6 : .8;
+                    oxidation++;
+                }
+                state[(int)GeodesicOceanResource.H2 * capacity + node] = .1;
+                state[(int)GeodesicOceanResource.H2S * capacity + node] = .2 + (node % 23) * .001;
+                state[(int)GeodesicOceanResource.Fe2 * capacity + node] = .3 + (node % 17) * .002;
+                candidates++;
+            }
+            double iron = f.IronTotal, sulfur = f.SulfurTotal;
+            f.ResourceTick(5f);
+            var c = f.Chemistry;
+            processed += candidates;
+            if (candidates == active.Length) dense++;
+            int reacted = inactive ? 0 : candidates;
+            Assert.That(c.DenseFallbackTicks, Is.EqualTo(dense));
+            Assert.That(c.NodesProcessed, Is.EqualTo(candidates));
+            Assert.That(c.TotalPerformanceNodesProcessed, Is.EqualTo(processed));
+            Assert.That(c.SkippedNoReactants, Is.EqualTo(active.Length - candidates));
+            Assert.That(c.OxidationCandidateNodes, Is.EqualTo(oxidation));
+            Assert.That(c.FeSCandidateNodes, Is.EqualTo(candidates));
+            Assert.That(c.ReactiveNodes, Is.EqualTo(reacted));
+            Assert.That(c.SedimentProducingNodes, Is.EqualTo(reacted));
+            Assert.That(c.ReactionsApplied, Is.EqualTo(reacted + oxidation));
+            Assert.That(varying, Is.EqualTo(new[] { false, oxidation > 0, false, oxidation > 0, reacted > 0, reacted > 0, false }));
+            Assert.That(f.IronTotal, Is.EqualTo(iron).Within(iron * 1e-11));
+            Assert.That(f.SulfurTotal, Is.EqualTo(sulfur).Within(sulfur * 1e-11));
+            AssertInventoryBits(new[] { c.PrecipitatedS0Inventory, c.PrecipitatedFe3Inventory, c.PrecipitatedFeSInventory },
+                (double[])Get(f.Suspended, "produced"), "ordered production");
+
+            using var stream = new MemoryStream();
+            using var writer = new BinaryWriter(stream);
+            foreach (var values in new[] { state, (double[])Get(f.Suspended, "inventories"), (double[])Get(f.Suspended, "produced"),
+                (double[])Get(f.Suspended, "deposited"), (double[])Get(f.Suspended, "downward") })
+                foreach (double value in values) writer.Write(value);
+            foreach (string field in new[] { "elementalSulfurS0ByCell", "oxidizedIronFe3ByCell", "ironSulphideFeSByCell" })
+                Write(writer, field, Get(f.Sediment, field));
+            foreach (string field in new[] { "reactedH2", "reactedH2S", "reactedFe2", "consumedO2", "precipitatedS0",
+                "precipitatedFe3", "precipitatedFeS", "recentOxidizedIronByCell" })
+                Write(writer, field, Get(c, field));
+            writer.Flush();
+            using var sha = System.Security.Cryptography.SHA256.Create();
+            string hash = BitConverter.ToString(sha.ComputeHash(stream.GetBuffer(), 0, (int)stream.Length)).Replace("-", "");
+            TestContext.WriteLine($"CHEM_CHECK tick={c.ChemistryTicks} nodes={candidates} dense={dense} hash={hash}");
+        }
+    }
+
     [TestCase(2)]
     [TestCase(5)]
     public void HorizontalChannelsMatchLinkOrderedDeltasBitForBit(int subdivision)
