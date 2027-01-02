@@ -234,6 +234,8 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
     [Header("Geodesic Ocean Visual")]
     [Range(0, GeodesicGridTopology.MaxSupportedSubdivision)]
     [Tooltip("Smooth visual-only geodesic ocean subdivision. Uses cached render-only unit geometry and has no collider.")] public int geodesicOceanRenderSubdivisionLevel = 5;
+    [SerializeField, Range(-1f, 1f), Tooltip("Base opacity of the geodesic ocean. Negative values use the shared ocean appearance opacity.")]
+    private float geodesicOceanOpacityOverride = -1f;
     [FormerlySerializedAs("geodesicOceanColour")]
     [SerializeField, HideInInspector] private Color deprecatedGeodesicOceanColour = new Color(0.02f, 0.28f, 0.55f, 0.42f);
     [FormerlySerializedAs("geodesicOceanShallowTint")]
@@ -3111,7 +3113,7 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
             runtimeGeodesicOceanMaterial = new Material(shader) { name = "Geodesic Ocean (Runtime)" };
         }
         OceanAppearanceSample sample = GetGeodesicOceanAppearanceSample();
-        OceanAppearanceEvaluation evaluation = OceanAppearanceModel.Evaluate(oceanAppearance, sample);
+        OceanAppearanceEvaluation evaluation = OceanAppearanceModel.Evaluate(oceanAppearance, sample, GeodesicOceanBaseOpacityOverride);
         OceanMaterialBinder.Apply(runtimeGeodesicOceanMaterial, oceanAppearance, evaluation);
         geodesicOceanMeshRenderer.sharedMaterial = runtimeGeodesicOceanMaterial;
     }
@@ -3139,11 +3141,15 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
         return OceanAppearanceSample.Default;
     }
 
+    private float? GeodesicOceanBaseOpacityOverride =>
+        geodesicOceanOpacityOverride >= 0f ? geodesicOceanOpacityOverride : null;
+
     void LogOceanRendererDiagnostics(string rendererType, Material material, OceanAppearanceSample sample, bool deprecatedFallbackFieldsUsed)
     {
         string settingsSource = $"PlanetGenerator.oceanAppearance ({nameof(OceanAppearanceSettings)})";
         string shaderName = material != null && material.shader != null ? material.shader.name : "<none>";
-        OceanAppearanceEvaluation evaluation = OceanAppearanceModel.Evaluate(oceanAppearance, sample);
+        var opacityOverride = rendererType == "GeodesicIcosphere" ? GeodesicOceanBaseOpacityOverride : null;
+        OceanAppearanceEvaluation evaluation = OceanAppearanceModel.Evaluate(oceanAppearance, sample, opacityOverride);
         string materialName = material != null ? material.name : "<none>";
         string sharedMaterialName = rendererType == "LegacyCubeSphere" && oceanMeshRenderer != null ? GetMaterialName(oceanMeshRenderer.sharedMaterial) : materialName;
         string writtenColors = OceanMaterialBinder.DescribeColorWrites(material, evaluation.finalColor);

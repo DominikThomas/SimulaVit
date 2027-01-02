@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using Unity.Profiling;
@@ -90,6 +91,13 @@ public class GeodesicCellPicker : MonoBehaviour
     private bool showDetailedDebug;
     private bool warnedMissingCamera;
     private bool warnedNoPickSurface;
+    private const string MissingEnvironmentValue = "—";
+    private static readonly string[] EnvironmentHeaders = { "Layer", "Temp.", "CO₂", "O₂", "CH₄", "H₂", "H₂S", "Fe²⁺", "Organic C" };
+    private readonly List<string[]> environmentRows = new List<string[]>();
+    private readonly float[] environmentColumnWidths = new float[EnvironmentHeaders.Length];
+    private string atmosphereSummary = string.Empty;
+    private string environmentDebug = string.Empty;
+    private Vector2 environmentScrollPosition;
     private Vector2 popupScrollPosition;
     private int lastScreenWidth;
     private int lastScreenHeight;
@@ -102,7 +110,9 @@ public class GeodesicCellPicker : MonoBehaviour
     private GUIStyle popupButtonStyle;
     private float cachedUiScale = -1f;
     private readonly StringBuilder neighborBuilder = new StringBuilder(96);
-    private readonly StringBuilder compactDynamicBuilder = new StringBuilder(1024);
+    private GUIStyle environmentCellStyle;
+    private GUIStyle environmentHeaderStyle;
+    private bool environmentWidthsDirty;
     private readonly StringBuilder detailedDynamicBuilder = new StringBuilder(1536);
 
     private void Awake()
@@ -184,12 +194,16 @@ public class GeodesicCellPicker : MonoBehaviour
         selectedCompactLayeredOceanPopup = "unavailable";
         selectedCompactPopup = string.Empty;
         selectedDetailedPopup = string.Empty;
+        environmentRows.Clear();
+        atmosphereSummary = string.Empty;
+        environmentDebug = string.Empty;
         selectedCompactStaticHeader = string.Empty;
         selectedCompactStaticOcean = string.Empty;
         selectedDetailedStaticPopup = string.Empty;
         popupDynamicRefreshElapsed = 0f;
         showDetailedDebug = false;
         popupScrollPosition = Vector2.zero;
+        environmentScrollPosition = Vector2.zero;
     }
 
     private void Update()
@@ -494,6 +508,7 @@ public class GeodesicCellPicker : MonoBehaviour
         RefreshDynamicPopupText(true);
 
         popupScrollPosition = Vector2.zero;
+        environmentScrollPosition = Vector2.zero;
         EnsurePopupRect(true);
     }
 
@@ -623,7 +638,7 @@ public class GeodesicCellPicker : MonoBehaviour
     {
         using (DynamicRefreshMarker.Auto())
         {
-        if (!showSelectionPopup || selectedCellIndex < 0 || temperatureField == null || !temperatureField.IsInitialized)
+        if (!showSelectionPopup || selectedCellIndex < 0)
         {
             return;
         }
@@ -635,12 +650,22 @@ public class GeodesicCellPicker : MonoBehaviour
         }
 
         popupDynamicRefreshElapsed = 0f;
-        float kelvin = temperatureField.GetCellTemperatureKelvin(selectedCellIndex);
+        float kelvin = temperatureField != null ? temperatureField.GetCellTemperatureKelvin(selectedCellIndex) : float.NaN;
+        TemperatureDisplayUnit displayUnit = temperatureDisplayAuthority != null ? temperatureDisplayAuthority.CurrentTemperatureDisplayUnit : TemperatureDisplayUnit.Kelvin;
+        string temperatureText = float.IsFinite(kelvin) ? ReplicatorManager.FormatTemperature(kelvin, displayUnit) : MissingEnvironmentValue;
+        GeodesicOceanLayerGrid localGrid = oceanLayerDomain != null ? oceanLayerDomain.Grid : null;
+        if (localGrid != null && selectedCellIndex >= localGrid.CellCount)
+            localGrid = null;
+        RefreshEnvironment(localGrid, displayUnit, temperatureText);
+        if (temperatureField == null || !temperatureField.IsInitialized)
+        {
+            selectedCompactPopup = selectedCompactStaticHeader + $"\nSelected surface temperature: {temperatureText}\nIllumination / insolation: unavailable" + selectedCompactStaticOcean;
+            selectedDetailedPopup = selectedDetailedStaticPopup;
+            return;
+        }
+
         float insolation = temperatureField.GetCellInsolationCosine(selectedCellIndex);
         temperatureField.GetNeighborTemperatureStats(selectedCellIndex, out float neighborMin, out float neighborMean, out float neighborMax);
-        TemperatureDisplayUnit displayUnit = temperatureDisplayAuthority != null ? temperatureDisplayAuthority.CurrentTemperatureDisplayUnit : TemperatureDisplayUnit.Kelvin;
-        string temperatureText = ReplicatorManager.FormatTemperature(kelvin, displayUnit);
-        GeodesicOceanLayerGrid localGrid = oceanLayerDomain != null ? oceanLayerDomain.Grid : null;
         bool hasActiveOceanLayer = localGrid != null && localGrid.ActiveLayerCountByCell[selectedCellIndex] > 0;
         int localLayer = hasActiveOceanLayer ? localGrid.GetBottomLayerIndex(selectedCellIndex) : 0;
         float localKelvin = kelvin;
@@ -657,52 +682,78 @@ public class GeodesicCellPicker : MonoBehaviour
         }
         string localTemperatureText=ReplicatorManager.FormatTemperature(localKelvin,displayUnit);
         string illumination = insolation > 0f ? "Day" : "Night";
-        string compactLayers = BuildDynamicLayerEnvironmentText(false);
-        string detailedLayers = BuildDynamicLayerEnvironmentText(true);
         string compactDynamic = $"\nSelected surface temperature: {temperatureText}\nIllumination / insolation: {illumination} / {insolation:F4}";
         if(hasActiveOceanLayer) compactDynamic+=$"\nBottom L{localLayer} coarse: {localTemperatureText}";
         if(hasExperiencedTemperature) compactDynamic+=$"\nExperienced ({(hasActiveOceanLayer ? "bottom-center probe" : "clicked land point")}): {ReplicatorManager.FormatTemperature(thermalProbe.TemperatureKelvin,displayUnit)}";
         string detailedDynamic = $"\n\nSurface Temperature\nTemperature: {temperatureText}\nInsolation cosine: {insolation:F4}\nIllumination: {illumination}\nTarget equilibrium: {ReplicatorManager.FormatTemperature(temperatureField.GetCellTargetTemperatureKelvin(selectedCellIndex), displayUnit)}\nResponse multiplier: {temperatureField.GetCellEffectiveThermalResponseMultiplier(selectedCellIndex):F3}\nThermal category: {temperatureField.GetCellThermalCategory(selectedCellIndex)}\nNeighbor min/mean/max: {ReplicatorManager.FormatTemperature(neighborMin, displayUnit)} / {ReplicatorManager.FormatTemperature(neighborMean, displayUnit)} / {ReplicatorManager.FormatTemperature(neighborMax, displayUnit)}";
-        selectedCompactPopup = selectedCompactStaticHeader + compactDynamic + selectedCompactStaticOcean + compactLayers + BuildCompactAtmosphereText();
+        selectedCompactPopup = selectedCompactStaticHeader + compactDynamic + selectedCompactStaticOcean;
         if(hasExperiencedTemperature)
             detailedDynamic+=$"\n\nExperienced Temperature — one position\nProbe: {(hasActiveOceanLayer ? "selected direction projected to bottom-layer center" : "clicked land surface")}, L{localLayer}\nWorld position: {probeWorld}\n{GeodesicExperiencedTemperatureField.DescribeTemperatureSample(thermalProbe,displayUnit)}\nMaximum thermal support: {experiencedTemperatureField.MaximumSupportRadius:G5} local U; falloff: {experiencedTemperatureField.VentMicrothermalRadius:G5} local U ({GeodesicPhysicalScale.LengthKilometres(experiencedTemperatureField.VentMicrothermalRadius):G5} horizontal km)";
 
-        selectedDetailedPopup = selectedDetailedStaticPopup + detailedDynamic + detailedLayers + BuildAtmosphereDebugText();
+        selectedDetailedPopup = selectedDetailedStaticPopup + detailedDynamic;
         }
     }
 
-    private string BuildCompactAtmosphereText()
+    private void RefreshEnvironment(GeodesicOceanLayerGrid grid, TemperatureDisplayUnit displayUnit, string surfaceTemperatureText)
     {
-        if (atmosphereField == null || !atmosphereField.IsInitialized)
-            return "\n\nAtmosphere — global\nunavailable";
+        bool atmosphereAvailable = atmosphereField != null && atmosphereField.IsInitialized;
+        string pressure = atmosphereAvailable ? $"{atmosphereField.TotalPressureBar:G6} bar" : MissingEnvironmentValue;
+        string nitrogen = atmosphereAvailable ? atmosphereField.GetPartialPressureBar(GeodesicAtmosphericGas.N2).ToString("G6") : MissingEnvironmentValue;
+        atmosphereSummary = $"Atmosphere — global composition and pressure\nTotal pressure: {pressure} | N₂: {nitrogen}";
 
-        var text = new StringBuilder(256);
-        text.Append("\n\nAtmosphere — global")
-            .Append("\nTotal pressure: ").Append(atmosphereField.TotalPressureBar.ToString("G6")).Append(" bar")
-            .Append("\nN2: ").Append(atmosphereField.GetPartialPressureBar(GeodesicAtmosphericGas.N2).ToString("G6"))
-            .Append(" | CO2: ").Append(atmosphereField.GetPartialPressureBar(GeodesicAtmosphericGas.CO2).ToString("G6"))
-            .Append(" | O2: ").Append(atmosphereField.GetPartialPressureBar(GeodesicAtmosphericGas.O2).ToString("G6"))
-            .Append("\nCH4: ").Append(atmosphereField.GetPartialPressureBar(GeodesicAtmosphericGas.CH4).ToString("G6"))
-            .Append(" | H2: ").Append(atmosphereField.GetPartialPressureBar(GeodesicAtmosphericGas.H2).ToString("G6"))
-            .Append(" | H2S: ").Append(atmosphereField.GetPartialPressureBar(GeodesicAtmosphericGas.H2S).ToString("G6"));
-        return text.ToString();
+        environmentRows.Clear();
+        environmentRows.Add(new[]
+        {
+            "Atm.", surfaceTemperatureText,
+            GetAtmosphericResourceText(GeodesicAtmosphericGas.CO2),
+            GetAtmosphericResourceText(GeodesicAtmosphericGas.O2),
+            GetAtmosphericResourceText(GeodesicAtmosphericGas.CH4),
+            GetAtmosphericResourceText(GeodesicAtmosphericGas.H2),
+            GetAtmosphericResourceText(GeodesicAtmosphericGas.H2S),
+            MissingEnvironmentValue, MissingEnvironmentValue
+        });
+
+        int layerCount = grid != null ? grid.ActiveLayerCountByCell[selectedCellIndex] : 0;
+        string resourceStatus = string.Empty;
+        bool resourcesAvailable = layerCount > 0 && TryGetResourceFieldStatus(selectedCellIndex, out resourceStatus);
+        bool temperaturesAvailable = oceanTemperatureField != null && ReferenceEquals(oceanTemperatureField.SourceGrid, grid);
+        for (int layer = 0; layer < layerCount; layer++)
+        {
+            environmentRows.Add(new[]
+            {
+                $"L{layer}",
+                temperaturesAvailable && oceanTemperatureField.TryGetLayerTemperatureKelvin(selectedCellIndex, layer, out float kelvin)
+                    ? ReplicatorManager.FormatTemperature(kelvin, displayUnit)
+                    : MissingEnvironmentValue,
+                GetResourceText(layer, GeodesicOceanResource.CO2, resourcesAvailable),
+                GetResourceText(layer, GeodesicOceanResource.O2, resourcesAvailable),
+                GetResourceText(layer, GeodesicOceanResource.CH4, resourcesAvailable),
+                GetResourceText(layer, GeodesicOceanResource.H2, resourcesAvailable),
+                GetResourceText(layer, GeodesicOceanResource.H2S, resourcesAvailable),
+                GetResourceText(layer, GeodesicOceanResource.Fe2, resourcesAvailable),
+                GetResourceText(layer, GeodesicOceanResource.OrganicC, resourcesAvailable)
+            });
+        }
+
+        environmentWidthsDirty = true;
+        environmentDebug = BuildOceanDebugText(grid, layerCount, resourceStatus) + BuildAtmosphereDebugText();
+    }
+
+    private string GetAtmosphericResourceText(GeodesicAtmosphericGas gas)
+    {
+        return atmosphereField != null && atmosphereField.IsInitialized
+            ? FormatEnvironmentResource(atmosphereField.GetPartialPressureBar(gas))
+            : MissingEnvironmentValue;
     }
 
     private string BuildAtmosphereDebugText()
     {
         if (atmosphereField == null || !atmosphereField.IsInitialized)
-            return "\n\nGLOBAL ATMOSPHERE\nunavailable";
+            return string.Empty;
 
         double halfLife = airSeaGasExchange != null ? airSeaGasExchange.EffectiveCommonHalfLifeSeconds : 0d;
         var text = new StringBuilder(640);
-        text.Append("\n\nGLOBAL ATMOSPHERE")
-            .Append("\nTotal pressure (bar): ").Append(atmosphereField.TotalPressureBar.ToString("G9"))
-            .Append("\nN2 partial pressure: ").Append(atmosphereField.GetPartialPressureBar(GeodesicAtmosphericGas.N2).ToString("G9"))
-            .Append("\nCO2 partial pressure: ").Append(atmosphereField.GetPartialPressureBar(GeodesicAtmosphericGas.CO2).ToString("G9"))
-            .Append("\nO2 partial pressure: ").Append(atmosphereField.GetPartialPressureBar(GeodesicAtmosphericGas.O2).ToString("G9"))
-            .Append("\nCH4 partial pressure: ").Append(atmosphereField.GetPartialPressureBar(GeodesicAtmosphericGas.CH4).ToString("G9"))
-            .Append("\nH2 partial pressure: ").Append(atmosphereField.GetPartialPressureBar(GeodesicAtmosphericGas.H2).ToString("G9"))
-            .Append("\nH2S partial pressure: ").Append(atmosphereField.GetPartialPressureBar(GeodesicAtmosphericGas.H2S).ToString("G9"))
+        text.Append("\n\nAtmosphere exchange diagnostics")
             .Append("\nAtmosphere inventory / bar (authoring): ").Append(atmosphereField.AtmosphereInventoryPerBarAuthoring.ToString("G9"))
             .Append("\nAtmosphere physical inventory / bar (concentration*km3): ").Append(atmosphereField.AtmosphereInventoryPerBar.ToString("G9"))
             .Append("\nEffective air-sea exchange half-life: ").Append(halfLife > 0d ? halfLife.ToString("G9") + " sim s" : "disabled (0)")
@@ -727,66 +778,57 @@ public class GeodesicCellPicker : MonoBehaviour
             .Append("; donorClamps(atmosphere/ocean)=").Append(exchange.atmosphereDonorClampCount).Append('/').Append(exchange.oceanDonorClampCount);
     }
 
-    private string BuildDynamicLayerEnvironmentText(bool detailed)
+    private string BuildOceanDebugText(GeodesicOceanLayerGrid grid, int layerCount, string resourceStatus)
     {
-        GeodesicOceanLayerGrid grid = oceanLayerDomain != null ? oceanLayerDomain.Grid : null;
-        if (grid == null || selectedCellIndex < 0 || selectedCellIndex >= grid.CellCount || grid.ActiveLayerCountByCell[selectedCellIndex] == 0) return string.Empty;
-        StringBuilder text = detailed ? detailedDynamicBuilder : compactDynamicBuilder;
+        if (layerCount == 0) return string.Empty;
+
+        StringBuilder text = detailedDynamicBuilder;
         text.Clear();
-        text.Append(detailed ? "\n\nOcean Environment (authoritative)" : "\n\nOcean environment");
-        int count = grid.ActiveLayerCountByCell[selectedCellIndex];
-        bool temperaturesAvailable = oceanTemperatureField != null && oceanTemperatureField.IsInitialized;
-        bool resourcesAvailable = TryGetResourceFieldStatus(selectedCellIndex, out string resourceStatus);
-        if (!resourcesAvailable) text.Append("\n").Append(resourceStatus);
-        for (int layer = 0; layer < grid.MaximumLayerCount; layer++)
+        text.Append("\nOcean layer diagnostics");
+        if (resourceStatus.Length > 0) text.Append("\n").Append(resourceStatus);
+        for (int layer = 0; layer < layerCount; layer++)
         {
-            if (layer >= count)
-            {
-                text.Append("\nL").Append(layer).Append(": inactive");
-                continue;
-            }
             int node = grid.GetNodeIndex(selectedCellIndex, layer);
             float depth = grid.OceanSurfaceRadius - grid.LayerCenterRadius[node];
-            TemperatureDisplayUnit displayUnit = temperatureDisplayAuthority != null ? temperatureDisplayAuthority.CurrentTemperatureDisplayUnit : TemperatureDisplayUnit.Kelvin;
-            text.Append("\nL").Append(layer).Append(": temperature ");
-            text.Append(temperaturesAvailable ? ReplicatorManager.FormatTemperature(oceanTemperatureField.GetLayerTemperatureKelvin(selectedCellIndex, layer), displayUnit) : "--");
-            text.Append(" | CO2 ").Append(resourcesAvailable ? GetResourceText(selectedCellIndex, layer, GeodesicOceanResource.CO2) : "--")
-                .Append(" | O2 ").Append(resourcesAvailable ? GetResourceText(selectedCellIndex, layer, GeodesicOceanResource.O2) : "--")
-                .Append(" | CH4 ").Append(resourcesAvailable ? GetResourceText(selectedCellIndex, layer, GeodesicOceanResource.CH4) : "--")
-                .Append(" | H2 ").Append(resourcesAvailable ? GetResourceText(selectedCellIndex, layer, GeodesicOceanResource.H2) : "--")
-                .Append(" | H2S ").Append(resourcesAvailable ? GetResourceText(selectedCellIndex, layer, GeodesicOceanResource.H2S) : "--")
-                .Append(" | Fe2 ").Append(resourcesAvailable ? GetResourceText(selectedCellIndex, layer, GeodesicOceanResource.Fe2) : "--")
-                .Append(" | OrganicC ").Append(resourcesAvailable ? GetResourceText(selectedCellIndex, layer, GeodesicOceanResource.OrganicC) : "--");
-            if (detailed) text.Append(" | depth ").Append(depth.ToString("F3")).Append(" | authority ").Append("GeodesicOceanTemperatureField");
+            text.Append($"\nL{layer}: depth {depth:F3} | authority GeodesicOceanTemperatureField");
         }
-        if (detailed)
+        for (int layer = layerCount; layer < grid.MaximumLayerCount; layer++)
+            text.Append($"\nL{layer}: inactive");
+
+        text.Append("\n\nSediment / precipitate (column inventory)");
+        text.Append("\nS0: ").Append(oceanSedimentField != null && oceanSedimentField.IsInitialized ? oceanSedimentField.GetElementalSulfurInventory(selectedCellIndex).ToString("G6") : "--");
+        text.Append("\nOxidized Fe(III): ").Append(oceanSedimentField != null && oceanSedimentField.IsInitialized ? oceanSedimentField.GetOxidizedIronInventory(selectedCellIndex).ToString("G6") : "--");
+        text.Append("\nFeS: ").Append(oceanSedimentField != null && oceanSedimentField.IsInitialized ? oceanSedimentField.GetIronSulphideInventory(selectedCellIndex).ToString("G6") : "--");
+        if (oceanSedimentVisual != null && oceanSedimentVisual.TryGetColumnTint(selectedCellIndex, out Vector3 weights, out float coverage, out int vertices))
         {
-            text.Append("\n\nSediment / precipitate (column inventory)");
-            text.Append("\nS0: ").Append(oceanSedimentField != null && oceanSedimentField.IsInitialized ? oceanSedimentField.GetElementalSulfurInventory(selectedCellIndex).ToString("G6") : "--");
-            text.Append("\nOxidized Fe(III): ").Append(oceanSedimentField != null && oceanSedimentField.IsInitialized ? oceanSedimentField.GetOxidizedIronInventory(selectedCellIndex).ToString("G6") : "--");
-            text.Append("\nFeS: ").Append(oceanSedimentField != null && oceanSedimentField.IsInitialized ? oceanSedimentField.GetIronSulphideInventory(selectedCellIndex).ToString("G6") : "--");
-            if (oceanSedimentVisual != null && oceanSedimentVisual.TryGetColumnTint(selectedCellIndex, out Vector3 weights, out float coverage, out int vertices))
-            {
-                text.Append($"\nColumn source weights S0 / Fe(III) / FeS: {weights.x:P1} / {weights.y:P1} / {weights.z:P1}")
-                    .Append($"\nColumn source coverage: {coverage:P1} | Contributing to render vertices: {vertices}")
-                    .Append($"\nDisplay floor / full tint: S0 {oceanSedimentVisual.SulfurTintFloor:G6}/{oceanSedimentVisual.SulfurFullTintReference:G6}, Fe(III) {oceanSedimentVisual.OxidizedIronTintFloor:G6}/{oceanSedimentVisual.OxidizedIronFullTintReference:G6}, FeS {oceanSedimentVisual.FeSTintFloor:G6}/{oceanSedimentVisual.IronSulphideFullTintReference:G6}")
-                    .Append($"\nTint uploaded to live terrain: yes | Applied revision: {oceanSedimentVisual.LastAppliedRevision} / {oceanSedimentField.VisualRevision}");
-                if (oceanSedimentVisual.TryGetRenderedColumnTint(selectedCellIndex, out var rendered))
-                    text.Append($"\nUploaded mineral coverage (vertex mean) S0 / Fe(III) / FeS: {rendered.MeanMineralCoverage.x:P1} / {rendered.MeanMineralCoverage.y:P1} / {rendered.MeanMineralCoverage.z:P1}")
-                        .Append($"\nUploaded coverage min / mean / max: {rendered.MinimumCoverage:P1} / {rendered.MeanCoverage:P1} / {rendered.MaximumCoverage:P1} | Local seabed vertices: {rendered.VertexCount}");
-                else text.Append("\nUploaded coverage: no local seabed render vertices");
-                text.Append($"\nTerrain tint rendering active: {oceanSedimentVisual.TerrainTintRenderingActive} | Coverage is before lighting and water blending");
-            }
-            else text.Append("\nTint uploaded to live terrain: no");
+            text.Append($"\nColumn source weights S0 / Fe(III) / FeS: {weights.x:P1} / {weights.y:P1} / {weights.z:P1}")
+                .Append($"\nColumn source coverage: {coverage:P1} | Contributing to render vertices: {vertices}")
+                .Append($"\nDisplay floor / full tint: S0 {oceanSedimentVisual.SulfurTintFloor:G6}/{oceanSedimentVisual.SulfurFullTintReference:G6}, Fe(III) {oceanSedimentVisual.OxidizedIronTintFloor:G6}/{oceanSedimentVisual.OxidizedIronFullTintReference:G6}, FeS {oceanSedimentVisual.FeSTintFloor:G6}/{oceanSedimentVisual.IronSulphideFullTintReference:G6}")
+                .Append($"\nTint uploaded to live terrain: yes | Applied revision: {oceanSedimentVisual.LastAppliedRevision} / {oceanSedimentField.VisualRevision}");
+            if (oceanSedimentVisual.TryGetRenderedColumnTint(selectedCellIndex, out var rendered))
+                text.Append($"\nUploaded mineral coverage (vertex mean) S0 / Fe(III) / FeS: {rendered.MeanMineralCoverage.x:P1} / {rendered.MeanMineralCoverage.y:P1} / {rendered.MeanMineralCoverage.z:P1}")
+                    .Append($"\nUploaded coverage min / mean / max: {rendered.MinimumCoverage:P1} / {rendered.MeanCoverage:P1} / {rendered.MaximumCoverage:P1} | Local seabed vertices: {rendered.VertexCount}");
+            else text.Append("\nUploaded coverage: no local seabed render vertices");
+            text.Append($"\nTerrain tint rendering active: {oceanSedimentVisual.TerrainTintRenderingActive} | Coverage is before lighting and water blending");
         }
+        else text.Append("\nTint uploaded to live terrain: no");
         return text.ToString();
     }
 
-    private string GetResourceText(int cellIndex, int layerIndex, GeodesicOceanResource resource)
+    private string GetResourceText(int layerIndex, GeodesicOceanResource resource, bool available)
     {
-        return oceanResourceField != null && oceanResourceField.IsInitialized && oceanResourceField.TryGetConcentration(cellIndex, layerIndex, resource, out float concentration)
-            ? concentration.ToString("G4")
-            : "--";
+        return available && oceanResourceField.TryGetConcentration(selectedCellIndex, layerIndex, resource, out float concentration)
+            ? FormatEnvironmentResource(concentration, 0.0001f)
+            : MissingEnvironmentValue;
+    }
+
+    private static string FormatEnvironmentResource(double value, double fixedPointThreshold = 0.0001d)
+    {
+        if (!double.IsFinite(value)) return MissingEnvironmentValue;
+        if (value == 0d) return "0";
+
+        // Ocean concentrations arrive as floats, so their caller supplies a float-precision cutoff.
+        return value.ToString(System.Math.Abs(value) >= fixedPointThreshold ? "0.####" : "0.00E+0");
     }
 
     private static int GetHorizontalLayerDegree(GeodesicOceanLayerGrid grid, int nodeIndex)
@@ -874,6 +916,59 @@ public class GeodesicCellPicker : MonoBehaviour
     private void DrawDiagnostics()
     {
         GUILayout.Label(showDetailedDebug ? selectedDetailedPopup : selectedCompactPopup, popupLabelStyle);
+        if (environmentRows.Count == 0) return;
+
+        DrawEnvironment();
+        if (showDetailedDebug && environmentDebug.Length > 0)
+            GUILayout.Label(environmentDebug, popupLabelStyle);
+    }
+
+    private void DrawEnvironment()
+    {
+        DrawSection("Environment");
+        GUILayout.Label(atmosphereSummary, popupLabelStyle);
+
+        if (environmentWidthsDirty)
+        {
+            for (int column = 0; column < EnvironmentHeaders.Length; column++)
+            {
+                float width = environmentHeaderStyle.CalcSize(new GUIContent(EnvironmentHeaders[column])).x;
+                foreach (string[] row in environmentRows)
+                    width = Mathf.Max(width, environmentCellStyle.CalcSize(new GUIContent(row[column])).x);
+
+                environmentColumnWidths[column] = Mathf.Ceil(width + 10f * cachedUiScale);
+            }
+            environmentWidthsDirty = false;
+        }
+
+        float tableWidth = 0f;
+        foreach (float width in environmentColumnWidths)
+            tableWidth += width;
+
+        float rowHeight = Mathf.Ceil(Mathf.Max(environmentCellStyle.lineHeight, environmentHeaderStyle.lineHeight) + 4f * cachedUiScale);
+        float tableHeight = rowHeight * (environmentRows.Count + 1);
+        GUIStyle scrollbar = GUI.skin.horizontalScrollbar;
+        float scrollbarHeight = scrollbar.fixedHeight + scrollbar.margin.top;
+        Rect viewport = GUILayoutUtility.GetRect(0f, tableHeight + scrollbarHeight, GUILayout.ExpandWidth(true));
+
+        // One scroll view clips the entire table, including the header row.
+        environmentScrollPosition = GUI.BeginScrollView(viewport, environmentScrollPosition,
+            new Rect(0f, 0f, tableWidth, tableHeight), false, false, scrollbar, GUIStyle.none);
+        DrawEnvironmentRow(EnvironmentHeaders, 0f, rowHeight, environmentHeaderStyle);
+        for (int row = 0; row < environmentRows.Count; row++)
+            DrawEnvironmentRow(environmentRows[row], (row + 1) * rowHeight, rowHeight, environmentCellStyle);
+        GUI.EndScrollView();
+    }
+
+    private void DrawEnvironmentRow(string[] cells, float y, float height, GUIStyle style)
+    {
+        float x = 0f;
+        for (int column = 0; column < cells.Length; column++)
+        {
+            float width = environmentColumnWidths[column];
+            GUI.Label(new Rect(x, y, width, height), cells[column], style);
+            x += width;
+        }
     }
 
     private void DrawPopupFooter()
@@ -995,6 +1090,9 @@ public class GeodesicCellPicker : MonoBehaviour
             padding = new RectOffset(Mathf.RoundToInt(10f * uiScale), Mathf.RoundToInt(10f * uiScale), Mathf.RoundToInt(8f * uiScale), Mathf.RoundToInt(8f * uiScale))
         };
         popupLabelStyle = new GUIStyle(GUI.skin.label) { fontSize = labelSize, wordWrap = true };
+        environmentCellStyle = new GUIStyle(popupLabelStyle) { alignment = TextAnchor.MiddleCenter, wordWrap = false };
+        environmentHeaderStyle = new GUIStyle(environmentCellStyle) { fontStyle = FontStyle.Bold };
+        environmentWidthsDirty = true;
         popupHeaderStyle = new GUIStyle(GUI.skin.label) { fontSize = headerSize, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
         popupSectionStyle = new GUIStyle(GUI.skin.label) { fontSize = sectionSize, fontStyle = FontStyle.Bold };
         popupSummaryStyle = new GUIStyle(GUI.skin.label) { fontSize = labelSize, fontStyle = FontStyle.Italic, wordWrap = true };

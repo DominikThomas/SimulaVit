@@ -80,7 +80,7 @@ public struct OceanAppearanceEvaluation
 
 public static class OceanAppearanceModel
 {
-    public static OceanAppearanceEvaluation Evaluate(OceanAppearanceSettings settings, OceanAppearanceSample sample)
+    public static OceanAppearanceEvaluation Evaluate(OceanAppearanceSettings settings, OceanAppearanceSample sample, float? baseOpacityOverride = null)
     {
         if (settings == null) settings = OceanAppearanceSettings.LegacyDefaults;
         float depth = Mathf.Clamp01(sample.baseDepthFraction);
@@ -112,7 +112,7 @@ public static class OceanAppearanceModel
 
         float turbidity = SaturatingContribution(feOx, settings.suspendedFeOxTurbidityStrength)
             + SaturatingContribution(organic, settings.organicTurbidityStrength);
-        float opacity = Mathf.Clamp01(settings.opacity + Mathf.Clamp01(turbidity) * 0.15f);
+        float opacity = Mathf.Clamp01((baseOpacityOverride ?? settings.opacity) + Mathf.Clamp01(turbidity) * 0.15f);
         finalColor.a = opacity;
         baseColor.a = opacity;
 
