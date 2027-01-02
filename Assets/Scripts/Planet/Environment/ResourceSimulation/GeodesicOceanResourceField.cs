@@ -24,7 +24,7 @@ public struct GeodesicOceanResourceDiagnostics
 /// At subdivision 5 with 10,242 cells, five layers and seven channels this buffer is about 2.74 MiB plus active-node traversal and volume caches.
 /// </summary>
 [DisallowMultipleComponent]
-public sealed class GeodesicOceanResourceField : MonoBehaviour
+public sealed partial class GeodesicOceanResourceField : MonoBehaviour
 {
     private const int ResourceCount = 7;
     private static readonly ProfilerMarker InitializeMarker = new ProfilerMarker("GeodesicOceanResource.Initialize");

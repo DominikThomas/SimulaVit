@@ -82,8 +82,7 @@ public class ReplicatorHudPresenter
             && lastEscapeToggleFrame != Time.frameCount)
         {
             lastEscapeToggleFrame = Time.frameCount;
-            showMenu = !showMenu;
-            SetPauseState(showMenu);
+            ToggleMenu();
         }
 
         UpdateGuiScale();
@@ -528,6 +527,12 @@ public class ReplicatorHudPresenter
         guiScale = Mathf.Clamp(scaleFromHeight, MinGuiScale, MaxGuiScale);
     }
 
+    internal void ToggleMenu()
+    {
+        showMenu = !showMenu;
+        SetPauseState(showMenu);
+    }
+
     private void DrawMenu(float scaledScreenWidth, float scaledScreenHeight)
     {
         if (!showMenu)
@@ -589,7 +594,7 @@ public class ReplicatorHudPresenter
             if (saveLoadService != null)
             {
                 string path = saveLoadService.SaveLatestManualSnapshot();
-                menuStatusMessage = string.IsNullOrEmpty(path) ? "Save failed. See console." : $"Saved: {System.IO.Path.GetFileName(path)}";
+                menuStatusMessage = string.IsNullOrEmpty(path) ? saveLoadService.LastError ?? "Save failed." : $"Saved: {System.IO.Path.GetFileName(path)}";
             }
             else
             {
@@ -605,8 +610,8 @@ public class ReplicatorHudPresenter
             SimulationSaveLoadService saveLoadService = ResolveSaveLoadService();
             if (saveLoadService != null)
             {
-                saveLoadService.LoadLatestManualSnapshot();
-                menuStatusMessage = "Load requested. See console for summary.";
+                menuStatusMessage = saveLoadService.LoadLatestSave()
+                    ? "Simulation loaded." : saveLoadService.LastError ?? "Load failed.";
             }
             else
             {

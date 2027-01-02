@@ -6,7 +6,7 @@ public enum GeodesicAtmosphericGas { N2 = 0, CO2 = 1, O2 = 2, CH4 = 3, H2 = 4, H
 
 /// <summary>Authoritative, global well-mixed Geodesic atmospheric inventory.</summary>
 [DisallowMultipleComponent]
-public sealed class GeodesicAtmosphereField : MonoBehaviour
+public sealed partial class GeodesicAtmosphereField : MonoBehaviour
 {
     private const int GasCount = 6;
     public const double DefaultAtmosphereInventoryPerBarAuthoring = 1000d;

@@ -4,7 +4,7 @@ public enum GeodesicFounderEmergenceMode { Batch = 0, Gradual = 1 }
 
 /// <summary>Poisson event times in simulated seconds. Rejected events still consume the initial cap.
 /// No frame-time inputs or draws from physiology, movement or reproduction streams.</summary>
-public sealed class GeodesicFounderEmergenceSchedule
+public sealed partial class GeodesicFounderEmergenceSchedule
 {
     public const float DefaultMeanInterval = 10f;
     public const float DefaultOngoingMeanInterval = 300f;

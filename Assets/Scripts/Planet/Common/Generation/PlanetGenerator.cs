@@ -1668,7 +1668,11 @@ public partial class PlanetGenerator : MonoBehaviour, IPlanetSurfaceGeometry, IS
     [ContextMenu("Apply Geodesic Earthlike Terrain Preset")]
     public void ApplyGeodesicEarthlikeTerrainPreset()
     {
-        PlanetTerrainSettings s = PlanetTerrainSettings.Earthlike;
+        ApplyGeodesicTerrainSettings(PlanetTerrainSettings.Earthlike);
+    }
+
+    internal void ApplyGeodesicTerrainSettings(PlanetTerrainSettings s)
+    {
         geodesicContinentAmplitude = s.continentAmplitude; geodesicContinentNoiseScale = s.continentScale; geodesicContinentBias = s.continentBias;
         geodesicMountainAmplitude = s.mountainAmplitude; geodesicMountainNoiseScale = s.mountainScale; geodesicMountainCoverageThreshold = s.mountainCoverageThreshold; geodesicMountainMaskSoftness = s.mountainMaskSoftness;
         geodesicRidgeSharpness = s.ridgeSharpness; geodesicDomainWarpScale = s.domainWarpScale; geodesicDomainWarpStrength = s.domainWarpStrength; geodesicFineDetailScale = s.fineDetailScale; geodesicFineDetailAmplitude = s.fineDetailAmplitude;

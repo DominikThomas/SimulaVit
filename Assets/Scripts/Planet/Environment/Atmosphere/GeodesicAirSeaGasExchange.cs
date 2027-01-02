@@ -14,7 +14,7 @@ public struct GeodesicAirSeaExchangeDiagnostics
 }
 
 [DisallowMultipleComponent]
-public sealed class GeodesicAirSeaGasExchange : MonoBehaviour
+public sealed partial class GeodesicAirSeaGasExchange : MonoBehaviour
 {
     private const int ExchangeGasCount = 5;
     private static readonly ProfilerMarker ExchangeMarker = new ProfilerMarker("GeodesicAtmosphere.AirSeaExchange");

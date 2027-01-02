@@ -2,7 +2,7 @@ using UnityEngine;
 
 internal static class EcologyPlayerStorage
 {
-#if SIMULAVIT_ECOLOGY_PLAYER
+#if SIMULAVIT_ECOLOGY_PLAYER || SIMULAVIT_SNAPSHOT_PLAYER
     internal static string IsolatedPath { get; set; }
     internal static bool IsIsolated => true;
     internal static string DataPath => IsolatedPath ??

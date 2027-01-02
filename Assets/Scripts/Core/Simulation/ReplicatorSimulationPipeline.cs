@@ -6,7 +6,7 @@ using UnityEditor;
 #endif
 
 [DefaultExecutionOrder(-1000)]
-public class ReplicatorSimulationPipeline : MonoBehaviour
+public partial class ReplicatorSimulationPipeline : MonoBehaviour
 {
     private static readonly ProfilerMarker SimulationMarker = new ProfilerMarker("ReplicatorManager.Simulation");
     private static readonly ProfilerMarker TelemetryMarker = new ProfilerMarker("ReplicatorManager.Telemetry");

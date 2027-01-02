@@ -60,8 +60,14 @@ public enum LocomotionType
 public class Replicator
 {
     private static long nextDiagnosticId;
-    // Runtime identity follows this companion through packed swap-back moves. Reloads get new IDs.
-    public long DiagnosticId { get; } = System.Threading.Interlocked.Increment(ref nextDiagnosticId);
+    // The high water mark includes dead organisms. Decoding must not allocate new IDs.
+    internal static long LastDiagnosticId
+    {
+        get => System.Threading.Interlocked.Read(ref nextDiagnosticId);
+        set => System.Threading.Interlocked.Exchange(ref nextDiagnosticId, value);
+    }
+    public long DiagnosticId { get; }
+    internal Replicator(long savedId) => DiagnosticId = savedId;
     [System.NonSerialized] internal ReplicatorRenderSystem.MotionSnapshot PreviousMotionPose;
 
     [System.Serializable]
@@ -138,6 +144,7 @@ public class Replicator
     // Constructor
     public Replicator(Vector3 pos, Quaternion rot, float lifespan, Color col, Traits traits, float movementSeed, MetabolismType metabolism, LocomotionType locomotion = LocomotionType.PassiveDrift, float locomotionSkill = 0f)
     {
+        DiagnosticId = System.Threading.Interlocked.Increment(ref nextDiagnosticId);
         position = pos;
         rotation = rot;
         maxLifespan = lifespan;

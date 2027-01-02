@@ -15,7 +15,7 @@ public struct GeodesicAbioticReactionResult
 
 /// <summary>Local, inventory-conservative oxidation for authoritative Geodesic ocean nodes.</summary>
 [DisallowMultipleComponent]
-public sealed class GeodesicAbioticChemistry : MonoBehaviour
+public sealed partial class GeodesicAbioticChemistry : MonoBehaviour
 {
     private static readonly ProfilerMarker ChemistryMarker = new ProfilerMarker("GeodesicOceanResource.AbioticChemistry");
     private static readonly ProfilerMarker TotalMarker = new ProfilerMarker("GeodesicOceanResource.Chemistry.Total");

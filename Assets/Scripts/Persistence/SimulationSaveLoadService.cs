@@ -9,7 +9,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 #endif
 
-public class SimulationSaveLoadService : MonoBehaviour
+public partial class SimulationSaveLoadService : MonoBehaviour
 {
     public const string CompressedSaveSearchPattern = "*.simv.json.gz";
 
@@ -68,7 +68,9 @@ public class SimulationSaveLoadService : MonoBehaviour
 
             if (enableKeyboardQuickLoad && Keyboard.current.f9Key.wasPressedThisFrame)
             {
-                LoadLatestDebugSnapshot();
+                var startup = Startup;
+                if (startup != null && !startup.StartupComplete) startup.QuickLoadFromStartScreen();
+                else LoadLatestDebugSnapshot();
             }
         }
 #endif
@@ -90,7 +92,9 @@ public class SimulationSaveLoadService : MonoBehaviour
         LoadLatestDebugSnapshot();
     }
 
-    public string SavesDirectory => Path.Combine(EcologyPlayerStorage.DataPath, "Saves");
+    public string LastError { get; private set; }
+    internal string SaveDirectoryOverride { get; set; }
+    public string SavesDirectory => SaveDirectoryOverride ?? Path.Combine(EcologyPlayerStorage.DataPath, "Saves");
 
     [ContextMenu("Debug Load Latest Simulation Snapshot")]
     public void LoadLatestDebugSnapshot()
@@ -104,7 +108,7 @@ public class SimulationSaveLoadService : MonoBehaviour
         string path = FindLatestCompressedSavePath();
         if (string.IsNullOrEmpty(path))
         {
-            Debug.LogWarning($"No compressed simulation save files found in {SavesDirectory}. Expected {CompressedSaveSearchPattern}.", this);
+            LastError ??= "No snapshots found. Save a simulation first.";
             return false;
         }
 
@@ -113,6 +117,18 @@ public class SimulationSaveLoadService : MonoBehaviour
 
     public IReadOnlyList<SaveFileInfo> ListSaveFiles()
     {
+        LastError = null;
+        try { return EnumerateSaves(); }
+        catch (Exception ex)
+        {
+            LastError = "Cannot list saves. " + ex.Message;
+            Debug.LogWarning(LastError, this);
+            return Array.Empty<SaveFileInfo>();
+        }
+    }
+
+    private IReadOnlyList<SaveFileInfo> EnumerateSaves()
+    {
         string saveDirectory = SavesDirectory;
         if (!Directory.Exists(saveDirectory))
         {
@@ -120,6 +136,7 @@ public class SimulationSaveLoadService : MonoBehaviour
         }
 
         return Directory.GetFiles(saveDirectory, CompressedSaveSearchPattern)
+            .Concat(Directory.GetFiles(saveDirectory, "*" + GeodesicArchive.Extension))
             .Where(file => !file.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
             .Select(file => new FileInfo(file))
             .Where(info => info.Exists)
@@ -135,36 +152,68 @@ public class SimulationSaveLoadService : MonoBehaviour
 
     public bool LoadSnapshot(string path)
     {
-        ResolveReferences();
-        SimulationSaveFile saveFile;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        try { return LoadWorld(path); }
+        finally { Debug.Log($"[Snapshot] loadMs={watch.Elapsed.TotalMilliseconds:F2}", this); }
+    }
+
+    private bool LoadWorld(string path)
+    {
+        LastError = null;
         try
         {
-            saveFile = ReadCompressedJson(path);
+            ResolveReferences();
+            if (replicatorManager == null || planetGenerator == null || simulationPipeline == null || Startup == null)
+                throw new InvalidOperationException("Load from the simulation scene.");
+            bool geodesic = path.EndsWith(GeodesicArchive.Extension, StringComparison.OrdinalIgnoreCase);
+            int level = 0;
+            using var body = geodesic ? GeodesicArchive.Read(path, out level) : null;
+            var legacy = geodesic ? null : ReadCompressedJson(path);
+            if (geodesic) ApplyGeodesic(body, level, checking: true);
+            else if (!ValidateSaveFile(legacy, out string error)) throw new InvalidDataException(error);
+
+            // No frame can run during this synchronous commit. Keep a rollback
+            // image for failures which only become visible during regeneration.
+            bool running = replicatorManager.IsInitializedForSimulation;
+            bool oldGeo = planetGenerator.CurrentGridType == PlanetGridType.GeodesicIcosphere;
+            int oldLevel = planetGenerator.geodesicSimulationSubdivisionLevel;
+            int speed = simulationPipeline.SimulationStepsPerFrame;
+            var previous = Startup.CurrentConfig;
+            var execution = Startup.StartupExperiments;
+            using var rollback = running && oldGeo ? CaptureGeodesic() : null;
+            var oldLegacy = running && !oldGeo ? BuildSaveFile() : null;
+            try
+            {
+                if (geodesic) ApplyGeodesic(body, level, checking: false);
+                else ApplyLegacy(path, legacy);
+                ResetSimulationSpeedAfterLoad();
+                RefreshUiAfterLoad();
+                return true;
+            }
+            catch
+            {
+                if (rollback != null) ApplyGeodesic(rollback, oldLevel, checking: false);
+                else
+                {
+                    Startup.CancelSnapshotRestore(previous, execution);
+                    if (oldLegacy != null) ApplyLegacy("rollback", oldLegacy);
+                }
+                replicatorManager.SetSimulationTiming(speed);
+                throw;
+            }
         }
         catch (Exception ex)
         {
-            Debug.LogError($"Failed to read simulation snapshot '{path}': {ex.Message}", this);
+            LastError = ex is EndOfStreamException || ex is FileNotFoundException
+                ? "Save missing or incomplete. Refresh the list and choose another snapshot."
+                : "Load failed. " + ex.Message;
+            Debug.LogWarning($"Snapshot '{path}' could not be loaded. {ex}", this);
             return false;
         }
+    }
 
-        if (!ValidateSaveFile(saveFile, out string validationError))
-        {
-            Debug.LogError($"Simulation snapshot load aborted: {validationError}", this);
-            return false;
-        }
-        saveFile.grid ??= new PlanetGridMetadata { gridType = PlanetGridType.LegacyCubeSphere };
-        if (saveFile.grid.gridType == PlanetGridType.GeodesicIcosphere)
-        {
-            Debug.LogError("Geodesic prototype save loading is not available yet; incompatible/incomplete geodesic saves are rejected instead of falling back to cube-sphere loading.", this);
-            return false;
-        }
-
-        if (replicatorManager == null)
-        {
-            Debug.LogError("Simulation snapshot load aborted: no ReplicatorManager is available to receive the population snapshot.", this);
-            return false;
-        }
-
+    private void ApplyLegacy(string path, SimulationSaveFile saveFile)
+    {
         bool pipelineWasEnabled = simulationPipeline != null && simulationPipeline.enabled;
         if (simulationPipeline != null)
         {
@@ -188,6 +237,8 @@ public class SimulationSaveLoadService : MonoBehaviour
 
             if (planetGenerator != null)
             {
+                if (saveFile.planetGenerator?.available == true && saveFile.planetGenerator.generationVersion > 0)
+                    planetGenerator.ApplyStartupSeed(saveFile.planetGenerator.masterSeed, false);
                 planetGenerator.ApplyStartupGrid(saveFile.grid.gridType, saveFile.grid.cubeSphereResolution > 0 ? saveFile.grid.cubeSphereResolution : (saveFile.planetGenerator != null ? saveFile.planetGenerator.resolution : planetGenerator.resolution), saveFile.grid.geodesicSubdivisionLevel);
                 planetGenerator.InitializeAuthoritativePlanet("Load Game snapshot");
             }
@@ -206,12 +257,9 @@ public class SimulationSaveLoadService : MonoBehaviour
                 Debug.LogWarning("Mutable planet resources not present in save; keeping generated/default values.", this);
             }
 
-            if (!replicatorManager.ApplyPopulationSnapshot(saveFile.population))
-            {
-                return false;
-            }
-
-            ResetSimulationSpeedAfterLoad();
+            if (!replicatorManager.InitializeForSimulation(false) ||
+                !replicatorManager.ApplyPopulationSnapshot(saveFile.population))
+                throw new InvalidDataException("Cannot restore legacy population.");
         }
         finally
         {
@@ -221,9 +269,7 @@ public class SimulationSaveLoadService : MonoBehaviour
             }
         }
 
-        RefreshUiAfterLoad();
         Debug.Log(BuildLoadDiagnosticLog(path, saveFile, sunRestored, resourceMapRestored), this);
-        return true;
     }
 
     private void ResetSimulationSpeedAfterLoad()
@@ -253,13 +299,35 @@ public class SimulationSaveLoadService : MonoBehaviour
 
     public string SaveSnapshot()
     {
-        ResolveReferences();
-        if (planetGenerator != null && planetGenerator.CurrentGridType == PlanetGridType.GeodesicIcosphere)
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        try { return SaveWorld(); }
+        finally { Debug.Log($"[Snapshot] saveMs={watch.Elapsed.TotalMilliseconds:F2}", this); }
+    }
+
+    private string SaveWorld()
+    {
+        LastError = null;
+        try
         {
-            Debug.LogWarning("Geodesic prototype saving is not available yet.", this);
+            ResolveReferences();
+            if (planetGenerator == null || !planetGenerator.IsPlanetInitialized ||
+                replicatorManager == null || !replicatorManager.IsInitializedForSimulation)
+                throw new InvalidOperationException("Start a simulation before saving.");
+            return planetGenerator.CurrentGridType == PlanetGridType.GeodesicIcosphere
+                ? SaveGeodesic() : SaveLegacy();
+        }
+        catch (Exception ex)
+        {
+            LastError = ex is IOException && !(ex is InvalidDataException) || ex is UnauthorizedAccessException
+                ? "Save failed. Check free space and write access to the Saves folder."
+                : "Save failed. " + ex.Message;
+            Debug.LogWarning($"Cannot save snapshot. {ex}", this);
             return null;
         }
+    }
 
+    private string SaveLegacy()
+    {
         SimulationSaveFile saveFile = BuildSaveFile();
         string saveDirectory = SavesDirectory;
         Directory.CreateDirectory(saveDirectory);
@@ -417,6 +485,15 @@ public class SimulationSaveLoadService : MonoBehaviour
         }
         saveFile.grid ??= new PlanetGridMetadata { gridType = PlanetGridType.LegacyCubeSphere };
 
+        if (saveFile.grid.gridType != PlanetGridType.LegacyCubeSphere ||
+            saveFile.planetGenerator?.resolution > 240 || saveFile.planetGenerator?.resolution < 0 ||
+            saveFile.grid.cubeSphereResolution < 0 || saveFile.grid.cubeSphereResolution > 240 ||
+            !double.IsFinite(saveFile.clock.simulationTimeSeconds) || saveFile.clock.simulationTimeSeconds < 0 ||
+            saveFile.population.replicators.Any(agent => agent == null))
+        {
+            error = "Invalid legacy grid, population or clock. Geodesic worlds require a .simv.geo.gz save.";
+            return false;
+        }
         error = null;
         return true;
     }
@@ -560,6 +637,11 @@ public class SimulationSaveLoadService : MonoBehaviour
     {
         try
         {
+            if (path.EndsWith(GeodesicArchive.Extension, StringComparison.OrdinalIgnoreCase))
+            {
+                using var reader = new BinaryReader(File.OpenRead(path));
+                return $"Geodesic icosphere, subdivision {GeodesicArchive.Header(reader)}";
+            }
             SimulationSaveFile save = ReadCompressedJson(path);
             save.grid ??= new PlanetGridMetadata { gridType = PlanetGridType.LegacyCubeSphere, cubeSphereResolution = save.planetGenerator != null ? save.planetGenerator.resolution : 0 };
             return FormatGridDescription(save.grid);

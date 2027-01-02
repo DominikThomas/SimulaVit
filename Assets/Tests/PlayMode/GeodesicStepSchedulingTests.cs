@@ -221,7 +221,7 @@ public sealed partial class GeodesicStepSchedulingTests
         Assert.That(resource.CompletedTransportTicks, Is.EqualTo(4));
         Assert.That(chemistry.ChemistryTicks, Is.EqualTo(4));
         Assert.That(packed.Count, Is.Zero);
-        Assert.That(Find<SimulationSaveLoadService>().SaveSnapshot(), Is.Null, "Full geodesic saves remain unsupported");
+        Assert.That(resource.ResourceIntegrationCursorTime, Is.EqualTo(20d));
 
         Call(sun, "Update");
         var solarSnapshot = sun.CaptureSnapshot();

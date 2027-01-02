@@ -24,7 +24,7 @@ public static class GeodesicOceanThermalModel
 
 /// <summary>Owns active geodesic ocean temperatures below layer 0; layer 0 always reads through to the surface field.</summary>
 [DisallowMultipleComponent]
-public sealed class GeodesicOceanTemperatureField : MonoBehaviour
+public sealed partial class GeodesicOceanTemperatureField : MonoBehaviour
 {
     private const double ConservationTolerance = 2e-5;
     private static readonly ProfilerMarker CallbackMarker = new ProfilerMarker("GeodesicOceanTemperature.Callback");

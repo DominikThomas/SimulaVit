@@ -7,7 +7,7 @@ public enum GeodesicSuspendedMineral { S0 = 0, Fe3 = 1, FeS = 2 }
 
 /// <summary>Physical mineral inventories (concentration * km3), separate from dissolved water and deposited sediment.</summary>
 [DisallowMultipleComponent]
-public sealed class GeodesicOceanSuspendedField : MonoBehaviour
+public sealed partial class GeodesicOceanSuspendedField : MonoBehaviour
 {
     private const int SpeciesCount = 3;
     private static readonly ProfilerMarker StepMarker = new ProfilerMarker("GeodesicOceanResource.Suspended.Total");

@@ -9,7 +9,7 @@ using Unity.Profiling;
 /// Replicator objects are companion/reference objects, not hot-path authorities.
 /// Do not reintroduce broad SyncFromAgents/SyncToAgents in hot paths.
 /// </summary>
-public class ReplicatorPopulationState : IDisposable
+public partial class ReplicatorPopulationState : IDisposable
 {
     private static readonly ProfilerMarker CapacityGrowth = new ProfilerMarker("ReplicatorPopulationState.CapacityGrowth");
     private static readonly ProfilerMarker SwapBackRemoval = new ProfilerMarker("ReplicatorPopulationState.SwapBackRemoval");

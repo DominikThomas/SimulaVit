@@ -340,7 +340,7 @@ public partial class SimulationStartupController : MonoBehaviour
         }
         else
         {
-            startScreenStatusMessage = "No save files found or latest save failed to load.";
+            startScreenStatusMessage = saveLoadService?.LastError ?? "Save service unavailable.";
         }
     }
 
@@ -361,7 +361,7 @@ public partial class SimulationStartupController : MonoBehaviour
         cachedSaveFiles = saveLoadService != null
             ? saveLoadService.ListSaveFiles()
             : Array.Empty<SimulationSaveLoadService.SaveFileInfo>();
-        startScreenStatusMessage = cachedSaveFiles.Count == 0 ? "No save files found." : null;
+        startScreenStatusMessage = cachedSaveFiles.Count == 0 ? saveLoadService?.LastError ?? "No save files found." : null;
     }
 
     public void BackToStartMenu()
@@ -379,8 +379,7 @@ public partial class SimulationStartupController : MonoBehaviour
         }
         else
         {
-            startScreenStatusMessage = $"Failed to load save: {System.IO.Path.GetFileName(path)}";
-            Debug.LogError($"[SimulationStartupController] Failed to load selected save: {path}", this);
+            startScreenStatusMessage = saveLoadService?.LastError ?? "Save service unavailable.";
         }
     }
 

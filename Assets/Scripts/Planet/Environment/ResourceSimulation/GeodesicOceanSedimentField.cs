@@ -3,7 +3,7 @@ using UnityEngine;
 
 /// <summary>Authoritative per-column inventories of settled Geodesic ocean precipitates.</summary>
 [DisallowMultipleComponent]
-public sealed class GeodesicOceanSedimentField : MonoBehaviour
+public sealed partial class GeodesicOceanSedimentField : MonoBehaviour
 {
     private double[] elementalSulfurS0ByCell;
     private double[] oxidizedIronFe3ByCell;

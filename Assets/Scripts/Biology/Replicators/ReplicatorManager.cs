@@ -43,7 +43,7 @@ public struct GeodesicFounderSpawnSchedule
     }
 }
 
-public class ReplicatorManager : MonoBehaviour
+public partial class ReplicatorManager : MonoBehaviour
 {
     private static readonly int MetabolismTypeCount = Enum.GetValues(typeof(MetabolismType)).Length;
     private static readonly int MutationGateBlockReasonCount = Enum.GetValues(typeof(MetabolismMutationGateBlockReason)).Length;

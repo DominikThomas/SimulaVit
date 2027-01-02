@@ -201,7 +201,8 @@ public sealed partial class GeodesicStepSchedulingTests
         Assert.That(resource.CompletedTransportTicks, Is.EqualTo(4));
         Assert.That(thermal.SurfaceTemperatureTickSequence, Is.EqualTo(10));
         Assert.That(packed.Count, Is.Zero);
-        Assert.That(Find<SimulationSaveLoadService>().SaveSnapshot(), Is.Null);
+        using (var snapshot = Find<SimulationSaveLoadService>().CaptureGeodesic())
+            Assert.That(snapshot.Length, Is.Positive);
         TestContext.WriteLine(FormattableString.Invariant($"retained-backlog={backlog:R}; abandoned-demand={clock.AbandonedWallDemandSeconds:R}"));
         manager.enabled = true;
         ReturnToMenu();
@@ -444,7 +445,8 @@ public sealed partial class GeodesicStepSchedulingTests
         Vector3 restored = sun.GetPlanetToSunDirectionWorldAtSimulationTime(snapshots.simulationTimeSeconds);
         float restoreError = Vector3.Distance(before, restored);
         Assert.That(restoreError, Is.GreaterThan(0f), "Legacy snapshot rounds the accumulated angle before restore");
-        Assert.That(Find<SimulationSaveLoadService>().SaveSnapshot(), Is.Null);
+        using (var snapshot = Find<SimulationSaveLoadService>().CaptureGeodesic())
+            Assert.That(snapshot.Length, Is.Positive);
         sun.scaleRotationWithSimulationSpeed = false;
         Assert.That(thermal.HasSimulationTimeSun, Is.False);
         File.WriteAllLines(Path.Combine(output, "solar-restore.csv"), new[]

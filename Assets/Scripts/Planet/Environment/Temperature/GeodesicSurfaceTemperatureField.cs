@@ -34,7 +34,7 @@ public static class GeodesicAtmosphereClimateModel
 
 /// <summary>Authoritative, surface-only Kelvin field for geodesic simulation cells.</summary>
 [DisallowMultipleComponent]
-public sealed class GeodesicSurfaceTemperatureField : MonoBehaviour
+public sealed partial class GeodesicSurfaceTemperatureField : MonoBehaviour
 {
     private static readonly ProfilerMarker TickMarker = new ProfilerMarker("GeodesicTemperature.SurfaceTick");
     private static readonly ProfilerMarker UpdateMarker = new ProfilerMarker("GeodesicTemperature.Update");
